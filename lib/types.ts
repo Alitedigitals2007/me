@@ -18,6 +18,7 @@ export interface Settings {
   telegram_daily_report: string;
   telegram_weekly_digest: string;
   telegram_expiring_ads: string;
+  telegram_event_reminders: string;
 }
 
 export interface Project {
@@ -240,4 +241,33 @@ export interface StoryActivity {
   action: 'created' | 'updated' | 'published' | 'deleted' | 'approved' | 'rejected';
   meta: Record<string, unknown>;
   created_at: string;
+}
+
+export interface Event {
+  id: number;
+  title: string;
+  slug: string;
+  description: string;
+  cover_image: string;
+  start_date: string;
+  start_time: string;
+  end_date: string;
+  end_time: string;
+  location: string;
+  is_featured: boolean;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EventRegistration {
+  id: number;
+  event_id: number;
+  name: string;
+  email: string;
+  whatsapp: string;
+  status: string;
+  registered_at: string;
+  attended_at: string | null;
+  reminder_sent: boolean;
 }

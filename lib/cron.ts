@@ -95,6 +95,53 @@ async function weeklyDigest() {
   }
 }
 
+async function eventDayReminders() {
+  const settings = await getSettings();
+  if (settings.telegram_event_reminders !== 'true') return;
+  if (!(await oncePerDay('event_reminders'))) return;
+  try {
+    const { rows: events } = await getPool().query(
+      `SELECT id, title, slug, start_date, start_time, location FROM events
+        WHERE status='published' AND start_date = CURRENT_DATE
+        ORDER BY start_time, id`
+    );
+    if (!events.length) return;
+
+    const lines = [];
+    let totalReminded = 0;
+    for (const ev of events as { id: number; title: string; slug: string; start_date: Date; start_time: string; location: string }[]) {
+      const { rows: regs } = await getPool().query(
+        `SELECT name, email, whatsapp, reminder_sent FROM event_registrations
+          WHERE event_id=$1 AND status='registered'
+          ORDER BY registered_at ASC`,
+        [ev.id]
+      );
+      const due = (regs as { name: string; email: string; whatsapp: string; reminder_sent: boolean }[]).filter((r) => !r.reminder_sent);
+      if (due.length) {
+        await getPool().query(
+          `UPDATE event_registrations SET reminder_sent=true WHERE event_id=$1 AND status='registered' AND reminder_sent=false`,
+          [ev.id]
+        );
+        totalReminded += due.length;
+        const when = `${new Date(ev.start_date).toISOString().slice(0, 10)}` + (ev.start_time ? ` at ${ev.start_time}` : '');
+        const where = ev.location ? ` · ${ev.location}` : '';
+        lines.push(`${ev.title} — ${when}${where}`);
+        for (const r of due) {
+          lines.push(`   • ${r.name} — ${r.email} (${r.whatsapp || 'no phone'})`);
+        }
+      }
+    }
+
+    if (lines.length) {
+      await sendTelegram(
+        `📣 <b>Event day reminders — ${new Date().toISOString().slice(0, 10)}</b>\n\n${lines.join('\n')}\n\n🔗 ${siteUrl()}/admin/events`
+      );
+    }
+  } catch {
+    // DB not available
+  }
+}
+
 async function expiringAds() {
   const settings = await getSettings();
   if (settings.telegram_expiring_ads !== 'true') return;
@@ -142,6 +189,7 @@ export async function runScheduledTasks({ reports = true }: { reports?: boolean 
       await dailyReport();
       await expiringAds();
       await weeklyDigest();
+      await eventDayReminders();
     }
     return { published: (posts.rowCount ?? 0) + stories.length, expired: ads.rowCount ?? 0 };
   } finally {

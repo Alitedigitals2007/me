@@ -20,7 +20,8 @@ const DEFAULTS: Record<string, string> = {
   marketplace_listing_fee: '5000',
   telegram_daily_report: 'false',
   telegram_weekly_digest: 'false',
-  telegram_expiring_ads: 'false'
+  telegram_expiring_ads: 'false',
+  telegram_event_reminders: 'false'
 };
 
 let cache: Record<string, string> | null = null;

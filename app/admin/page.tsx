@@ -17,16 +17,18 @@ async function safeQuery(query: string, params?: any[]) {
 
 export default async function AdminDashboard() {
   const admin = await getAdmin();
-  const [ads, listings, messages, scheduled, viewsToday, viewsWeek, clicksWeek, recentMsgs] = await Promise.all([
-    safeQuery("SELECT COUNT(*)::int AS c FROM ad_submissions WHERE status='paid'"),
-    safeQuery("SELECT COUNT(*)::int AS c FROM marketplace_listings WHERE status='pending'"),
-    safeQuery("SELECT COUNT(*)::int AS c FROM contact_messages WHERE is_read=false"),
-    safeQuery("SELECT COUNT(*)::int AS c FROM blog_posts WHERE status='scheduled'"),
-    safeQuery("SELECT COUNT(*)::int AS c FROM page_views WHERE viewed_at > now() - interval '1 day'"),
-    safeQuery("SELECT COUNT(*)::int AS c FROM page_views WHERE viewed_at > now() - interval '7 days'"),
-    safeQuery("SELECT COUNT(*)::int AS c FROM ad_clicks WHERE clicked_at > now() - interval '7 days'"),
-    safeQuery('SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 5')
-  ]);
+  const [ads, listings, messages, scheduled, viewsToday, viewsWeek, clicksWeek, upcomingEvents, recentMsgs] =
+    await Promise.all([
+      safeQuery("SELECT COUNT(*)::int AS c FROM ad_submissions WHERE status='paid'"),
+      safeQuery("SELECT COUNT(*)::int AS c FROM marketplace_listings WHERE status='pending'"),
+      safeQuery("SELECT COUNT(*)::int AS c FROM contact_messages WHERE is_read=false"),
+      safeQuery("SELECT COUNT(*)::int AS c FROM blog_posts WHERE status='scheduled'"),
+      safeQuery("SELECT COUNT(*)::int AS c FROM page_views WHERE viewed_at > now() - interval '1 day'"),
+      safeQuery("SELECT COUNT(*)::int AS c FROM page_views WHERE viewed_at > now() - interval '7 days'"),
+      safeQuery("SELECT COUNT(*)::int AS c FROM ad_clicks WHERE clicked_at > now() - interval '7 days'"),
+      safeQuery("SELECT COUNT(*)::int AS c FROM events WHERE status='published' AND start_date >= CURRENT_DATE"),
+      safeQuery('SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 5')
+    ]);
 
   let academy = { students: 0, pending: 0, enrolled: 0 };
   try {
@@ -49,6 +51,7 @@ export default async function AdminDashboard() {
     { label: 'Pending listings', value: listings[0]?.c ?? 0, href: '/admin/marketplace', alert: (listings[0]?.c ?? 0) > 0 },
     { label: 'Unread messages', value: messages[0]?.c ?? 0, href: '/admin/messages', alert: (messages[0]?.c ?? 0) > 0 },
     { label: 'Scheduled posts', value: scheduled[0]?.c ?? 0, href: '/admin/blog' },
+    { label: 'Upcoming events', value: upcomingEvents[0]?.c ?? 0, href: '/admin/events' },
     { label: 'Academy students', value: academy.students, href: '/admin/students' },
     { label: 'Submissions to grade', value: academy.pending, href: '/admin/submissions', alert: academy.pending > 0 },
     { label: 'Active enrollments', value: academy.enrolled, href: '/admin/academy' }

@@ -444,3 +444,39 @@ CREATE TABLE IF NOT EXISTS birthday_photos (
 );
 
 CREATE INDEX IF NOT EXISTS birthday_photos_order_idx ON birthday_photos (sort_order);
+
+-- Events platform
+CREATE TABLE IF NOT EXISTS events (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  slug TEXT UNIQUE NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  cover_image TEXT NOT NULL DEFAULT '',
+  start_date DATE NOT NULL,
+  start_time TEXT NOT NULL DEFAULT '',
+  end_date DATE NOT NULL,
+  end_time TEXT NOT NULL DEFAULT '',
+  location TEXT NOT NULL DEFAULT '',
+  is_featured BOOLEAN NOT NULL DEFAULT false,
+  status TEXT NOT NULL DEFAULT 'published',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS event_registrations (
+  id SERIAL PRIMARY KEY,
+  event_id INT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  whatsapp TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'registered',
+  registered_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  attended_at TIMESTAMPTZ,
+  reminder_sent BOOLEAN NOT NULL DEFAULT false,
+  UNIQUE (event_id, email)
+);
+
+CREATE INDEX IF NOT EXISTS events_start_date_idx ON events (start_date);
+CREATE INDEX IF NOT EXISTS events_status_idx ON events (status);
+CREATE INDEX IF NOT EXISTS event_registrations_event_idx ON event_registrations (event_id);
+CREATE INDEX IF NOT EXISTS event_registrations_email_idx ON event_registrations (LOWER(email));

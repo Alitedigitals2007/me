@@ -11,6 +11,7 @@ export const NAV = [
   { href: '/admin/students', label: 'Students', icon: '👥' },
   { href: '/admin/certificates', label: 'Certificates', icon: '🏅' },
   { href: '/admin/messages', label: 'Messages', icon: '✉' },
+  { href: '/admin/events', label: 'Events', icon: '📅' },
   { href: '/admin/ads', label: 'Ads', icon: '▣' },
   { href: '/admin/marketplace', label: 'Marketplace', icon: '◍' },
   { href: '/admin/coupons', label: 'Coupons', icon: '%' },
