@@ -96,6 +96,12 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     </td>
                     <td className="px-5 py-4 text-sm text-center">
                       <div className="flex gap-2 justify-center">
+                        <a
+                          href={`/admin/events?edit=${e.id}`}
+                          className="text-xs text-accent hover:underline px-2 py-1.5 rounded hover:bg-ink/5"
+                        >
+                          Edit
+                        </a>
                         {e.status === 'published' ? (
                           <ActionButton
                             url={`/api/admin/events/unpublish/${e.id}`}

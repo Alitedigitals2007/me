@@ -25,7 +25,9 @@ export default function EventForm({ initial }: EventFormProps) {
   const router = useRouter();
   const [mode, setMode] = useState<'create' | 'edit' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; kind: 'success' | 'error' | null }>({ text: '', kind: null });
+  const [preview, setPreview] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     title: '',
@@ -57,6 +59,7 @@ export default function EventForm({ initial }: EventFormProps) {
         is_featured: initial.is_featured === true,
         status: initial.status ?? 'published'
       });
+      setPreview(initial.cover_image ?? null);
     }
   }, [initial, mode]);
 
@@ -69,12 +72,44 @@ export default function EventForm({ initial }: EventFormProps) {
       title: '', slug: '', description: '', cover_image: '', start_date: '', start_time: '',
       end_date: '', end_time: '', location: '', is_featured: false, status: 'published'
     });
+    setPreview(null);
     setMsg({ text: '', kind: null });
   };
 
   const close = () => {
     setMode(null);
+    setPreview(null);
     setMsg({ text: '', kind: null });
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setMsg({ text: 'Please select an image file.', kind: 'error' });
+      return;
+    }
+    setUploadBusy(true);
+    setMsg({ text: '', kind: null });
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('folder', 'events');
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.url) {
+        setMsg({ text: data?.error || 'Image upload failed', kind: 'error' });
+        setUploadBusy(false);
+        return;
+      }
+      setForm((prev) => ({ ...prev, cover_image: data.url }));
+      setPreview(data.url);
+      e.target.value = '';
+    } catch {
+      setMsg({ text: 'Image upload failed', kind: 'error' });
+    } finally {
+      setUploadBusy(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -158,7 +193,53 @@ export default function EventForm({ initial }: EventFormProps) {
               {field('End date', 'end_date', 'date')}
               {field('End time', 'end_time', 'time')}
               {field('Location / venue', 'location', 'text', 'e.g. Main Auditorium')}
-              {field('Cover image URL', 'cover_image', 'text', 'https://...')}
+              <div className="mb-3">
+                <label className="block text-xs font-semibold text-muted mb-1">Cover image</label>
+                <div className="flex flex-col gap-2">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageUpload}
+                    disabled={uploadBusy}
+                    className="block w-full text-sm text-ink-soft file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-line file:text-xs file:font-semibold file:bg-accent file:text-white hover:file:bg-accent/90 transition-all disabled:opacity-50"
+                  />
+                  {uploadBusy && (
+                    <span className="text-xs text-muted">Uploading image…</span>
+                  )}
+                  {(preview || form.cover_image) && (
+                    <div className="relative group">
+                      <img
+                        src={preview || form.cover_image}
+                        alt="Preview"
+                        className="w-32 h-32 rounded-lg object-cover border border-line bg-ink/5"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForm((prev) => ({ ...prev, cover_image: '' }));
+                          setPreview(null);
+                        }}
+                        className="absolute -right-1 -top-1 rounded-full bg-danger/90 text-white text-xs px-1.5 py-0.5 hover:bg-danger transition-colors"
+                        aria-label="Remove image"
+                      >
+                        ×
+                      </button>
+                      <p className="text-[10px] text-muted mt-1">Upload from device or paste URL above</p>
+                    </div>
+                  )}
+                  <input
+                    name="cover_image"
+                    type="text"
+                    value={form.cover_image}
+                    onChange={(ev) => {
+                      setForm((prev) => ({ ...prev, cover_image: ev.target.value }));
+                      setPreview(ev.target.value || null);
+                    }}
+                    placeholder="Or paste image URL…"
+                    className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm focus:ring-2 focus:ring-accent outline-none transition-all"
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="mb-4">
@@ -206,12 +287,12 @@ export default function EventForm({ initial }: EventFormProps) {
             <div className="flex gap-3 pt-4">
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || uploadBusy}
                 className="rounded-lg px-5 py-2.5 text-sm font-semibold bg-accent text-white hover:bg-accent/90 disabled:opacity-60 transition-all"
               >
                 {busy ? 'Saving…' : isEdit ? 'Update event' : 'Create event'}
               </button>
-              <button type="button" onClick={close} disabled={busy} className="rounded-lg px-5 py-2.5 text-sm font-semibold border border-line bg-paper hover:bg-ink/5 disabled:opacity-60 transition-all">
+              <button type="button" onClick={close} disabled={busy || uploadBusy} className="rounded-lg px-5 py-2.5 text-sm font-semibold border border-line bg-paper hover:bg-ink/5 disabled:opacity-60 transition-all">
                 Cancel
               </button>
               {isEdit && (
