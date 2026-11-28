@@ -172,7 +172,20 @@ async function seedRealContent() {
 async function main() {
   console.log('-- Connecting to database --');
   const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-  await pool.query(schema);
+  // Split into individual statements so each runs independently.
+  // This prevents one failing statement from blocking the rest (e.g. new tables).
+  const statements = schema
+    .split(';')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && !s.startsWith('--'));
+  for (const stmt of statements) {
+    try {
+      await pool.query(stmt);
+    } catch (e) {
+      // Non-fatal: log and continue so other tables still get created
+      console.log(`  (skipped statement: ${(e.message || String(e)).slice(0, 80)})`);
+    }
+  }
   console.log('-- Tables ready --');
 
   for (const s of AD_SLOTS) {
