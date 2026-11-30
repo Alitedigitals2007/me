@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import { getEnrollment, isEnrollmentActive, getCourseProgress, checkAndIssueCertificate } from '@/lib/academy';
+import { ensureAcademySchema } from '@/lib/academy-schema';
 import { sendTelegram, siteUrl } from '@/lib/telegram';
 import { rateLimit, clientIp } from '@/lib/rate-limit';
 
@@ -14,6 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Too many attempts. Try again later.' }, { status: 429 });
   }
   try {
+    await ensureAcademySchema();
     const { id } = await params;
     const quizId = Number(id);
     const { rows: qRows } = await getPool().query(
@@ -25,6 +27,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const enrollment = await getEnrollment(student.id, quiz.course_id);
     if (!isEnrollmentActive(enrollment)) return NextResponse.json({ error: 'Enroll in this course first.' }, { status: 403 });
+
+    const maxAttempts = Number(quiz.max_attempts || 0);
+    if (maxAttempts > 0) {
+      const { rows: usedRows } = await getPool().query(
+        'SELECT COUNT(*)::int AS n FROM quiz_attempts WHERE quiz_id=$1 AND student_id=$2',
+        [quizId, student.id]
+      );
+      if (usedRows[0].n >= maxAttempts) {
+        return NextResponse.json({ error: `You have used all ${maxAttempts} allowed attempt${maxAttempts === 1 ? '' : 's'} for this test.` }, { status: 403 });
+      }
+    }
 
     if (quiz.is_final_exam) {
       const progress = await getCourseProgress(student.id, quiz.course_id);
@@ -47,7 +60,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     const score = questions.filter((q) => Number(answers[String(q.id)]) === q.correct_index).length;
     const total = questions.length;
-    const passed = Math.round((score / total) * 100) >= quiz.pass_pct;
+    const passed = !quiz.is_scored || Math.round((score / total) * 100) >= quiz.pass_pct;
 
     await getPool().query(
       'INSERT INTO quiz_attempts (quiz_id, student_id, answers, score, total, passed) VALUES ($1, $2, $3, $4, $5, $6)',
@@ -55,11 +68,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     );
 
     await sendTelegram(
-      `❓ <b>New quiz attempt</b>\nQuiz: ${quiz.title}${quiz.is_final_exam ? ' (final exam)' : ''}\nCourse: ${quiz.course_title}\nStudent: ${student.name} (${student.email})\nScore: ${score}/${total} — ${passed ? 'PASSED ✅' : 'FAILED ⚠️'}\n🔗 ${siteUrl()}/admin/submissions`
+      `❓ <b>New quiz attempt</b>\nQuiz: ${quiz.title}${quiz.is_final_exam ? ' (final exam)' : ''}\nCourse: ${quiz.course_title}\nStudent: ${student.name} (${student.email})\n` +
+        (quiz.is_scored ? `Score: ${score}/${total} — ${passed ? 'PASSED ✅' : 'FAILED ⚠️'}` : 'Unscored test completed ✅') +
+        `\n🔗 ${siteUrl()}/admin/submissions`
     );
 
     const certificate = passed ? await checkAndIssueCertificate(student.id, quiz.course_id) : null;
-    return NextResponse.json({ ok: true, score, total, passed, passPct: quiz.pass_pct, certificate });
+    return NextResponse.json({ ok: true, score, total, passed, scored: !!quiz.is_scored, passPct: quiz.pass_pct, certificate });
   } catch (e) {
     console.error('quiz attempt', e);
     return NextResponse.json({ error: 'Could not submit quiz. Try again.' }, { status: 500 });

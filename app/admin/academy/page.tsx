@@ -79,9 +79,18 @@ export default async function AdminAcademyPage() {
               {courses.map((c) => (
                 <tr key={c.id} className="hover:bg-ink/[0.02]">
                   <td className="px-5 py-3">
+                    <div className="flex items-center gap-3">
+                      {c.image_url ? (
+                        <img src={c.image_url} alt="" className="w-14 h-10 rounded-lg object-cover ring-1 ring-line bg-paper shrink-0" />
+                      ) : (
+                        <span className="w-14 h-10 rounded-lg bg-paper ring-1 ring-line grid place-items-center text-[10px] text-muted shrink-0">no image</span>
+                      )}
+                      <div className="min-w-0">
                     <p className="font-semibold">{c.title}</p>
                     <p className="text-xs text-muted font-mono">/academy/{c.slug || c.id}</p>
                     <p className="text-xs text-muted">{formatDateTime(c.created_at)}</p>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-5 py-3">{coursePriceNumber(c.price) > 0 ? `₦${coursePriceNumber(c.price).toLocaleString()}` : 'Free'}</td>
                   <td className="px-5 py-3">

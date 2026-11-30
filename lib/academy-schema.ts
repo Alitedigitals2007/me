@@ -76,6 +76,9 @@ CREATE TABLE IF NOT EXISTS assignments (
 );
 
 ALTER TABLE assignments ADD COLUMN IF NOT EXISTS lesson_id INT REFERENCES lessons(id) ON DELETE SET NULL;
+ALTER TABLE assignments ADD COLUMN IF NOT EXISTS is_scored BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE assignments ADD COLUMN IF NOT EXISTS max_submissions INT NOT NULL DEFAULT 0;
+ALTER TABLE assignments ADD COLUMN IF NOT EXISTS required_for_next_lesson BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS submissions (
   id SERIAL PRIMARY KEY,
@@ -113,6 +116,8 @@ CREATE TABLE IF NOT EXISTS quizzes (
 
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS lesson_id INT REFERENCES lessons(id) ON DELETE SET NULL;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS is_final_exam BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS is_scored BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS max_attempts INT NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS quiz_questions (
   id SERIAL PRIMARY KEY,
@@ -166,8 +171,8 @@ async function schemaReady(): Promise<boolean> {
     const { rows } = await getPool().query(`SELECT ${tableChecks}`);
     if (!Object.values(rows[0]).every(Boolean)) return false;
     await getPool().query(`SELECT slug, status, delivery, level, duration, animation_text, text_animation, animation_speed FROM courses LIMIT 0`);
-    await getPool().query(`SELECT lesson_id FROM assignments LIMIT 0`);
-    await getPool().query(`SELECT lesson_id, is_final_exam FROM quizzes LIMIT 0`);
+    await getPool().query(`SELECT lesson_id, is_scored, max_submissions, required_for_next_lesson FROM assignments LIMIT 0`);
+    await getPool().query(`SELECT lesson_id, is_final_exam, is_scored, max_attempts FROM quizzes LIMIT 0`);
     return true;
   } catch {
     return false;

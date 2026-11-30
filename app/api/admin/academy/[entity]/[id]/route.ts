@@ -10,12 +10,12 @@ const PATCHABLE: Record<string, string[]> = {
   courses: ['title', 'slug', 'description', 'price', 'status', 'delivery', 'level', 'duration', 'image_url', 'link', 'order_index', 'is_own_product', 'animation_text', 'text_animation', 'animation_speed'],
   modules: ['title', 'order_index'],
   lessons: ['title', 'content', 'video_url', 'material_url', 'material_name', 'order_index', 'is_free_preview', 'module_id'],
-  assignments: ['title', 'instructions', 'due_at', 'max_score', 'lesson_id'],
-  quizzes: ['title', 'pass_pct', 'lesson_id', 'is_final_exam'],
+  assignments: ['title', 'instructions', 'due_at', 'max_score', 'lesson_id', 'is_scored', 'max_submissions', 'required_for_next_lesson'],
+  quizzes: ['title', 'pass_pct', 'lesson_id', 'is_final_exam', 'is_scored', 'max_attempts'],
   questions: ['question', 'options', 'correct_index', 'order_index'],
   sessions: ['title', 'starts_at', 'join_url', 'recording_url'],
   students: ['status', 'name'],
-  submissions: ['score', 'feedback'],
+  submissions: ['score', 'feedback', 'status'],
   enrollments: ['status']
 };
 
@@ -49,16 +49,30 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ en
     for (const col of cols) {
       if (body[col] !== undefined) data[col] = body[col] === '' && (col.endsWith('_at') || col === 'lesson_id') ? null : body[col];
     }
-    const keys = Object.keys(data);
-    if (!keys.length) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
+    if (!Object.keys(data).length) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
 
     if (entity === 'submissions') {
+      const { rows: aRows } = await getPool().query(
+        'SELECT a.max_score, a.is_scored FROM submissions s JOIN assignments a ON a.id=s.assignment_id WHERE s.id=$1',
+        [Number(id)]
+      );
+      if (!aRows.length) return NextResponse.json({ error: 'Not found' }, { status: 404 });
       if (data.score !== undefined && data.score !== null) {
+        if (!aRows[0].is_scored) return NextResponse.json({ error: 'This assignment is unscored — mark it as reviewed instead.' }, { status: 400 });
+        const n = Number(data.score);
+        if (!Number.isFinite(n) || n < 0 || n > Number(aRows[0].max_score)) {
+          return NextResponse.json({ error: `Score must be between 0 and ${aRows[0].max_score}` }, { status: 400 });
+        }
+        data.score = n;
         data.status = 'graded';
-        data.graded_at = new Date().toISOString();
+      }
+      if (data.status === 'graded') data.graded_at = new Date().toISOString();
+      if (data.status !== undefined && data.status !== null && !['pending', 'graded'].includes(String(data.status))) {
+        return NextResponse.json({ error: 'Invalid submission status' }, { status: 400 });
       }
     }
 
+    const keys = Object.keys(data);
     const setClause = keys.map((k, i) => `${k}=$${i + 1}`).join(', ');
     const { rows } = await getPool().query(
       `UPDATE ${TABLES[entity]} SET ${setClause} WHERE id=$${keys.length + 1} RETURNING *`,

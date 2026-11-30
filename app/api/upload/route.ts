@@ -1,23 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { saveUploadFile } from '@/lib/uploads';
+import { isAllowedUpload, saveUploadFile } from '@/lib/uploads';
 import { getAdmin } from '@/lib/admin-auth';
 
 export const runtime = 'nodejs';
-
-const MAX_BYTES = 50 * 1024 * 1024; // 50MB for files
-const ALLOWED_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/avif',
-  'application/pdf',
-  'application/zip',
-  'application/x-zip-compressed',
-  'application/x-rar-compressed',
-  'application/epub+zip',
-  'application/octet-stream'
-];
 
 export async function POST(req: NextRequest) {
   const admin = await getAdmin();
@@ -28,13 +13,10 @@ export async function POST(req: NextRequest) {
     if (!(file instanceof File)) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
     }
-    const genericType = !file.type || file.type === 'application/octet-stream';
-    const isAllowed = ALLOWED_TYPES.includes(file.type) ||
-                      (genericType && file.name.match(/\.(pdf|zip|rar|epub|docx?|xlsx?|pptx?)$/i) !== null);
-    if (!isAllowed) {
-      return NextResponse.json({ error: 'File type not allowed. Allowed: images, PDF, ZIP, RAR, EPUB, Office docs.' }, { status: 400 });
+    if (!isAllowedUpload(file)) {
+      return NextResponse.json({ error: 'File type not allowed. Allowed: images (not SVG), PDF, ZIP, RAR, EPUB, Office documents.' }, { status: 400 });
     }
-    if (file.size > MAX_BYTES) {
+    if (file.size > 50 * 1024 * 1024) {
       return NextResponse.json({ error: 'File must be 50MB or smaller' }, { status: 400 });
     }
     const folder = String(fd.get('folder') || 'general').replace(/[^a-z0-9_-]/gi, '');
@@ -43,6 +25,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ url });
   } catch (e) {
     console.error('upload', e);
-    return NextResponse.json({ error: 'Upload failed' }, { status: 500 });
+    return NextResponse.json({ error: 'Upload failed. Check the database connection and try again.' }, { status: 500 });
   }
 }

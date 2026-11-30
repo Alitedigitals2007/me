@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import ImageUploader from '@/components/admin/ImageUploader';
 import BulkQuestionImport from '@/components/academy/BulkQuestionImport';
 import AnimatedCourseText, { COURSE_TEXT_ANIMATIONS } from '@/components/academy/AnimatedCourseText';
+import LatexText from '@/components/academy/LatexText';
 
 interface Course {
   id: number; title: string; slug: string; description: string; price: string; status: string;
@@ -25,9 +26,15 @@ interface Lesson {
   material_name: string; order_index: number; is_free_preview: boolean; module_id: number | null;
 }
 interface Mod { id: number; title: string; order_index: number; lessons: Lesson[] }
-interface Assignment { id: number; lesson_id: number | null; title: string; instructions: string; due_at: string | null; max_score: number }
+interface Assignment {
+  id: number; lesson_id: number | null; title: string; instructions: string; due_at: string | null;
+  max_score: number; is_scored: boolean; max_submissions: number; required_for_next_lesson: boolean;
+}
 interface Question { id: number; question: string; options: string[]; correct_index: number }
-interface Quiz { id: number; lesson_id: number | null; is_final_exam: boolean; title: string; pass_pct: number; questions: Question[] }
+interface Quiz {
+  id: number; lesson_id: number | null; is_final_exam: boolean; title: string; pass_pct: number;
+  is_scored: boolean; max_attempts: number; questions: Question[];
+}
 interface ClassSession { id: number; title: string; starts_at: string; join_url: string; recording_url: string }
 
 const input = 'rounded-xl bg-paper ring-1 ring-line px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-accent w-full';
@@ -84,8 +91,13 @@ export default function CourseStudio({
   // --- New item forms ---
   const [newModule, setNewModule] = useState('');
   const [lessonForm, setLessonForm] = useState({ module_id: 0, title: '', content: '', video_url: '', material_url: '', material_name: '', order_index: 0, is_free_preview: false });
-  const [assignForm, setAssignForm] = useState({ title: '', instructions: '', due_at: '', max_score: 100, lesson_id: 0 });
-  const [quizForm, setQuizForm] = useState({ title: '', pass_pct: 60, lesson_id: 0, is_final_exam: false });
+  const [assignForm, setAssignForm] = useState({
+    title: '', instructions: '', due_at: '', max_score: 100, lesson_id: 0,
+    is_scored: true, max_submissions: 0, required_for_next_lesson: false
+  });
+  const [quizForm, setQuizForm] = useState({
+    title: '', pass_pct: 60, lesson_id: 0, is_final_exam: false, is_scored: true, max_attempts: 0
+  });
   const [qForm, setQForm] = useState({ question: '', o1: '', o2: '', o3: '', o4: '', correct: 0 });
   const [classForm, setClassForm] = useState({ title: '', starts_at: '', join_url: '', recording_url: '' });
 
@@ -149,6 +161,7 @@ export default function CourseStudio({
             </div>
           </div>
           <textarea className={`${input} h-24`} value={basics.description} onChange={(e) => setBasics({ ...basics, description: e.target.value })} placeholder="Description" />
+          <p className="text-[11px] text-muted">Descriptions can contain LaTeX maths, e.g. <code>$\pi &gt; 3$</code>.</p>
           <button className={btn} disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
         </form>
       )}
@@ -342,8 +355,12 @@ export default function CourseStudio({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (await call('assignments', 'POST', { course_id: course.id, ...assignForm, lesson_id: assignForm.lesson_id || null, due_at: assignForm.due_at || '', max_score: Number(assignForm.max_score) || 100 })) {
-                setAssignForm({ title: '', instructions: '', due_at: '', max_score: 100, lesson_id: 0 });
+              if (await call('assignments', 'POST', {
+                course_id: course.id, ...assignForm, lesson_id: assignForm.lesson_id || null,
+                due_at: assignForm.due_at || '', max_score: Number(assignForm.max_score) || 100,
+                max_submissions: Number(assignForm.max_submissions) || 0
+              })) {
+                setAssignForm({ title: '', instructions: '', due_at: '', max_score: 100, lesson_id: 0, is_scored: true, max_submissions: 0, required_for_next_lesson: false });
               }
             }}
             className="rounded-2xl bg-card ring-1 ring-line p-5 space-y-3"
@@ -355,12 +372,28 @@ export default function CourseStudio({
               {allLessons.map((l) => <option key={l.id} value={l.id}>Lesson: {l.title}</option>)}
             </select>
             <textarea className={`${input} h-24`} value={assignForm.instructions} onChange={(e) => setAssignForm({ ...assignForm, instructions: e.target.value })} placeholder="Instructions — what should students submit?" />
+            <p className="text-[11px] text-muted">LaTeX works here too, e.g. <code>$E = mc^2$</code>.</p>
             <div className="grid sm:grid-cols-2 gap-3">
               <label className="text-xs text-muted">Deadline
                 <input className={`${input} mt-1`} type="datetime-local" value={assignForm.due_at} onChange={(e) => setAssignForm({ ...assignForm, due_at: e.target.value })} />
               </label>
-              <label className="text-xs text-muted">Max score
-                <input className={`${input} mt-1`} type="number" min={1} value={assignForm.max_score} onChange={(e) => setAssignForm({ ...assignForm, max_score: Number(e.target.value) || 100 })} />
+              {assignForm.is_scored && (
+                <label className="text-xs text-muted">Max score
+                  <input className={`${input} mt-1`} type="number" min={1} value={assignForm.max_score} onChange={(e) => setAssignForm({ ...assignForm, max_score: Number(e.target.value) || 100 })} />
+                </label>
+              )}
+              <label className="text-xs text-muted">Max submissions (0 = unlimited)
+                <input className={`${input} mt-1`} type="number" min={0} value={assignForm.max_submissions} onChange={(e) => setAssignForm({ ...assignForm, max_submissions: Number(e.target.value) || 0 })} />
+              </label>
+            </div>
+            <div className="space-y-2 rounded-xl bg-paper ring-1 ring-line p-3">
+              <label className="flex items-start gap-2 text-xs text-muted">
+                <input type="checkbox" checked={assignForm.is_scored} onChange={(e) => setAssignForm({ ...assignForm, is_scored: e.target.checked })} className="accent-accent mt-0.5" />
+                <span><b className="text-ink-soft">This assignment has marks</b> — admin gives a score. Turn off for practice work that only needs a review.</span>
+              </label>
+              <label className="flex items-start gap-2 text-xs text-muted">
+                <input type="checkbox" checked={assignForm.required_for_next_lesson} onChange={(e) => setAssignForm({ ...assignForm, required_for_next_lesson: e.target.checked })} className="accent-accent mt-0.5" />
+                <span><b className="text-ink-soft">Required to unlock the next lesson</b> — link this assignment to a lesson above. All later lessons stay locked until it is reviewed (scored work needs at least 60%).</span>
               </label>
             </div>
             <button className={btn} disabled={busy}>+ Add assignment</button>
@@ -374,14 +407,24 @@ export default function CourseStudio({
                   <p className="font-semibold">{a.title}</p>
                   <p className="text-xs text-muted">
                     {a.lesson_id && lessonTitle(a.lesson_id) ? `${lessonTitle(a.lesson_id)} · ` : 'Course-wide · '}
-                    {a.due_at ? `Due ${new Date(a.due_at).toLocaleString('en-GB')}` : 'No deadline'} · max {a.max_score}
+                    {a.due_at ? `Due ${new Date(a.due_at).toLocaleString('en-GB')}` : 'No deadline'} · {a.is_scored ? `max ${a.max_score}` : 'no score'} · {a.max_submissions ? `${a.max_submissions} submission${a.max_submissions === 1 ? '' : 's'} max` : 'unlimited submissions'}
                   </p>
+                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                    <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${a.is_scored ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>{a.is_scored ? 'Scored' : 'Unscored'}</span>
+                    {a.required_for_next_lesson && <span className="text-[10px] font-black uppercase text-amber-700 bg-amber-500/10 px-2 py-0.5 rounded-full">Gates next lesson</span>}
+                  </div>
                 </div>
                 <div className="ml-auto">
                   <AdminApiButtonMini url={`/api/admin/academy/assignments/${a.id}`} method="DELETE" label="Delete" confirmText="Delete assignment and its submissions?" busy={busy} />
                 </div>
               </div>
               {a.instructions && <p className="text-sm text-muted mt-2 whitespace-pre-wrap break-words">{a.instructions}</p>}
+              <AssignmentSettings
+                key={`${a.id}-${a.is_scored}-${a.max_score}-${a.max_submissions}-${a.required_for_next_lesson}`}
+                assignment={a}
+                busy={busy}
+                onSave={async (patch) => { await call('assignments', 'PATCH', patch, a.id); }}
+              />
             </div>
           ))}
         </div>
@@ -397,30 +440,43 @@ export default function CourseStudio({
                 title: quizForm.title,
                 pass_pct: Number(quizForm.pass_pct) || 60,
                 lesson_id: quizForm.lesson_id || null,
-                is_final_exam: quizForm.is_final_exam
+                is_final_exam: quizForm.is_final_exam,
+                is_scored: quizForm.is_scored,
+                max_attempts: Number(quizForm.max_attempts) || 0
               })) {
-                setQuizForm({ title: '', pass_pct: 60, lesson_id: 0, is_final_exam: false });
+                setQuizForm({ title: '', pass_pct: 60, lesson_id: 0, is_final_exam: false, is_scored: true, max_attempts: 0 });
               }
             }}
             className="rounded-2xl bg-card ring-1 ring-line p-5 space-y-3"
           >
             <p className="text-xs font-black uppercase tracking-widest text-accent">New test / quiz</p>
-            <div className="grid sm:grid-cols-3 gap-3">
-              <label className="text-xs text-muted sm:col-span-2">Quiz title
-                <input className={`${input} mt-1`} value={quizForm.title} onChange={(e) => setQuizForm({ ...quizForm, title: e.target.value })} placeholder="e.g. Final exam" required />
-              </label>
-              <label className="text-xs text-muted">Pass %
-                <input className={`${input} mt-1`} type="number" min={1} max={100} value={quizForm.pass_pct} onChange={(e) => setQuizForm({ ...quizForm, pass_pct: Number(e.target.value) || 60 })} />
+            <label className="text-xs text-muted block">Quiz title
+              <input className={`${input} mt-1`} value={quizForm.title} onChange={(e) => setQuizForm({ ...quizForm, title: e.target.value })} placeholder="e.g. Final exam" required />
+            </label>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {quizForm.is_scored && (
+                <label className="text-xs text-muted">Pass %
+                  <input className={`${input} mt-1`} type="number" min={1} max={100} value={quizForm.pass_pct} onChange={(e) => setQuizForm({ ...quizForm, pass_pct: Number(e.target.value) || 60 })} />
+                </label>
+              )}
+              <label className="text-xs text-muted">Attempts allowed (0 = unlimited)
+                <input className={`${input} mt-1`} type="number" min={0} value={quizForm.max_attempts} onChange={(e) => setQuizForm({ ...quizForm, max_attempts: Number(e.target.value) || 0 })} />
               </label>
             </div>
             <select className={input} value={quizForm.lesson_id} onChange={(e) => setQuizForm({ ...quizForm, lesson_id: Number(e.target.value) })}>
               <option value={0}>Course-wide (not linked to a lesson)</option>
               {allLessons.map((l) => <option key={l.id} value={l.id}>Lesson: {l.title}</option>)}
             </select>
-            <label className="flex items-center gap-2 text-xs text-muted">
-              <input type="checkbox" checked={quizForm.is_final_exam} onChange={(e) => setQuizForm({ ...quizForm, is_final_exam: e.target.checked })} className="accent-accent" />
-              Make this the final exam (required before a certificate is issued)
-            </label>
+            <div className="space-y-2 rounded-xl bg-paper ring-1 ring-line p-3">
+              <label className="flex items-start gap-2 text-xs text-muted">
+                <input type="checkbox" checked={quizForm.is_scored} onChange={(e) => setQuizForm({ ...quizForm, is_scored: e.target.checked })} className="accent-accent mt-0.5" />
+                <span><b className="text-ink-soft">This test has marks</b> — answers are scored and students need the pass % to complete it. Turn off for practice tests that only need completing.</span>
+              </label>
+              <label className="flex items-start gap-2 text-xs text-muted">
+                <input type="checkbox" checked={quizForm.is_final_exam} onChange={(e) => setQuizForm({ ...quizForm, is_final_exam: e.target.checked })} className="accent-accent mt-0.5" />
+                <span><b className="text-ink-soft">Make this the final exam</b> — required before a certificate is issued.</span>
+              </label>
+            </div>
             <button className={btn} disabled={busy}>+ Add quiz</button>
           </form>
 
@@ -440,23 +496,24 @@ export default function CourseStudio({
                   </div>
                   <p className="text-xs text-muted">
                     {q.lesson_id && lessonTitle(q.lesson_id) ? `${lessonTitle(q.lesson_id)} · ` : 'Course-wide · '}
-                    {q.questions.length} questions · pass {q.pass_pct}%
+                    {q.questions.length} questions · {q.is_scored ? `pass ${q.pass_pct}%` : 'no score'} · {q.max_attempts ? `${q.max_attempts} attempt${q.max_attempts === 1 ? '' : 's'} max` : 'unlimited attempts'}
                   </p>
+                  <span className={`inline-block text-[10px] font-black uppercase mt-1 px-2 py-0.5 rounded-full ${q.is_scored ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>{q.is_scored ? 'Scored' : 'Unscored'}</span>
                 </div>
                 <div className="ml-auto flex flex-wrap justify-end gap-2">
                   <button onClick={() => setExpandedQuiz(expandedQuiz === q.id ? null : q.id)} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-paper ring-1 ring-line">
                     {expandedQuiz === q.id ? 'Close' : 'Questions'}
                   </button>
-                  <AdminApiButtonMini
-                    url={`/api/admin/academy/quizzes/${q.id}`}
-                    method="PATCH"
-                    body={{ is_final_exam: !q.is_final_exam }}
-                    label={q.is_final_exam ? 'Unset final' : 'Make final exam'}
-                    busy={busy}
-                  />
                   <AdminApiButtonMini url={`/api/admin/academy/quizzes/${q.id}`} method="DELETE" label="Delete" confirmText="Delete quiz and its questions?" busy={busy} />
                 </div>
               </div>
+
+              <QuizSettings
+                key={`${q.id}-${q.is_scored}-${q.pass_pct}-${q.max_attempts}-${q.is_final_exam}`}
+                quiz={q}
+                busy={busy}
+                onSave={async (patch) => { await call('quizzes', 'PATCH', patch, q.id); }}
+              />
 
               {expandedQuiz === q.id && (
                 <div className="mt-4 space-y-3 border-t border-line pt-4">
@@ -489,6 +546,7 @@ export default function CourseStudio({
                   >
                     <p className="text-xs font-black uppercase tracking-widest text-accent">Add question</p>
                     <input className={input} value={qForm.question} onChange={(e) => setQForm({ ...qForm, question: e.target.value })} placeholder="Question" required />
+                    <p className="text-[11px] text-muted">Questions and options can contain LaTeX, e.g. <code>$x^2$</code>.</p>
                     <div className="grid sm:grid-cols-2 gap-2">
                       {([['o1', 0], ['o2', 1], ['o3', 2], ['o4', 3]] as const).map(([key, idx]) => (
                         <label key={key} className="flex items-center gap-2">
@@ -592,6 +650,94 @@ function AdminApiButtonMini({ url, method, body, label, confirmText, busy }: {
   );
 }
 
+function AssignmentSettings({ assignment, busy, onSave }: {
+  assignment: Assignment;
+  busy: boolean;
+  onSave: (patch: Record<string, unknown>) => Promise<void>;
+}) {
+  const [isScored, setIsScored] = useState(assignment.is_scored);
+  const [maxScore, setMaxScore] = useState(assignment.max_score);
+  const [maxSubmissions, setMaxSubmissions] = useState(assignment.max_submissions);
+  const [required, setRequired] = useState(assignment.required_for_next_lesson);
+
+  return (
+    <div className="mt-4 rounded-xl bg-paper ring-1 ring-line p-4 space-y-3">
+      <p className="text-xs font-black uppercase tracking-widest text-accent">Assignment settings</p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <label className="text-xs text-muted">Max submissions (0 = unlimited)
+          <input className={`${input} mt-1`} type="number" min={0} value={maxSubmissions} onChange={(e) => setMaxSubmissions(Number(e.target.value) || 0)} />
+        </label>
+        {isScored && (
+          <label className="text-xs text-muted">Max score
+            <input className={`${input} mt-1`} type="number" min={1} value={maxScore} onChange={(e) => setMaxScore(Number(e.target.value) || 100)} />
+          </label>
+        )}
+      </div>
+      <div className="space-y-2">
+        <label className="flex items-start gap-2 text-xs text-muted">
+          <input type="checkbox" checked={isScored} onChange={(e) => setIsScored(e.target.checked)} className="accent-accent mt-0.5" />
+          <span><b className="text-ink-soft">Has marks</b> — admin gives a score. Off = review only.</span>
+        </label>
+        <label className="flex items-start gap-2 text-xs text-muted">
+          <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} className="accent-accent mt-0.5" />
+          <span><b className="text-ink-soft">Required to unlock the next lesson</b> — needs a linked lesson.</span>
+        </label>
+      </div>
+      <button
+        disabled={busy}
+        onClick={() => onSave({ is_scored: isScored, max_score: isScored ? Number(maxScore) || 1 : assignment.max_score, max_submissions: Number(maxSubmissions) || 0, required_for_next_lesson: required })}
+        className="px-4 py-2 rounded-full text-xs font-semibold bg-accent text-white disabled:opacity-60"
+      >
+        {busy ? 'Saving…' : 'Save assignment settings'}
+      </button>
+    </div>
+  );
+}
+
+function QuizSettings({ quiz, busy, onSave }: {
+  quiz: Quiz;
+  busy: boolean;
+  onSave: (patch: Record<string, unknown>) => Promise<void>;
+}) {
+  const [isScored, setIsScored] = useState(quiz.is_scored);
+  const [passPct, setPassPct] = useState(quiz.pass_pct);
+  const [maxAttempts, setMaxAttempts] = useState(quiz.max_attempts);
+  const [isFinal, setIsFinal] = useState(quiz.is_final_exam);
+
+  return (
+    <div className="mt-4 rounded-xl bg-paper ring-1 ring-line p-4 space-y-3">
+      <p className="text-xs font-black uppercase tracking-widest text-accent">Test settings</p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        {isScored && (
+          <label className="text-xs text-muted">Pass %
+            <input className={`${input} mt-1`} type="number" min={1} max={100} value={passPct} onChange={(e) => setPassPct(Number(e.target.value) || 60)} />
+          </label>
+        )}
+        <label className="text-xs text-muted">Attempts allowed (0 = unlimited)
+          <input className={`${input} mt-1`} type="number" min={0} value={maxAttempts} onChange={(e) => setMaxAttempts(Number(e.target.value) || 0)} />
+        </label>
+      </div>
+      <div className="space-y-2">
+        <label className="flex items-start gap-2 text-xs text-muted">
+          <input type="checkbox" checked={isScored} onChange={(e) => setIsScored(e.target.checked)} className="accent-accent mt-0.5" />
+          <span><b className="text-ink-soft">Has marks</b> — answers are scored. Off = students only need to complete it.</span>
+        </label>
+        <label className="flex items-start gap-2 text-xs text-muted">
+          <input type="checkbox" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} className="accent-accent mt-0.5" />
+          <span><b className="text-ink-soft">Final exam</b> — required before a certificate is issued.</span>
+        </label>
+      </div>
+      <button
+        disabled={busy}
+        onClick={() => onSave({ is_scored: isScored, pass_pct: isScored ? Number(passPct) || 60 : quiz.pass_pct, max_attempts: Number(maxAttempts) || 0, is_final_exam: isFinal })}
+        className="px-4 py-2 rounded-full text-xs font-semibold bg-accent text-white disabled:opacity-60"
+      >
+        {busy ? 'Saving…' : 'Save test settings'}
+      </button>
+    </div>
+  );
+}
+
 function LessonForm({
   form, setForm, modules, onSubmit, busy, compact = false, submitLabel = 'Add lesson'
 }: {
@@ -632,6 +778,15 @@ function LessonForm({
             </label>
           </div>
           <textarea className={`${input} h-32`} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} placeholder="Lesson content / notes (students read this)" />
+          <p className="text-[11px] text-muted">LaTeX is supported: <code>$x^2$</code> for inline maths, <code>$$ ... $$</code> (or <code>\[ ... \]</code>) for a centred block.</p>
+          {form.content.trim() && (
+            <details className="rounded-xl bg-paper ring-1 ring-line p-3">
+              <summary className="text-xs font-semibold text-accent cursor-pointer">Preview rendered content</summary>
+              <div className="mt-2 space-y-2 text-sm text-ink-soft whitespace-pre-wrap break-words">
+                {form.content.split(/\n{2,}/).map((p, i) => <p key={i}><LatexText text={p} /></p>)}
+              </div>
+            </details>
+          )}
           <div className="grid sm:grid-cols-3 gap-3">
             <label className="text-xs text-muted">Order
               <input className={`${input} mt-1`} type="number" value={form.order_index} onChange={(e) => setForm({ ...form, order_index: Number(e.target.value) || 0 })} />

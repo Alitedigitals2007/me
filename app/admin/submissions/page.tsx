@@ -1,5 +1,6 @@
 import AdminHeader from '@/components/admin/AdminHeader';
 import GradeForm from '@/components/academy/GradeForm';
+import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { ensureAcademySchema } from '@/lib/academy-schema';
 import { getAdmin } from '@/lib/admin-auth';
@@ -15,7 +16,7 @@ export default async function AdminSubmissionsPage() {
 
   const { rows } = await getPool().query(
     `SELECT sub.id, sub.content, sub.file_url, sub.status, sub.score, sub.feedback, sub.submitted_at, sub.graded_at,
-            a.title AS assignment_title, a.max_score, a.instructions, a.due_at,
+             a.title AS assignment_title, a.max_score, a.is_scored, a.instructions, a.due_at,
             c.title AS course_title, c.slug AS course_slug,
             st.name AS student_name, st.email AS student_email
      FROM submissions sub
@@ -39,7 +40,7 @@ export default async function AdminSubmissionsPage() {
       : Promise.resolve({ rows: [] as any[] }),
     getPool().query(
       `SELECT qa.id, qa.quiz_id, qa.answers, qa.score, qa.total, qa.passed, qa.attempted_at,
-              q.title AS quiz_title, q.is_final_exam, q.pass_pct, c.title AS course_title,
+               q.title AS quiz_title, q.is_final_exam, q.is_scored, q.pass_pct, c.title AS course_title,
               st.name AS student_name, st.email AS student_email
        FROM quiz_attempts qa
        JOIN quizzes q ON q.id=qa.quiz_id
@@ -86,12 +87,15 @@ export default async function AdminSubmissionsPage() {
               <div key={s.id} className="rounded-2xl bg-card ring-1 ring-line p-5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[10px] font-black uppercase tracking-widest text-accent bg-accent/10 px-2 py-0.5 rounded-full">{s.course_title}</span>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">Pending</span>
-                  <span className="text-xs text-muted ml-auto">{new Date(s.submitted_at).toLocaleString('en-GB')}</span>
-                </div>
-                <h3 className="font-display font-bold text-base mt-2">{s.assignment_title}</h3>
-                <p className="text-xs text-muted mt-0.5">
-                  {s.student_name} · {s.student_email} · max {s.max_score}
+                   <span className="text-[10px] font-black uppercase tracking-widest text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">Pending</span>
+                   <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${s.is_scored ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>
+                     {s.is_scored ? 'Scored' : 'No score'}
+                   </span>
+                   <span className="text-xs text-muted ml-auto">{new Date(s.submitted_at).toLocaleString('en-GB')}</span>
+                 </div>
+                 <h3 className="font-display font-bold text-base mt-2">{s.assignment_title}</h3>
+                 <p className="text-xs text-muted mt-0.5">
+                   {s.student_name} · {s.student_email} · {s.is_scored ? `max ${s.max_score}` : 'review only'}
                   {s.due_at ? ` · due ${new Date(s.due_at).toLocaleDateString('en-GB')}` : ''}
                 </p>
                 {s.instructions && <p className="text-xs text-muted mt-2 italic break-words whitespace-pre-wrap">“{s.instructions}”</p>}
@@ -123,7 +127,7 @@ export default async function AdminSubmissionsPage() {
                     </div>
                   </details>
                 )}
-                <GradeForm submissionId={s.id} maxScore={s.max_score} />
+                <GradeForm submissionId={s.id} maxScore={s.max_score} scored={!!s.is_scored} />
               </div>
             ))}
           </div>
@@ -158,7 +162,7 @@ export default async function AdminSubmissionsPage() {
                       </td>
                       <td className="px-5 py-3">{s.assignment_title}</td>
                       <td className="px-5 py-3 text-xs">{s.course_title}</td>
-                      <td className="px-5 py-3 font-bold">{s.score ?? '—'}/{s.max_score}</td>
+                      <td className="px-5 py-3 font-bold">{s.is_scored ? `${s.score ?? '—'}/${s.max_score}` : 'Reviewed'}</td>
                       <td className="px-5 py-3 text-xs text-muted max-w-56 truncate" title={s.feedback || ''}>{s.feedback || '—'}</td>
                       <td className="px-5 py-3 text-xs">
                         {(historyBySubmission.get(s.id)?.length || 0) === 0 ? (
@@ -226,12 +230,12 @@ export default async function AdminSubmissionsPage() {
                           {a.is_final_exam && <span className="inline-block text-[10px] font-black uppercase text-emerald-700 bg-emerald-500/10 px-2 py-0.5 rounded-full mt-1">Final exam</span>}
                         </td>
                         <td className="px-5 py-3 text-xs">{a.course_title}</td>
-                        <td className="px-5 py-3 font-bold">{a.score}/{a.total}</td>
-                        <td className="px-5 py-3">
-                          <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${a.passed ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'}`}>
-                            {a.passed ? 'Passed' : 'Failed'}
-                          </span>
-                        </td>
+                         <td className="px-5 py-3 font-bold">{a.is_scored ? `${a.score}/${a.total}` : '—'}</td>
+                         <td className="px-5 py-3">
+                           <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${a.passed ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'}`}>
+                             {a.is_scored ? (a.passed ? 'Passed' : 'Failed') : 'Completed'}
+                           </span>
+                         </td>
                         <td className="px-5 py-3 text-xs text-muted">{new Date(a.attempted_at).toLocaleString('en-GB')}</td>
                         <td className="px-5 py-3">
                           {qs.length === 0 ? (
@@ -245,7 +249,7 @@ export default async function AdminSubmissionsPage() {
                                   const correct = selected === q.correct_index;
                                   return (
                                     <li key={q.id} className="rounded-lg bg-paper ring-1 ring-line p-2">
-                                      <p className="text-xs font-semibold break-words">{qi + 1}. {q.question}</p>
+                                        <p className="text-xs font-semibold break-words"><LatexText text={`${qi + 1}. ${q.question}`} /></p>
                                       <p className={`text-xs mt-1 ${correct ? 'text-emerald-700' : 'text-danger'}`}>
                                         Answer: {selected !== undefined ? q.options[selected] : 'Not answered'} {correct ? '✓' : '✗'}
                                       </p>

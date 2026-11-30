@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Reveal from '@/components/site/Reveal';
 import LogoutButton from '@/components/academy/LogoutButton';
 import AnimatedCourseText from '@/components/academy/AnimatedCourseText';
+import LatexText from '@/components/academy/LatexText';
 import { SectionHead } from '@/components/site/Cards';
 import { getPublishedCourses, coursePriceNumber } from '@/lib/academy';
 import { getStudent } from '@/lib/student-session';
@@ -74,7 +75,7 @@ export default async function AcademyPage() {
                   <h3 className="font-display font-bold text-lg mt-3 group-hover:text-accent transition-colors">
                     <AnimatedCourseText text={c.title} animation={c.text_animation} speed={c.animation_speed} />
                   </h3>
-                  <p className="text-sm text-muted mt-2 line-clamp-2">{c.description}</p>
+                  <p className="text-sm text-muted mt-2 line-clamp-2"><LatexText text={c.description} /></p>
                   <span className="inline-block mt-4 text-sm font-semibold text-accent">{external ? 'View course →' : 'View curriculum →'}</span>
                 </div>
               </>

@@ -35,6 +35,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (existing[0]?.status === 'graded') {
       return NextResponse.json({ error: 'This submission has already been graded.' }, { status: 409 });
     }
+    const maxSubmissions = Number(assignment.max_submissions || 0);
+    if (maxSubmissions > 0) {
+      const used = existing[0]
+        ? (await getPool().query('SELECT COUNT(*)::int AS n FROM submission_history WHERE submission_id=$1', [existing[0].id])).rows[0].n
+        : 0;
+      if (used >= maxSubmissions) {
+        return NextResponse.json({ error: `You have used all ${maxSubmissions} submission${maxSubmissions === 1 ? '' : 's'} allowed for this assignment.` }, { status: 403 });
+      }
+    }
     let submissionId: number;
     if (existing[0]) {
       await getPool().query('UPDATE submissions SET content=$1, file_url=$2, submitted_at=now() WHERE id=$3', [content, fileUrl, existing[0].id]);

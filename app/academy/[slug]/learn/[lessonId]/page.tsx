@@ -3,9 +3,10 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import LessonComplete from '@/components/academy/LessonComplete';
 import AssignmentSubmit from '@/components/academy/AssignmentSubmit';
+import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
-import { getCourseBySlug, getLesson, getAllLessons, getCurriculum, getEnrollment, isEnrollmentActive, lessonUnlocked, embedVideoUrl } from '@/lib/academy';
+import { getCourseBySlug, getLesson, getAllLessons, getCurriculum, getEnrollment, isEnrollmentActive, lessonUnlocked, embedVideoUrl, getLessonGates } from '@/lib/academy';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,9 +42,10 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
     getCurriculum(course.id),
     getPool().query('SELECT lesson_id FROM lesson_progress WHERE student_id=$1 AND course_id=$2', [student.id, course.id]),
     getPool().query(
-      `SELECT a.id, a.title, a.instructions, a.due_at, a.max_score,
-              s.content AS sub_content, s.file_url AS sub_file, s.status AS sub_status,
-              s.score, s.feedback, s.submitted_at
+       `SELECT a.id, a.title, a.instructions, a.due_at, a.max_score, a.is_scored, a.max_submissions,
+               s.content AS sub_content, s.file_url AS sub_file, s.status AS sub_status,
+               s.score, s.feedback, s.submitted_at,
+               (SELECT COUNT(*)::int FROM submission_history h WHERE h.submission_id=s.id) AS submissions_used
        FROM assignments a
        LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=$1
        WHERE a.lesson_id=$2 AND a.course_id=$3
@@ -51,22 +53,28 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
       [student.id, lesson.id, course.id]
     ),
     getPool().query(
-      `SELECT q.id, q.title, q.pass_pct, q.is_final_exam,
-              a.score, a.total, a.passed, a.attempted_at
-       FROM quizzes q
-       LEFT JOIN LATERAL (
-         SELECT score, total, passed, attempted_at FROM quiz_attempts
-         WHERE quiz_id=q.id AND student_id=$1 ORDER BY id DESC LIMIT 1
-       ) a ON true
+       `SELECT q.id, q.title, q.pass_pct, q.is_final_exam, q.is_scored, q.max_attempts,
+               a.score, a.total, a.passed, a.attempted_at,
+               (SELECT COUNT(*)::int FROM quiz_attempts qa2 WHERE qa2.quiz_id=q.id AND qa2.student_id=$1) AS attempts_used
+        FROM quizzes q
+        LEFT JOIN LATERAL (
+          SELECT score, total, passed, attempted_at FROM quiz_attempts
+          WHERE quiz_id=q.id AND student_id=$1 ORDER BY id DESC LIMIT 1
+        ) a ON true
        WHERE q.lesson_id=$2 AND q.course_id=$3
        ORDER BY q.id ASC`,
       [student.id, lesson.id, course.id]
     )
   ]);
+  const gateInfo = enrolled ? await getLessonGates(student.id, course.id) : { blocked: new Set<number>(), gates: [] };
+  if (gateInfo.blocked.has(lesson.id)) redirect(`/academy/${course.slug}`);
+
   const doneSet = new Set(doneRows.map((r) => r.lesson_id));
   const idx = flat.findIndex((l) => l.id === lesson.id);
   const prev = idx > 0 ? flat[idx - 1] : null;
-  const next = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null;
+  const nextCandidate = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null;
+  const next = nextCandidate && !gateInfo.blocked.has(nextCandidate.id) ? nextCandidate : null;
+  const openGates = gateInfo.gates.filter((g) => !g.satisfied);
 
   const video = embedVideoUrl(lesson.video_url);
   const directVideo = /\.(mp4|webm|m3u8)($|\?)/i.test(lesson.video_url);
@@ -106,7 +114,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
               {paragraphs.length > 0 ? (
                 <div className="mt-4 space-y-4 text-ink-soft leading-relaxed">
                   {paragraphs.map((p, i) => (
-                    <p key={i} className="whitespace-pre-wrap break-words">{p}</p>
+                    <p key={i} className="whitespace-pre-wrap break-words"><LatexText text={p} /></p>
                   ))}
                 </div>
               ) : (
@@ -128,6 +136,17 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
 
           <LessonComplete lessonId={lesson.id} initiallyDone={doneSet.has(lesson.id)} />
 
+          {openGates.length > 0 && (
+            <div className="rounded-2xl bg-amber-500/10 ring-1 ring-amber-500/30 p-4">
+              <p className="text-xs font-black uppercase tracking-widest text-amber-700">Unlock the next lesson</p>
+              <ul className="mt-2 space-y-1 text-sm text-amber-900">
+                {openGates.map((g) => (
+                  <li key={g.assignmentId}>• {g.title} — needs to be {g.requirement}.</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {enrolled && (lessonAssignments.length > 0 || lessonQuizzes.length > 0) && (
             <div className="space-y-4">
               <p className="text-xs font-black uppercase tracking-widest text-accent">Lesson assignment &amp; test</p>
@@ -142,15 +161,16 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                       {a.sub_status === 'graded' ? 'Graded' : a.sub_status === 'pending' ? 'Submitted' : 'Not submitted'}
                     </span>
                     <span className="text-xs text-muted ml-auto">
-                      {a.due_at ? `Due ${new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}` : 'No deadline'} · max {a.max_score}
+                      {a.due_at ? `Due ${new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}` : 'No deadline'} · {a.is_scored ? `max ${a.max_score}` : 'no score'}
+                      {a.max_submissions ? ` · ${a.submissions_used || 0}/${a.max_submissions} submissions used` : ''}
                     </span>
                   </div>
                   <h2 className="font-display font-bold text-lg mt-2">{a.title}</h2>
-                  {a.instructions && <p className="text-sm text-muted mt-1 whitespace-pre-wrap break-words">{a.instructions}</p>}
+                  {a.instructions && <p className="text-sm text-muted mt-1 whitespace-pre-wrap break-words"><LatexText text={a.instructions} /></p>}
 
                   {a.sub_status === 'graded' ? (
                     <div className="mt-4 rounded-xl bg-emerald-500/10 ring-1 ring-emerald-500/30 p-4">
-                      <p className="font-bold text-emerald-700">Score: {a.score}/{a.max_score}</p>
+                      <p className="font-bold text-emerald-700">{a.is_scored ? `Score: ${a.score}/${a.max_score}` : 'Reviewed — no score for this assignment'}</p>
                       {a.feedback && <p className="text-sm text-ink-soft mt-1 break-words whitespace-pre-wrap">Feedback: {a.feedback}</p>}
                     </div>
                   ) : a.sub_status === 'pending' ? (
@@ -160,8 +180,14 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                       {a.sub_file && (
                         <a href={a.sub_file} target="_blank" rel="noopener noreferrer" className="text-sm text-accent font-semibold underline mt-1 inline-block">📎 Attached file</a>
                       )}
-                      <p className="text-xs text-muted mt-2">Waiting for review — you can resubmit until it is graded. Every attempt is saved.</p>
-                      <AssignmentSubmit assignmentId={a.id} initialContent={a.sub_content || ''} initialFileUrl={a.sub_file || ''} />
+                      <p className="text-xs text-muted mt-2">
+                        {a.max_submissions && (a.submissions_used || 0) >= a.max_submissions
+                          ? `All ${a.max_submissions} submissions used — waiting for review.`
+                          : 'Waiting for review — every resubmission is saved.'}
+                      </p>
+                      {(!a.max_submissions || (a.submissions_used || 0) < a.max_submissions) && (
+                        <AssignmentSubmit assignmentId={a.id} initialContent={a.sub_content || ''} initialFileUrl={a.sub_file || ''} />
+                      )}
                     </div>
                   ) : (
                     <AssignmentSubmit assignmentId={a.id} />
@@ -180,7 +206,10 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                         {q.passed ? 'Passed' : 'Retry'}
                       </span>
                     )}
-                    <span className="text-xs text-muted ml-auto">Pass mark {q.pass_pct}%</span>
+                    <span className="text-xs text-muted ml-auto">
+                      {q.is_scored ? `Pass mark ${q.pass_pct}%` : 'No score — complete it'}
+                      {q.max_attempts ? ` · ${q.attempts_used || 0}/${q.max_attempts} attempts used` : ''}
+                    </span>
                   </div>
                   <h2 className="font-display font-bold text-lg mt-2">{q.title}</h2>
                   {q.attempted_at ? (
@@ -190,12 +219,16 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                   ) : (
                     <p className="text-sm text-muted mt-1">You have not taken this test yet.</p>
                   )}
-                  <Link
-                    href={`/academy/${course.slug}/quiz/${q.id}`}
-                    className="inline-block mt-4 bg-gradient-cta text-white text-sm font-semibold px-6 py-2.5 rounded-full hover:-translate-y-0.5 transition-all"
-                  >
-                    {q.attempted_at ? 'Retake test' : 'Take test'} →
-                  </Link>
+                   {q.max_attempts && (q.attempts_used || 0) >= q.max_attempts ? (
+                     <span className="inline-block mt-4 text-sm font-semibold text-muted">No attempts left</span>
+                   ) : (
+                     <Link
+                       href={`/academy/${course.slug}/quiz/${q.id}`}
+                       className="inline-block mt-4 bg-gradient-cta text-white text-sm font-semibold px-6 py-2.5 rounded-full hover:-translate-y-0.5 transition-all"
+                     >
+                       {q.attempted_at ? 'Retake test' : 'Take test'} →
+                     </Link>
+                   )}
                 </div>
               ))}
             </div>
@@ -211,6 +244,10 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
               <Link href={`/academy/${course.slug}/learn/${next.id}`} className="rounded-full bg-card ring-1 ring-line px-5 py-2.5 text-sm font-semibold hover:ring-accent/50 transition-all text-right">
                 {next.title} →
               </Link>
+            ) : nextCandidate ? (
+              <span className="rounded-full bg-amber-500/10 ring-1 ring-amber-500/30 text-amber-800 px-5 py-2.5 text-sm font-semibold text-right">
+                {nextCandidate.title} — locked until the required assignment is done
+              </span>
             ) : (
               <Link href="/dashboard" className="rounded-full bg-gradient-cta text-white px-5 py-2.5 text-sm font-semibold">
                 Back to dashboard
@@ -237,8 +274,9 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                   <p className="text-[11px] font-black uppercase tracking-wider text-muted mb-1.5">{m.title}</p>
                   <div className="space-y-1">
                     {m.lessons.map((l) => {
-                      const current = l.id === lesson.id;
-                      const isDone = doneSet.has(l.id);
+                       const current = l.id === lesson.id;
+                       const isDone = doneSet.has(l.id);
+                       const isLocked = gateInfo.blocked.has(l.id);
                       return (
                         <Link
                           key={l.id}
@@ -247,8 +285,8 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                             current ? 'bg-accent text-white' : isDone ? 'text-emerald-600 hover:bg-ink/5' : 'text-ink-soft hover:bg-ink/5'
                           }`}
                         >
-                          <span>{isDone ? '✓' : current ? '▶' : '○'}</span>
-                          <span className="truncate">{l.title}</span>
+                           <span>{isDone ? '✓' : isLocked ? '🔒' : current ? '▶' : '○'}</span>
+                           <span className="truncate">{l.title}</span>
                         </Link>
                       );
                     })}

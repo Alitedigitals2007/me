@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Syne, Space_Grotesk } from 'next/font/google';
 import './globals.css';
+import 'katex/dist/katex.min.css';
 import Navbar from '@/components/site/Navbar';
 import Footer from '@/components/site/Footer';
 import PageTracker from '@/components/site/PageTracker';

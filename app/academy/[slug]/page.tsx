@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import Reveal from '@/components/site/Reveal';
 import EnrollButton from '@/components/academy/EnrollButton';
 import AnimatedCourseText from '@/components/academy/AnimatedCourseText';
+import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import {
@@ -13,7 +14,8 @@ import {
   isEnrollmentActive,
   lessonUnlocked,
   coursePriceNumber,
-  getCourseProgress
+  getCourseProgress,
+  getLessonGates
 } from '@/lib/academy';
 
 export const dynamic = 'force-dynamic';
@@ -43,13 +45,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
   const [{ rows: assignments }, { rows: quizzes }, { rows: sessions }] = await Promise.all([
     getPool().query(
-      `SELECT a.id, a.title, a.due_at, a.max_score, l.title AS lesson_title
+      `SELECT a.id, a.title, a.due_at, a.max_score, a.is_scored, a.max_submissions, l.title AS lesson_title
        FROM assignments a LEFT JOIN lessons l ON l.id=a.lesson_id
        WHERE a.course_id=$1 ORDER BY a.id ASC`,
       [course.id]
     ),
     getPool().query(
-      `SELECT q.id, q.title, q.pass_pct, q.is_final_exam, l.title AS lesson_title
+       `SELECT q.id, q.title, q.pass_pct, q.is_final_exam, q.is_scored, q.max_attempts, l.title AS lesson_title
        FROM quizzes q LEFT JOIN lessons l ON l.id=q.lesson_id
        WHERE q.course_id=$1 ORDER BY q.is_final_exam DESC, q.id ASC`,
       [course.id]
@@ -59,6 +61,8 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
   const lessonCount = curriculum.reduce((n, m) => n + m.lessons.length, 0);
   const progress = student && enrolled ? await getCourseProgress(student.id, course.id) : null;
+  const gateInfo = student && enrolled ? await getLessonGates(student.id, course.id) : { blocked: new Set<number>(), gates: [] };
+  const openGates = gateInfo.gates.filter((g) => !g.satisfied);
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-14 md:py-20">
@@ -67,6 +71,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           <span className="absolute -top-20 -right-16 h-48 w-48 rounded-full bg-accent/15 blur-3xl" aria-hidden />
           <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent via-accent-2 to-cyan-accent" aria-hidden />
           <div className="relative">
+            {course.image_url && (
+              <img src={course.image_url} alt={course.title} className="w-full h-48 md:h-64 object-cover rounded-2xl ring-1 ring-line mb-5 bg-paper" />
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <span className={`text-[11px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${price > 0 ? 'bg-accent/10 text-accent' : 'bg-emerald-500/10 text-emerald-600'}`}>
                 {price > 0 ? `₦${price.toLocaleString()}` : 'Free'}
@@ -87,7 +94,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                 course.title
               )}
             </h1>
-            <p className="text-muted mt-3 max-w-2xl whitespace-pre-wrap">{course.description}</p>
+            <p className="text-muted mt-3 max-w-2xl whitespace-pre-wrap break-words"><LatexText text={course.description} /></p>
             <div className="mt-6">
               {external ? (
                 <a href={course.link || '#'} target="_blank" rel="noopener noreferrer" className="inline-block bg-gradient-cta text-white font-semibold px-7 py-3.5 rounded-full shadow-[0_8px_24px_rgba(79,70,229,0.35)] hover:-translate-y-0.5 transition-all">
@@ -129,7 +136,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                       <p className="text-xs font-black uppercase tracking-widest text-accent mb-2">{m.title}</p>
                       <div className="space-y-2">
                         {m.lessons.map((l) => {
-                          const unlocked = lessonUnlocked(l, enrolled);
+                          const unlocked = lessonUnlocked(l, enrolled) && !gateInfo.blocked.has(l.id);
                           return unlocked ? (
                             <Link
                               key={l.id}
@@ -146,7 +153,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                             <div key={l.id} className="flex items-center gap-3 rounded-xl bg-paper/60 ring-1 ring-line px-4 py-3 opacity-70">
                               <span className="w-6 h-6 rounded-full bg-ink/10 text-muted grid place-items-center text-xs shrink-0">🔒</span>
                               <span className="text-sm font-semibold text-muted">{l.title}</span>
-                              <span className="ml-auto text-[10px] font-black uppercase tracking-wider text-muted">Locked</span>
+                              <span className="ml-auto text-[10px] font-black uppercase tracking-wider text-muted">
+                                {enrolled && gateInfo.blocked.has(l.id) ? 'Assignment required' : 'Locked'}
+                              </span>
                             </div>
                           );
                         })}
@@ -158,6 +167,19 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
             </div>
           </Reveal>
 
+          {openGates.length > 0 && enrolled && (
+            <Reveal>
+              <div className="rounded-2xl bg-amber-500/10 ring-1 ring-amber-500/30 p-5">
+                <p className="text-xs font-black uppercase tracking-widest text-amber-700">To unlock more lessons</p>
+                <ul className="mt-2 space-y-1 text-sm text-amber-900">
+                  {openGates.map((g) => (
+                    <li key={g.assignmentId}>• Complete “{g.title}” — it needs to be {g.requirement}.</li>
+                  ))}
+                </ul>
+              </div>
+            </Reveal>
+          )}
+
           {assignments.length > 0 && (
             <Reveal>
               <div className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6">
@@ -168,7 +190,8 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                       <span className="text-sm font-semibold">{a.title}</span>
                       {a.lesson_title && <span className="text-xs text-muted">· {a.lesson_title}</span>}
                       <span className="ml-auto text-xs text-muted">
-                        {a.due_at ? `Due ${new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}` : 'No deadline'} · max {a.max_score}
+                        {a.due_at ? `Due ${new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}` : 'No deadline'} · {a.is_scored ? `max ${a.max_score}` : 'no score'}
+                        {a.max_submissions ? ` · ${a.max_submissions} submission${a.max_submissions === 1 ? '' : 's'} max` : ''}
                       </span>
                     </div>
                   ))}
@@ -192,7 +215,10 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                       <span className="text-sm font-semibold">{q.title}</span>
                       {q.is_final_exam && <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-500/10 px-2 py-0.5 rounded-full">Final exam</span>}
                       {q.lesson_title && <span className="text-xs text-muted">· {q.lesson_title}</span>}
-                      <span className="ml-auto text-xs text-muted">Pass mark {q.pass_pct}%</span>
+                      <span className="ml-auto text-xs text-muted">
+                        {q.is_scored ? `Pass mark ${q.pass_pct}%` : 'No score — complete it'}
+                        {q.max_attempts ? ` · ${q.max_attempts} attempt${q.max_attempts === 1 ? '' : 's'} max` : ''}
+                      </span>
                     </Link>
                   ))}
                 </div>

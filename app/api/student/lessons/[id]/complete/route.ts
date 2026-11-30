@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
-import { getLesson, getEnrollment, isEnrollmentActive, lessonUnlocked, checkAndIssueCertificate } from '@/lib/academy';
+import { getLesson, getEnrollment, isEnrollmentActive, lessonUnlocked, checkAndIssueCertificate, getLessonGates } from '@/lib/academy';
 
 export const runtime = 'nodejs';
 
@@ -13,8 +13,15 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     const lesson = await getLesson(Number(id));
     if (!lesson) return NextResponse.json({ error: 'Lesson not found.' }, { status: 404 });
     const enrollment = await getEnrollment(student.id, lesson.course_id);
-    if (!lessonUnlocked(lesson, isEnrollmentActive(enrollment))) {
+    const enrolled = isEnrollmentActive(enrollment);
+    if (!lessonUnlocked(lesson, enrolled)) {
       return NextResponse.json({ error: 'Enroll to unlock this lesson.' }, { status: 403 });
+    }
+    if (enrolled) {
+      const { blocked } = await getLessonGates(student.id, lesson.course_id);
+      if (blocked.has(lesson.id)) {
+        return NextResponse.json({ error: 'Complete the required assignment in the previous lesson first.' }, { status: 403 });
+      }
     }
     await getPool().query(
       `INSERT INTO lesson_progress (student_id, lesson_id, course_id) VALUES ($1, $2, $3)
