@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { slugify } from '@/lib/utils';
+import { slugify, toDateInput } from '@/lib/utils';
 
 export interface EventFormProps {
   initial?: {
@@ -11,15 +11,29 @@ export interface EventFormProps {
     slug: string;
     description: string;
     cover_image: string;
-    start_date: string;
+    start_date: string | Date;
     start_time: string;
-    end_date: string;
+    end_date: string | Date;
     end_time: string;
     location: string;
     is_featured: boolean;
     status: string;
   } | null;
 }
+
+const EMPTY_FORM = {
+  title: '',
+  slug: '',
+  description: '',
+  cover_image: '',
+  start_date: '',
+  start_time: '',
+  end_date: '',
+  end_time: '',
+  location: '',
+  is_featured: false,
+  status: 'published'
+};
 
 export default function EventForm({ initial }: EventFormProps) {
   const router = useRouter();
@@ -28,57 +42,53 @@ export default function EventForm({ initial }: EventFormProps) {
   const [uploadBusy, setUploadBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; kind: 'success' | 'error' | null }>({ text: '', kind: null });
   const [preview, setPreview] = useState<string | null>(null);
+  const [removeCover, setRemoveCover] = useState(false);
 
-  const [form, setForm] = useState({
-    title: '',
-    slug: '',
-    description: '',
-    cover_image: '',
-    start_date: '',
-    start_time: '',
-    end_date: '',
-    end_time: '',
-    location: '',
-    is_featured: false,
-    status: 'published'
-  });
+  const [form, setForm] = useState({ ...EMPTY_FORM });
+
+  const initialId = initial?.id ?? null;
 
   useEffect(() => {
-    if (initial && mode === null) {
-      setMode('edit');
-      setForm({
-        title: initial.title ?? '',
-        slug: initial.slug ?? '',
-        description: initial.description ?? '',
-        cover_image: initial.cover_image ?? '',
-        start_date: initial.start_date ?? '',
-        start_time: initial.start_time ?? '',
-        end_date: initial.end_date ?? '',
-        end_time: initial.end_time ?? '',
-        location: initial.location ?? '',
-        is_featured: initial.is_featured === true,
-        status: initial.status ?? 'published'
-      });
-      setPreview(initial.cover_image ?? null);
+    if (!initial) {
+      setMode(null);
+      setPreview(null);
+      setRemoveCover(false);
+      setForm({ ...EMPTY_FORM });
+      return;
     }
-  }, [initial, mode]);
+    setMode('edit');
+    setForm({
+      title: initial.title ?? '',
+      slug: initial.slug ?? '',
+      description: initial.description ?? '',
+      cover_image: initial.cover_image ?? '',
+      start_date: toDateInput(initial.start_date),
+      start_time: initial.start_time ?? '',
+      end_date: toDateInput(initial.end_date),
+      end_time: initial.end_time ?? '',
+      location: initial.location ?? '',
+      is_featured: initial.is_featured === true,
+      status: initial.status ?? 'published'
+    });
+    setPreview(initial.cover_image || null);
+    setRemoveCover(false);
+  }, [initialId]);
 
   const isEdit = mode === 'edit';
-  const id = initial?.id;
+  const id = isEdit ? initial?.id : undefined;
 
   const openCreate = () => {
     setMode('create');
-    setForm({
-      title: '', slug: '', description: '', cover_image: '', start_date: '', start_time: '',
-      end_date: '', end_time: '', location: '', is_featured: false, status: 'published'
-    });
+    setForm({ ...EMPTY_FORM });
     setPreview(null);
+    setRemoveCover(false);
     setMsg({ text: '', kind: null });
   };
 
   const close = () => {
     setMode(null);
     setPreview(null);
+    setRemoveCover(false);
     setMsg({ text: '', kind: null });
   };
 
@@ -104,6 +114,7 @@ export default function EventForm({ initial }: EventFormProps) {
       }
       setForm((prev) => ({ ...prev, cover_image: data.url }));
       setPreview(data.url);
+      setRemoveCover(false);
       e.target.value = '';
     } catch {
       setMsg({ text: 'Image upload failed', kind: 'error' });
@@ -123,6 +134,7 @@ export default function EventForm({ initial }: EventFormProps) {
       fd.append('slug', form.slug || slugify(form.title));
       fd.append('description', form.description);
       fd.append('cover_image', form.cover_image);
+      fd.append('remove_cover_image', removeCover ? '1' : '0');
       fd.append('start_date', form.start_date);
       fd.append('start_time', form.start_time);
       fd.append('end_date', form.end_date);
@@ -140,7 +152,12 @@ export default function EventForm({ initial }: EventFormProps) {
       }
       setMsg({ text: isEdit ? 'Event updated.' : 'Event created.', kind: 'success' });
       setBusy(false);
-      router.refresh();
+      if (!isEdit && data?.id) {
+        router.push(`/admin/events?edit=${data.id}`);
+        router.refresh();
+      } else {
+        router.refresh();
+      }
     } catch {
       setMsg({ text: 'Save failed', kind: 'error' });
       setBusy(false);
@@ -206,26 +223,32 @@ export default function EventForm({ initial }: EventFormProps) {
                   {uploadBusy && (
                     <span className="text-xs text-muted">Uploading image…</span>
                   )}
-                  {(preview || form.cover_image) && (
-                    <div className="relative group">
+                  {(preview || form.cover_image) ? (
+                    <div className="relative group w-fit">
                       <img
                         src={preview || form.cover_image}
-                        alt="Preview"
-                        className="w-32 h-32 rounded-lg object-cover border border-line bg-ink/5"
+                        alt="Event art preview"
+                        className="w-40 h-28 rounded-lg object-cover border border-line bg-ink/5"
                       />
                       <button
                         type="button"
                         onClick={() => {
                           setForm((prev) => ({ ...prev, cover_image: '' }));
                           setPreview(null);
+                          setRemoveCover(true);
                         }}
                         className="absolute -right-1 -top-1 rounded-full bg-danger/90 text-white text-xs px-1.5 py-0.5 hover:bg-danger transition-colors"
                         aria-label="Remove image"
+                        title="Remove this image"
                       >
                         ×
                       </button>
-                      <p className="text-[10px] text-muted mt-1">Upload from device or paste URL above</p>
+                      <p className="text-[10px] text-muted mt-1">Upload from device or paste URL below</p>
                     </div>
+                  ) : (
+                    <p className="text-[10px] text-muted">
+                      {removeCover ? 'Image removed — save to apply.' : 'No cover image yet.'}
+                    </p>
                   )}
                   <input
                     name="cover_image"
@@ -234,6 +257,7 @@ export default function EventForm({ initial }: EventFormProps) {
                     onChange={(ev) => {
                       setForm((prev) => ({ ...prev, cover_image: ev.target.value }));
                       setPreview(ev.target.value || null);
+                      setRemoveCover(false);
                     }}
                     placeholder="Or paste image URL…"
                     className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm focus:ring-2 focus:ring-accent outline-none transition-all"

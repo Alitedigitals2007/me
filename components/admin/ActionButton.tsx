@@ -6,12 +6,14 @@ export default function ActionButton({
   url,
   label,
   tone = 'normal',
-  confirmText
+  confirmText,
+  block = false
 }: {
   url: string;
   label: string;
   tone?: 'normal' | 'danger' | 'success';
   confirmText?: string;
+  block?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const tones = {
@@ -45,7 +47,7 @@ export default function ActionButton({
           window.alert('Action failed');
         }
       }}
-      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50 ${tones[tone]}`}
+      className={`${block ? 'w-full rounded-xl px-4 py-2.5 text-sm' : 'px-3 py-1.5 rounded-lg text-xs'} font-semibold transition-all disabled:opacity-50 ${tones[tone]}`}
     >
       {busy ? '…' : label}
     </button>

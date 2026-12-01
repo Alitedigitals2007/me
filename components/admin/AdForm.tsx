@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ImageUploader from '@/components/admin/ImageUploader';
 import type { AdPackage, AdSlot } from '@/lib/types';
-import { formatDate, formatMoney } from '@/lib/utils';
+import { formatDate, formatMoney, toDateInput } from '@/lib/utils';
 
 const STATUSES: { value: string; label: string }[] = [
   { value: 'approved', label: 'Approved — go live now' },
@@ -29,17 +29,6 @@ export type EditingAd = {
   paystack_ref: string;
   status: string;
 };
-
-function toDateInput(value: unknown): string {
-  if (!value) return '';
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) return '';
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
-  }
-  const s = String(value).slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
-}
 
 export default function AdForm({
   slots,

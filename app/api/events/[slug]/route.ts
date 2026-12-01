@@ -9,7 +9,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     const { rows } = await getPool().query(
       `SELECT id, title, slug, description, cover_image, start_date, start_time,
               end_date, end_time, location, is_featured, status, created_at, updated_at
-       FROM events WHERE slug=$1 LIMIT 1`,
+       FROM events WHERE slug=$1 AND status='published' LIMIT 1`,
       [slug]
     );
     if (!rows.length) return NextResponse.json({ error: 'Event not found' }, { status: 404 });

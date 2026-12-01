@@ -56,6 +56,7 @@ export default async function EventsPage() {
                     <img
                       src={e.cover_image}
                       alt={e.title}
+                      loading="lazy"
                       className="w-full h-40 object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   ) : (

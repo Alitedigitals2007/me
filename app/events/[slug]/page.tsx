@@ -35,7 +35,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         <img
           src={event.cover_image}
           alt={event.title}
-          className="w-full rounded-2xl object-cover ring-1 ring-line mb-6"
+          className="w-full h-56 md:h-80 rounded-2xl object-cover ring-1 ring-line mb-6"
         />
       ) : null}
       <div className="rounded-2xl bg-card ring-1 ring-line p-6 md:p-8">

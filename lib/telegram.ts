@@ -1,6 +1,6 @@
 import { getSettings } from './settings';
 
-export const siteUrl = () => (process.env.SITE_URL || 'https://myalite.vercel.app').replace(/\/$/, '');
+export { siteUrl } from './utils';
 
 export async function tgApi(method: string, payload: Record<string, any>): Promise<any> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
