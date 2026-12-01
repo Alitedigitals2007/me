@@ -23,7 +23,7 @@ async function fetchStudentData(studentId: number) {
   );
   const courseIds = enrollments.map((e) => e.course_id);
 
-  const [assignmentsRes, quizzesRes] = courseIds.length
+  const [assignmentsRes, quizzesRes, questionsRes] = courseIds.length
     ? await Promise.all([
         getPool().query(
           `SELECT a.id, a.title, a.instructions, a.due_at, a.max_score, a.is_scored, a.max_submissions, a.lesson_id,
@@ -53,15 +53,36 @@ async function fetchStudentData(studentId: number) {
            ORDER BY q.is_final_exam DESC, q.id ASC`,
           [studentId, courseIds]
         ),
+        getPool().query(
+          `SELECT qq.id, qq.quiz_id, qq.question, qq.options
+           FROM quiz_questions qq
+           JOIN quizzes q ON q.id=qq.quiz_id
+           WHERE q.course_id = ANY($1::int[])
+           ORDER BY qq.quiz_id ASC, qq.order_index ASC, qq.id ASC`,
+          [courseIds]
+        )
       ])
-    : [{ rows: [] as any[] }, { rows: [] as any[] }];
+    : [{ rows: [] as any[] }, { rows: [] as any[] }, { rows: [] as any[] }];
 
-  return { enrollments, assignments: assignmentsRes.rows, quizzes: quizzesRes.rows };
+  const questionsByQuiz = new Map<number, { id: number; question: string; options: string[] }[]>();
+  for (const row of questionsRes.rows) {
+    const list = questionsByQuiz.get(row.quiz_id) || [];
+    list.push({ id: row.id, question: row.question, options: row.options });
+    questionsByQuiz.set(row.quiz_id, list);
+  }
+
+  return {
+    enrollments,
+    assignments: assignmentsRes.rows,
+    quizzes: quizzesRes.rows.map((q: any) => ({ ...q, questions: questionsByQuiz.get(q.id) || [] }))
+  };
 }
 
-export default async function StudentAssignmentsPage() {
+export default async function StudentAssignmentsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  const activeTab = tab === 'submissions' || tab === 'tests' ? tab : 'all';
   const student = await getStudent();
-  if (!student) redirect('/login?role=student&mode=login&next=%2Fstudent/assignments');
+  if (!student) redirect('/login?role=student&mode=login&next=%2Fstudent%2Fassignments');
   await ensureAcademySchema();
 
   const { enrollments, assignments, quizzes } = await fetchStudentData(student.id);
@@ -120,25 +141,32 @@ export default async function StudentAssignmentsPage() {
       <div className="flex flex-wrap gap-1 mb-8 rounded-xl bg-paper ring-1 ring-line">
         <Link
           href="/student/assignments"
-          className="px-5 py-2.5 rounded-full text-xs font-semibold bg-card shadow-sm text-ink"
+          className={`px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
+            activeTab === 'all' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink hover:bg-accent/10'
+          }`}
         >
           All ({assignments.length + quizzes.length})
         </Link>
         <Link
           href="/student/assignments?tab=submissions"
-          className="px-5 py-2.5 rounded-full text-xs font-semibold text-muted hover:text-ink hover:bg-accent/10 transition-all"
+          className={`px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
+            activeTab === 'submissions' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink hover:bg-accent/10'
+          }`}
         >
           Assignments ({assignments.length})
         </Link>
         <Link
           href="/student/assignments?tab=tests"
-          className="px-5 py-2.5 rounded-full text-xs font-semibold text-muted hover:text-ink hover:bg-accent/10 transition-all"
+          className={`px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
+            activeTab === 'tests' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink hover:bg-accent/10'
+          }`}
         >
           Tests ({quizzes.length})
         </Link>
       </div>
 
       {/* Assignments section */}
+      {activeTab !== 'tests' && (
       <section id="assignments" className="mb-12">
         <div className="flex items-end justify-between gap-3 mb-6">
           <div>
@@ -155,7 +183,7 @@ export default async function StudentAssignmentsPage() {
         ) : (
           <div className="space-y-4">
             {assignments.map((a) => (
-              <div key={a.id} className="rounded-3xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all">
+              <div key={a.id} id={`assignment-${a.id}`} className="rounded-3xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all scroll-mt-24">
                 <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${a.course_title ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>
@@ -234,8 +262,10 @@ export default async function StudentAssignmentsPage() {
           </div>
         )}
       </section>
+      )}
 
       {/* Tests section */}
+      {activeTab !== 'submissions' && (
       <section id="tests">
         <div className="flex items-end justify-between gap-3 mb-6">
           <div>
@@ -280,7 +310,7 @@ export default async function StudentAssignmentsPage() {
                   </div>
                   <h3 className="font-display font-bold text-lg mb-2">{q.title}</h3>
                   <p className="text-sm text-muted mb-4">
-                    {q.questions?.length ? `${q.questions.length} questions` : 'Questions loading...'} ·
+                    {q.questions?.length ? `${q.questions.length} questions` : 'No questions yet'} ·
                     {q.lesson_id ? `Lesson: ${q.lesson_id}` : 'Course-wide'}
                   </p>
 
@@ -309,14 +339,10 @@ export default async function StudentAssignmentsPage() {
                     </div>
                   )}
 
-                  {canTake && !alreadyTaken && (
+                  {canTake && !alreadyTaken && q.questions?.length > 0 && (
                     <QuizTaker
                       quizId={q.id}
-                      questions={q.questions?.map((qq: any) => ({
-                        id: qq.id,
-                        question: qq.question,
-                        options: qq.options,
-                      })) || []}
+                      questions={q.questions}
                       passPct={q.pass_pct}
                       scored={q.is_scored}
                       attemptsLeft={q.max_attempts ? q.max_attempts - (q.attempts_used || 0) : null}
@@ -328,12 +354,19 @@ export default async function StudentAssignmentsPage() {
                       <p className="text-[11px] text-muted">Complete the previous lessons to unlock this test.</p>
                     </div>
                   )}
+
+                  {canTake && !alreadyTaken && !q.questions?.length && (
+                    <div className="rounded-2xl bg-ink/5 ring-1 ring-line p-4 mb-4">
+                      <p className="text-[11px] text-muted">This test has no questions yet — your teacher has not added them.</p>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

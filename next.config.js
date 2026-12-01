@@ -7,7 +7,8 @@ const nextConfig = {
   poweredByHeader: false,
   async redirects() {
     return [
-      { source: '/courses', destination: '/academy', permanent: false }
+      { source: '/courses', destination: '/academy', permanent: false },
+      { source: '/student', destination: '/student/assignments', permanent: false }
     ];
   },
   images: {

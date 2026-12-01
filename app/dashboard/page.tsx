@@ -16,10 +16,10 @@ export const metadata: Metadata = { title: 'Dashboard · ALITE Academy' };
 export const dynamic = 'force-dynamic';
 
 const STAT_COLORS = {
-  courses: 'from-accent via-accent-2 to-cyan-accent',
-  lessons: 'from-emerald-500 via-emerald-400 to-teal-500',
-  assignments: 'from-amber-400 via-amber-500 to-orange-500',
-  tests: 'from-violet-500 via-violet-600 to-indigo-600',
+  courses: 'bg-gradient-to-r from-accent via-accent-2 to-cyan-accent',
+  lessons: 'bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-500',
+  assignments: 'bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500',
+  tests: 'bg-gradient-to-r from-violet-500 via-violet-600 to-indigo-600',
 };
 
 interface DashboardData {
@@ -157,20 +157,25 @@ export default async function DashboardPage() {
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {statCards.map((s) => (
-          <div
-            key={s.label}
-            className={`relative overflow-hidden rounded-3xl bg-card ring-1 shadow-card p-6 hover:-translate-y-1 hover:shadow-lift transition-all cursor-pointer${s.href ? '' : ''}`}
-            onClick={s.href ? () => { window.location.href = s.href; } : undefined}
-          >
-            <span className={`absolute inset-x-0 top-0 h-1.5 ${s.color}`} aria-hidden />
-            <div className="relative z-10 flex items-end justify-between mb-2">
-              <span className="text-[10px] font-black uppercase tracking-widest text-muted">{s.label}</span>
-              <span className="text-xl font-bold text-ink">{s.icon}</span>
+        {statCards.map((s) => {
+          const card = (
+            <div className={`relative overflow-hidden rounded-3xl bg-card ring-1 shadow-card p-6 hover:-translate-y-1 hover:shadow-lift transition-all${s.href ? ' cursor-pointer' : ''}`}>
+              <span className={`absolute inset-x-0 top-0 h-1.5 ${s.color}`} aria-hidden />
+              <div className="relative z-10 flex items-end justify-between mb-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-muted">{s.label}</span>
+                <span className="text-xl font-bold text-ink">{s.icon}</span>
+              </div>
+              <p className="font-display font-extrabold text-2xl md:text-3xl mt-1">{s.value}</p>
             </div>
-            <p className="font-display font-extrabold text-2xl md:text-3xl mt-1">{s.value}</p>
-          </div>
-        ))}
+          );
+          return s.href ? (
+            <Link key={s.label} href={s.href} className="block">
+              {card}
+            </Link>
+          ) : (
+            <div key={s.label}>{card}</div>
+          );
+        })}
       </div>
 
       {/* Quick actions */}
@@ -239,7 +244,7 @@ export default async function DashboardPage() {
                     <h4 className="font-display font-bold text-sm group-hover:text-accent transition-colors">{a.title}</h4>
                     {a.instructions && <p className="text-[11px] text-muted mt-1 whitespace-pre-wrap break-words line-clamp-2"><LatexText text={a.instructions} /></p>}
                     <p className="text-[11px] text-muted mt-2">{a.max_submissions ? `${a.max_submissions} submission${a.max_submissions === 1 ? '' : 's'} allowed` : 'Unlimited'} · {assignmentLabel(a)}</p>
-                    <Link href={`/student/assignments/${a.id}`} className="inline-block mt-3 bg-gradient-cta text-white text-[11px] font-bold px-4 py-2 rounded-full hover:-translate-y-0.5 transition-all">
+                    <Link href={`/student/assignments#assignment-${a.id}`} className="inline-block mt-3 bg-gradient-cta text-white text-[11px] font-bold px-4 py-2 rounded-full hover:-translate-y-0.5 transition-all">
                       Submit →
                     </Link>
                   </div>
