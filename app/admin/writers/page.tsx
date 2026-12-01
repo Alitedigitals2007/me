@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import ActionButton from '@/components/admin/ActionButton';
-import AdminHeader from '@/components/admin/AdminHeader';
 import getPool from '@/lib/db';
 import { formatDate } from '@/lib/utils';
+import AppShell from '@/components/app/AppShell';
+import { SectionHeader } from '@/components/app/UiKit';
 
-export const metadata = { title: 'Writers' };
+export const metadata = { title: 'Writers · ALITE' };
 
 const FILTERS = ['pending', 'approved', 'rejected', 'all'];
 
@@ -27,11 +28,14 @@ export default async function WritersPage({ searchParams }: { searchParams: Prom
   ]);
   const countMap = Object.fromEntries(counts.map((r) => [r.status, r.c]));
 
-  return (
-    <div>
-      <AdminHeader title="Writers" sub="Writer applications and accounts." />
+  const content = (
+    <div className="space-y-8">
+      <SectionHeader
+        title="Writers"
+        subtitle="Writer applications and accounts."
+      />
 
-      <div className="flex flex-wrap gap-2 mt-6">
+      <div className="flex flex-wrap gap-2 mb-6">
         {FILTERS.map((f) => (
           <Link
             key={f}
@@ -45,10 +49,10 @@ export default async function WritersPage({ searchParams }: { searchParams: Prom
         ))}
       </div>
 
-      <div className="mt-6 space-y-3">
+      <div className="space-y-3">
         {writers.length ? (
           writers.map((w) => (
-            <div key={w.id} className="rounded-2xl bg-card ring-1 ring-line p-5">
+            <div key={w.id} className="rounded-3xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-4">
                   {w.avatar_url ? (
@@ -57,7 +61,7 @@ export default async function WritersPage({ searchParams }: { searchParams: Prom
                     <div className="w-12 h-12 rounded-full bg-paper ring-1 ring-line grid place-items-center font-display font-bold text-xl text-line">✍</div>
                   )}
                   <div>
-                    <p className="font-semibold text-sm">{w.name}</p>
+                    <p className="font-display font-bold text-sm">{w.name}</p>
                     <p className="text-xs text-muted">{w.email}</p>
                     {w.bio && <p className="text-xs text-muted line-clamp-1 mt-1">{w.bio}</p>}
                     <p className="text-[11px] text-muted mt-1">Applied {formatDate(w.created_at)}</p>
@@ -71,7 +75,7 @@ export default async function WritersPage({ searchParams }: { searchParams: Prom
                   {w.status}
                 </span>
               </div>
-              <div className="flex gap-2 mt-3">
+              <div className="flex gap-2 mt-4">
                 {w.status === 'pending' && (
                   <>
                     <ActionButton url={`/api/admin/writers/approve/${w.id}`} label="Approve" tone="success" />
@@ -86,9 +90,20 @@ export default async function WritersPage({ searchParams }: { searchParams: Prom
             </div>
           ))
         ) : (
-          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-8 text-center">No writers in this filter.</p>
+          <div className="rounded-3xl bg-card ring-1 shadow-card p-12 text-center">
+            <p className="text-sm text-muted">No writers in this filter.</p>
+          </div>
         )}
       </div>
     </div>
   );
+
+  const adminNavItems = [
+    { href: '/admin', label: 'Dashboard', icon: '🏠' },
+    { href: '/admin/academy', label: 'Academy', icon: '📚' },
+    { href: '/admin/students', label: 'Students', icon: '🎓' },
+    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
+  ];
+
+  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }

@@ -1,9 +1,11 @@
-import AdminHeader from '@/components/admin/AdminHeader';
+import ActionButton from '@/components/admin/ActionButton';
 import CouponManager from '@/components/admin/CouponManager';
 import getPool from '@/lib/db';
 import { ensureCouponSchema } from '@/lib/coupon-schema';
+import AppShell from '@/components/app/AppShell';
+import { SectionHeader } from '@/components/app/UiKit';
 
-export const metadata = { title: 'Coupons' };
+export const metadata = { title: 'Coupons · ALITE' };
 export const dynamic = 'force-dynamic';
 
 export default async function CouponsPage() {
@@ -27,17 +29,30 @@ export default async function CouponsPage() {
     created_at: c.created_at ? new Date(c.created_at).toISOString() : ''
   }));
 
-  return (
-    <div>
-      <AdminHeader
+  const content = (
+    <div className="space-y-8">
+      <SectionHeader
         title="Coupons"
-        sub="Discount codes for products and courses, with expiry windows and usage limits."
+        subtitle="Discount codes for products and courses, with expiry windows and usage limits."
       />
-      <CouponManager
-        coupons={serialized}
-        courses={courses.map((c) => ({ id: Number(c.id), title: String(c.title) }))}
-        listings={listings.map((l) => ({ id: Number(l.id), title: String(l.title) }))}
-      />
+
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+        <SectionHeader title="Coupon manager" subtitle="Create, edit, and manage discount codes" />
+        <CouponManager
+          coupons={serialized}
+          courses={courses.map((c) => ({ id: Number(c.id), title: String(c.title) }))}
+          listings={listings.map((l) => ({ id: Number(l.id), title: String(l.title) }))}
+        />
+      </div>
     </div>
   );
+
+  const adminNavItems = [
+    { href: '/admin', label: 'Dashboard', icon: '🏠' },
+    { href: '/admin/academy', label: 'Academy', icon: '📚' },
+    { href: '/admin/students', label: 'Students', icon: '🎓' },
+    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
+  ];
+
+  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }

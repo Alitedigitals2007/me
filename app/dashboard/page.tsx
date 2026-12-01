@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 import AssignmentSubmit from '@/components/academy/AssignmentSubmit';
 import LatexText from '@/components/academy/LatexText';
 import LogoutButton from '@/components/academy/LogoutButton';
@@ -8,13 +8,34 @@ import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import { ensureAcademySchema } from '@/lib/academy-schema';
 import { getCourseProgress, getNextLesson, getLessonGates } from '@/lib/academy';
+import { formatDateTime } from '@/lib/utils';
+import AppShell from '@/components/app/AppShell';
+import { SectionHeader, SkeletonCard, SkeletonStat, SkeletonText } from '@/components/app/UiKit';
 
-export const metadata: Metadata = { title: 'My dashboard · Academy' };
+export const metadata: Metadata = { title: 'Dashboard · ALITE Academy' };
 export const dynamic = 'force-dynamic';
 
-export default async function DashboardPage() {
+const STAT_COLORS = {
+  courses: 'from-accent via-accent-2 to-cyan-accent',
+  lessons: 'from-emerald-500 via-emerald-400 to-teal-500',
+  assignments: 'from-amber-400 via-amber-500 to-orange-500',
+  tests: 'from-violet-500 via-violet-600 to-indigo-600',
+};
+
+interface DashboardData {
+  student: { id: number; name: string; email: string };
+  enrollments: any[];
+  assignments: any[];
+  quizzes: any[];
+  certs: any[];
+  classes: any[];
+  courseInfo: Record<number, { progress: { done: number; total: number; pct: number }; next: any; gates: any[] }>;
+}
+
+async function fetchStudentData(studentId: number): Promise<DashboardData> {
   const student = await getStudent();
-  if (!student) redirect('/login?role=student&mode=login&next=%2Fdashboard');
+  if (!student) throw new Error('Not authenticated');
+
   await ensureAcademySchema();
 
   const { rows: enrollments } = await getPool().query(
@@ -22,7 +43,7 @@ export default async function DashboardPage() {
      FROM enrollments e JOIN courses c ON c.id=e.course_id
      WHERE e.student_id=$1 AND e.status IN ('active','completed')
      ORDER BY e.enrolled_at DESC`,
-    [student.id]
+    [studentId]
   );
 
   const courseIds = enrollments.map((e) => e.course_id);
@@ -38,7 +59,7 @@ export default async function DashboardPage() {
            LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=$1
            WHERE a.course_id = ANY($2::int[])
            ORDER BY a.due_at ASC NULLS LAST, a.id ASC`,
-          [student.id, courseIds]
+          [studentId, courseIds]
         ),
         getPool().query(
           `SELECT q.id, q.title, q.pass_pct, q.is_final_exam, q.is_scored, q.max_attempts, c.title AS course_title, c.slug AS course_slug,
@@ -52,13 +73,13 @@ export default async function DashboardPage() {
            ) a ON true
            WHERE q.course_id = ANY($2::int[])
            ORDER BY q.is_final_exam DESC, q.id ASC`,
-          [student.id, courseIds]
+          [studentId, courseIds]
         ),
         getPool().query(
           `SELECT cert.code, cert.issued_at, c.title, c.slug
            FROM certificates cert JOIN courses c ON c.id=cert.course_id
            WHERE cert.student_id=$1 ORDER BY cert.issued_at DESC`,
-          [student.id]
+          [studentId]
         ),
         getPool().query(
           `SELECT cs.id, cs.title, cs.starts_at, cs.join_url, cs.recording_url, c.title AS course_title
@@ -68,212 +89,232 @@ export default async function DashboardPage() {
           [courseIds]
         )
       ])
-    : [
-        { rows: [] as any[] },
-        { rows: [] as any[] },
-        { rows: [] as any[] },
-        { rows: [] as any[] }
-      ];
+    : [{ rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }];
 
   const courseInfo: Record<number, { progress: { done: number; total: number; pct: number }; next: any; gates: any[] }> = {};
   for (const e of enrollments) {
     const [progress, next, gates] = await Promise.all([
-      getCourseProgress(student.id, e.course_id),
-      getNextLesson(student.id, e.course_id),
-      getLessonGates(student.id, e.course_id)
+      getCourseProgress(studentId, e.course_id),
+      getNextLesson(studentId, e.course_id),
+      getLessonGates(studentId, e.course_id)
     ]);
-    courseInfo[e.course_id] = { progress, next, gates: gates.gates.filter((g) => !g.satisfied) };
+    courseInfo[e.course_id] = { progress, next, gates: gates.gates.filter((g: any) => !g.satisfied) };
   }
 
-  const toSubmit = assignmentsRes.rows.filter((a) => !a.sub_status);
-  const underReview = assignmentsRes.rows.filter((a) => a.sub_status === 'pending' && a.submitted_at);
-  const testsToTake = quizzesRes.rows.filter((q) => !q.passed && (!q.max_attempts || (q.attempts_used || 0) < q.max_attempts));
+  return {
+    student,
+    enrollments,
+    assignments: assignmentsRes.rows,
+    quizzes: quizzesRes.rows,
+    certs: certsRes.rows,
+    classes: classesRes.rows,
+    courseInfo
+  };
+}
+
+export default async function DashboardPage() {
+  const student = await getStudent();
+  if (!student) redirect('/login?role=student&mode=login&next=%2Fdashboard');
+
+  const data = await fetchStudentData(student.id);
+  const { enrollments, assignments, quizzes, certs, classes, courseInfo } = data;
+
+  const toSubmit = assignments.filter((a) => !a.sub_status);
+  const underReview = assignments.filter((a) => a.sub_status === 'pending' && a.submitted_at);
+  const testsToTake = quizzes.filter((q) => !q.passed && (!q.max_attempts || (q.attempts_used || 0) < q.max_attempts));
   const lessonsDone = enrollments.reduce((n, e) => n + (courseInfo[e.course_id]?.progress.done || 0), 0);
+  const totalLessons = enrollments.reduce((n, e) => n + (courseInfo[e.course_id]?.progress.total || 0), 0);
 
   function assignmentLabel(a: any) {
     return a.is_scored ? `max ${a.max_score}` : 'no score';
   }
 
-  return (
-    <div className="mx-auto max-w-6xl px-5 py-12">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-black uppercase tracking-widest text-accent">ALITE Academy</p>
-          <h1 className="font-display font-extrabold uppercase text-3xl md:text-4xl mt-1 tracking-[-0.02em]">Hi, {student.name.split(' ')[0]}</h1>
-          <p className="text-sm text-muted mt-1">{student.email}</p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/academy" className="rounded-full ring-1 ring-line px-4 py-2 text-xs font-semibold text-muted hover:text-ink hover:ring-accent/50 transition-all">Browse courses</Link>
-          <LogoutButton />
-        </div>
-      </div>
+  const statCards = [
+    { label: 'Courses enrolled', value: enrollments.length, color: STAT_COLORS.courses, icon: '📚', href: '/academy' },
+    { label: 'Lessons completed', value: `${lessonsDone} / ${totalLessons}`, color: STAT_COLORS.lessons, icon: '✅' },
+    { label: 'Assignments pending', value: toSubmit.length, color: STAT_COLORS.assignments, icon: '📝', href: '/student/assignments' },
+    { label: 'Tests to take', value: testsToTake.length, color: STAT_COLORS.tests, icon: '🧪', href: '/student/assignments' },
+  ];
 
-      <div className="mt-8 flex flex-wrap gap-2 text-xs font-semibold">
-        <a href="#overview" className="rounded-full bg-accent/10 text-accent px-4 py-2.5">Overview</a>
-        <a href="#continue" className="rounded-full bg-card ring-1 ring-line px-4 py-2.5">Continue learning</a>
-        <a href="#todo" className="rounded-full bg-card ring-1 ring-line px-4 py-2.5">To do ({toSubmit.length + testsToTake.length})</a>
-        <a href="#courses" className="rounded-full bg-card ring-1 ring-line px-4 py-2.5">My courses ({enrollments.length})</a>
-        <a href="#certificates" className="rounded-full bg-card ring-1 ring-line px-4 py-2.5">Certificates ({certsRes.rows.length})</a>
-        <a href="#classes" className="rounded-full bg-card ring-1 ring-line px-4 py-2.5">Classes ({classesRes.rows.length})</a>
-      </div>
+  const content = (
+    <div className="space-y-10">
+      {/* Header */}
+      <SectionHeader
+        title="Hi, {data.student.name.split(' ')[0]}"
+        subtitle={`${formatDateTime(new Date().toISOString())} · ${enrollments.length} course enrolled`}
+        actions={
+          <div className="flex gap-2">
+            <Link href="/academy" className="rounded-full ring-1 ring-line px-5 py-2.5 text-xs font-semibold text-muted hover:text-ink hover:ring-accent/50 transition-all">
+              Browse courses
+            </Link>
+            <Link href="/student/assignments" className="rounded-full bg-gradient-cta text-white text-xs font-semibold px-5 py-2.5 shadow-[0_6px_16px_rgba(79,70,229,0.3)] hover:-translate-y-0.5 transition-all">
+              To do →
+            </Link>
+            <LogoutButton />
+          </div>
+        }
+      />
 
-      <section id="overview" className="mt-8">
-        <h2 className="font-display font-bold uppercase text-xl mb-4">Your progress at a glance</h2>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[
-            ['Courses', enrollments.length, 'enrolled'],
-            ['Lessons done', lessonsDone, 'completed'],
-            ['Assignments to do', toSubmit.length, 'awaiting your submission'],
-            ['Tests to take', testsToTake.length, 'not passed yet']
-          ].map(([label, value, sub]) => (
-            <div key={label as string} className="rounded-2xl bg-card ring-1 ring-line p-5">
-              <p className="text-[11px] font-black uppercase tracking-widest text-muted">{label as string}</p>
-              <p className="font-display font-extrabold text-3xl mt-1">{value as number}</p>
-              <p className="text-[11px] text-muted mt-0.5">{sub as string}</p>
+      {/* Stat cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {statCards.map((s) => (
+          <div
+            key={s.label}
+            className={`relative overflow-hidden rounded-3xl bg-card ring-1 shadow-card p-6 hover:-translate-y-1 hover:shadow-lift transition-all cursor-pointer${s.href ? '' : ''}`}
+            onClick={s.href ? () => { window.location.href = s.href; } : undefined}
+          >
+            <span className={`absolute inset-x-0 top-0 h-1.5 ${s.color}`} aria-hidden />
+            <div className="relative z-10 flex items-end justify-between mb-2">
+              <span className="text-[10px] font-black uppercase tracking-widest text-muted">{s.label}</span>
+              <span className="text-xl font-bold text-ink">{s.icon}</span>
             </div>
-          ))}
-        </div>
-      </section>
+            <p className="font-display font-extrabold text-2xl md:text-3xl mt-1">{s.value}</p>
+          </div>
+        ))}
+      </div>
 
-      <section id="continue" className="mt-12">
-        <div className="flex flex-wrap items-end justify-between gap-2">
+      {/* Quick actions */}
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+        <div className="flex items-end justify-between gap-3 mb-6">
           <div>
-            <h2 className="font-display font-bold uppercase text-xl">Continue learning</h2>
-            <p className="text-sm text-muted mt-1">Jump straight back into your next lesson.</p>
+            <h2 className="font-display font-bold uppercase text-xl">Quick start</h2>
+            <p className="text-sm text-muted mt-1">Pick up where you left off.</p>
           </div>
         </div>
-        {enrollments.length === 0 ? (
-          <p className="text-muted rounded-2xl bg-card ring-1 ring-line p-8 text-center mt-4">
-            You are not enrolled in any course yet. <Link href="/academy" className="text-accent font-semibold">Browse the Academy →</Link>
-          </p>
-        ) : (
-          <div className="grid sm:grid-cols-2 gap-4 mt-4">
-            {enrollments.map((e) => {
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {enrollments.length === 0 ? (
+            <div className="col-span-full rounded-2xl bg-paper ring-1 ring-line p-8 text-center">
+              <p className="text-muted">Not enrolled in any course yet.</p>
+              <Link href="/academy" className="inline-block mt-4 text-accent font-semibold underline">Browse the Academy →</Link>
+            </div>
+          ) : (
+            enrollments.map((e) => {
               const info = courseInfo[e.course_id];
               const p = info?.progress || { done: 0, total: 0, pct: 0 };
               return (
-                <div key={e.course_id} className="rounded-2xl bg-card ring-1 ring-line p-5">
-                  <div className="flex items-center gap-3">
-                    {e.image_url && <img src={e.image_url} alt="" className="w-14 h-14 rounded-xl object-cover ring-1 ring-line bg-paper shrink-0" />}
-                    <div className="min-w-0">
-                      <p className="text-xs font-black uppercase tracking-widest text-accent truncate">{e.title}</p>
-                      <p className="text-xs text-muted mt-0.5">{p.done}/{p.total} lessons · {p.pct}%</p>
-                    </div>
+                <Link key={e.course_id} href={`/academy/${e.slug}`} className="rounded-2xl bg-paper ring-1 ring-line p-5 hover:ring-accent/50 transition-all group">
+                  <div className="flex items-center justify-between mb-4">
+                    <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${e.status === 'completed' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-accent/10 text-accent'}`}>
+                      {e.status === 'completed' ? 'Completed' : 'Active'}
+                    </span>
+                    {e.image_url && <img src={e.image_url} alt="" className="w-8 h-8 rounded-xl object-cover ring-1 ring-line shrink-0" />}
                   </div>
-                  <div className="mt-3 h-2 rounded-full bg-ink/10 overflow-hidden">
+                  <h3 className="font-display font-bold text-base group-hover:text-accent transition-colors">{e.title}</h3>
+                  <div className="mt-3 h-1.5 rounded-full bg-ink/10 overflow-hidden">
                     <div className="h-full bg-gradient-to-r from-accent to-cyan-accent" style={{ width: `${p.pct}%` }} />
                   </div>
-                  {info?.next ? (
-                    <Link href={`/academy/${e.slug}/learn/${info.next.id}`} className="inline-block mt-4 bg-gradient-cta text-white text-sm font-semibold px-5 py-2.5 rounded-full hover:-translate-y-0.5 transition-all">
+                  <p className="text-[11px] text-muted mt-1">{p.done}/{p.total} lessons · {p.pct}%</p>
+                  {info?.next && (
+                    <Link href={`/academy/${e.slug}/learn/${info.next.id}`} className="inline-block mt-3 text-xs font-semibold text-accent hover:underline">
                       Continue: {info.next.title} →
                     </Link>
-                  ) : info?.gates?.length ? (
-                    <div className="mt-4 text-xs text-amber-800 bg-amber-500/10 ring-1 ring-amber-500/30 rounded-xl p-3">
-                      Finish the required assignment first: {info.gates.map((g: any) => g.title).join(', ')}.
-                    </div>
-                  ) : (
-                    <Link href={`/academy/${e.slug}`} className="inline-block mt-4 text-sm font-semibold text-accent hover:underline">View course →</Link>
                   )}
-                </div>
+                </Link>
               );
-            })}
-          </div>
-        )}
-      </section>
+            })
+          )}
+        </div>
+      </div>
 
-      <section id="todo" className="mt-12">
-        <h2 className="font-display font-bold uppercase text-xl">To do now</h2>
-        <p className="text-sm text-muted mt-1">Assignments and tests that need your attention.</p>
+      {/* To do */}
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+        <SectionHeader title="To do now" subtitle="Assignments and tests that need your attention" />
 
-        <h3 className="text-xs font-black uppercase tracking-widest text-amber-700 mt-6 mb-2">Submit these assignments ({toSubmit.length})</h3>
-        {toSubmit.length === 0 ? (
-          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-5">Nothing to submit — you are all caught up.</p>
-        ) : (
-          <div className="space-y-4">
-            {toSubmit.map((a) => (
-              <div key={a.id} className="rounded-2xl bg-card ring-1 ring-line p-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-accent bg-accent/10 px-2 py-0.5 rounded-full">{a.course_title}</span>
-                  <span className="text-[10px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-700 px-2 py-0.5 rounded-full">To submit</span>
-                  <span className="text-xs text-muted ml-auto">
-                    {a.due_at ? `Due ${new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}` : 'No deadline'} · {assignmentLabel(a)}
-                    {a.max_submissions ? ` · ${a.max_submissions} submission${a.max_submissions === 1 ? '' : 's'} allowed` : ''}
-                  </span>
-                </div>
-                <h4 className="font-display font-bold text-base mt-2">{a.title}</h4>
-                {a.instructions && <p className="text-sm text-muted mt-1 whitespace-pre-wrap break-words"><LatexText text={a.instructions} /></p>}
-                <AssignmentSubmit assignmentId={a.id} />
+        <div className="grid sm:grid-cols-2 gap-4 mb-8">
+          <div className="rounded-2xl bg-paper ring-1 ring-line p-4">
+            <h3 className="text-xs font-black uppercase tracking-widest text-amber-700 mb-4 flex items-center gap-2">
+              <span>📝</span> Submit assignments ({toSubmit.length})
+            </h3>
+            {toSubmit.length === 0 ? (
+              <p className="text-sm text-muted text-center py-8">Nothing to submit — you are all caught up.</p>
+            ) : (
+              <div className="space-y-3">
+                {toSubmit.map((a) => (
+                  <div key={a.id} className="rounded-xl bg-card ring-1 ring-line p-3 hover:ring-accent/50 transition-all group">
+                    <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+                      <span className="text-[10px] font-black uppercase tracking-widest text-accent bg-accent/10 px-2 py-0.5 rounded-full">{a.course_title}</span>
+                      <span className="text-[10px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-700 px-2 py-0.5 rounded-full">To submit</span>
+                      <span className="text-xs text-muted ml-auto">{a.due_at ? `Due ${new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}` : 'No deadline'}</span>
+                    </div>
+                    <h4 className="font-display font-bold text-sm group-hover:text-accent transition-colors">{a.title}</h4>
+                    {a.instructions && <p className="text-[11px] text-muted mt-1 whitespace-pre-wrap break-words line-clamp-2"><LatexText text={a.instructions} /></p>}
+                    <p className="text-[11px] text-muted mt-2">{a.max_submissions ? `${a.max_submissions} submission${a.max_submissions === 1 ? '' : 's'} allowed` : 'Unlimited'} · {assignmentLabel(a)}</p>
+                    <Link href={`/student/assignments/${a.id}`} className="inline-block mt-3 bg-gradient-cta text-white text-[11px] font-bold px-4 py-2 rounded-full hover:-translate-y-0.5 transition-all">
+                      Submit →
+                    </Link>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
-        )}
+
+          <div className="rounded-2xl bg-paper ring-1 ring-line p-4">
+            <h3 className="text-xs font-black uppercase tracking-widest text-cyan-700 mb-4 flex items-center gap-2">
+              <span>🧪</span> Tests to take ({testsToTake.length})
+            </h3>
+            {testsToTake.length === 0 ? (
+              <p className="text-sm text-muted text-center py-8">No tests left to take right now.</p>
+            ) : (
+              <div className="space-y-3">
+                {testsToTake.map((q) => (
+                  <div key={q.id} className="rounded-xl bg-card ring-1 ring-line p-3 hover:ring-accent/50 transition-all group">
+                    <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+                      <span className="text-[10px] font-black uppercase tracking-widest text-accent bg-accent/10 px-2 py-0.5 rounded-full">{q.course_title}</span>
+                      {q.is_final_exam && <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-500/10 px-2 py-0.5 rounded-full">Final exam</span>}
+                    </div>
+                    <h4 className="font-display font-bold text-sm group-hover:text-accent transition-colors">{q.title}</h4>
+                    <p className="text-xs text-muted mt-1">
+                      {q.is_scored ? `Pass mark ${q.pass_pct}%` : 'No score — complete it'}
+                      {q.attempted_at && ` · last ${q.score}/${q.total}`}
+                      {q.max_attempts ? ` · ${q.max_attempts - (q.attempts_used || 0)} left` : ''}
+                    </p>
+                    <Link href={`/academy/${q.course_slug}/quiz/${q.id}`} className="inline-block mt-3 bg-gradient-cta text-white text-[11px] font-bold px-4 py-2 rounded-full hover:-translate-y-0.5 transition-all">
+                      {q.attempted_at ? 'Try again' : 'Take test'} →
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
 
         {underReview.length > 0 && (
-          <>
-            <h3 className="text-xs font-black uppercase tracking-widest text-accent mt-8 mb-2">Waiting for your admin to review ({underReview.length})</h3>
+          <div className="rounded-2xl bg-amber-50/5 ring-1 ring-amber-500/20 p-6">
+            <h3 className="text-xs font-black uppercase tracking-widest text-amber-700 mb-4">Waiting for review ({underReview.length})</h3>
             <div className="space-y-3">
               {underReview.map((a) => (
-                <div key={a.id} className="rounded-2xl bg-card ring-1 ring-line p-5">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div key={a.id} className="rounded-xl bg-card ring-1 ring-line p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
                     <span className="text-[10px] font-black uppercase tracking-widest text-accent bg-accent/10 px-2 py-0.5 rounded-full">{a.course_title}</span>
                     <span className="text-[10px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-600 px-2 py-0.5 rounded-full">Submitted</span>
                     <span className="text-xs text-muted ml-auto">{new Date(a.submitted_at).toLocaleDateString('en-GB')}</span>
                   </div>
-                  <h4 className="font-display font-bold text-base mt-2">{a.title}</h4>
-                  {a.sub_content && <p className="text-sm text-ink-soft mt-1 whitespace-pre-wrap break-words">{a.sub_content}</p>}
+                  <h4 className="font-display font-bold text-sm">{a.title}</h4>
+                  {a.sub_content && <p className="text-[11px] text-muted mt-1 whitespace-pre-wrap break-words line-clamp-2">{a.sub_content}</p>}
                   {a.sub_file && (
-                    <a href={a.sub_file} target="_blank" rel="noopener noreferrer" className="text-sm text-accent font-semibold underline mt-1 inline-block">📎 Attached file</a>
+                    <a href={a.sub_file} target="_blank" rel="noopener noreferrer" className="text-[11px] text-accent font-semibold underline mt-1 inline-block">📎 Attached file</a>
                   )}
-                  {(!a.max_submissions || (a.submissions_used || 0) < a.max_submissions) && (
-                    <AssignmentSubmit assignmentId={a.id} initialContent={a.sub_content || ''} initialFileUrl={a.sub_file || ''} />
-                  )}
-                  <p className="text-[11px] text-muted mt-2">
-                    {a.max_submissions && (a.submissions_used || 0) >= a.max_submissions
-                      ? `All ${a.max_submissions} submissions used.`
-                      : 'You can update your answer until it is graded. Every version is saved.'}
-                  </p>
                 </div>
               ))}
             </div>
-          </>
-        )}
-
-        <h3 className="text-xs font-black uppercase tracking-widest text-cyan-700 mt-8 mb-2">Tests to take ({testsToTake.length})</h3>
-        {testsToTake.length === 0 ? (
-          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-5">No tests left to take right now.</p>
-        ) : (
-          <div className="grid sm:grid-cols-2 gap-4">
-            {testsToTake.map((q) => (
-              <div key={q.id} className="rounded-2xl bg-card ring-1 ring-line p-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-accent bg-accent/10 px-2 py-0.5 rounded-full">{q.course_title}</span>
-                  {q.is_final_exam && <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-500/10 px-2 py-0.5 rounded-full">Final exam</span>}
-                </div>
-                <h4 className="font-display font-bold text-base mt-2">{q.title}</h4>
-                <p className="text-xs text-muted mt-1">
-                  {q.is_scored ? `Pass mark ${q.pass_pct}%` : 'No score — complete it'}
-                  {q.attempted_at && ` · last attempt ${q.score}/${q.total}`}
-                  {q.max_attempts ? ` · ${q.max_attempts - (q.attempts_used || 0)} attempt${q.max_attempts - (q.attempts_used || 0) === 1 ? '' : 's'} left` : ''}
-                </p>
-                <Link href={`/academy/${q.course_slug}/quiz/${q.id}`} className="inline-block mt-4 bg-gradient-cta text-white text-sm font-semibold px-5 py-2.5 rounded-full hover:-translate-y-0.5 transition-all">
-                  {q.attempted_at ? 'Try again' : 'Take test'} →
-                </Link>
-              </div>
-            ))}
           </div>
         )}
-      </section>
+      </div>
 
-      <section id="courses" className="mt-12">
-        <h2 className="font-display font-bold uppercase text-xl mb-4">My courses</h2>
+      {/* My courses */}
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+        <SectionHeader title="My courses" subtitle="Your enrolled courses" />
+
         {enrollments.length === 0 ? (
-          <p className="text-muted rounded-2xl bg-card ring-1 ring-line p-8 text-center">No courses yet. <Link href="/academy" className="text-accent font-semibold">Browse the Academy →</Link></p>
+          <p className="text-muted rounded-2xl bg-card ring-1 ring-line p-10 text-center">
+            No courses yet. <Link href="/academy" className="text-accent font-semibold">Browse the Academy →</Link>
+          </p>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {enrollments.map((e) => {
               const p = courseInfo[e.course_id]?.progress || { done: 0, total: 0, pct: 0 };
               return (
-                <Link key={e.course_id} href={`/academy/${e.slug}`} className="group rounded-3xl bg-card ring-1 ring-line shadow-card overflow-hidden hover:ring-accent/40 transition-all">
+                <Link key={e.course_id} href={`/academy/${e.slug}`} className="group rounded-3xl bg-card ring-1 shadow-card overflow-hidden hover:shadow-lift transition-all block">
                   {e.image_url && (
                     <div className="aspect-video bg-paper overflow-hidden">
                       <img src={e.image_url} alt={e.title} className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500" />
@@ -294,53 +335,63 @@ export default async function DashboardPage() {
             })}
           </div>
         )}
-      </section>
+      </div>
 
-      <section id="certificates" className="mt-12">
-        <h2 className="font-display font-bold uppercase text-xl mb-4">Certificates</h2>
-        {certsRes.rows.length === 0 ? (
-          <p className="text-muted rounded-2xl bg-card ring-1 ring-line p-8 text-center">
+      {/* Certificates */}
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+        <SectionHeader title="Certificates" subtitle="Your issued certificates" />
+
+        {certs.length === 0 ? (
+          <p className="text-muted rounded-2xl bg-card ring-1 ring-line p-10 text-center">
             Finish all lessons, complete your assignments, and pass the final exam — then your certificate appears here.
           </p>
         ) : (
           <div className="grid sm:grid-cols-2 gap-5">
-            {certsRes.rows.map((c) => (
+            {certs.map((c) => (
               <a key={c.code} href={`/certificates/${c.code}`} target="_blank" className="group rounded-3xl bg-gradient-to-br from-accent/[0.08] via-card to-cyan-accent/[0.06] ring-1 ring-line p-6 hover:ring-accent/40 transition-all block">
                 <p className="text-xs font-black uppercase tracking-widest text-accent">Certificate of completion</p>
                 <h3 className="font-display font-bold text-lg mt-1 group-hover:text-accent transition-colors">{c.title}</h3>
                 <p className="text-xs text-muted mt-2">Issued {new Date(c.issued_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })} · {c.code}</p>
-                <span className="inline-block text-sm font-semibold text-accent mt-3">View &amp; print →</span>
+                <span className="inline-block text-sm font-semibold text-accent mt-3">View & print →</span>
               </a>
             ))}
           </div>
         )}
-      </section>
+      </div>
 
-      <section id="classes" className="mt-12">
-        <h2 className="font-display font-bold uppercase text-xl mb-4">Upcoming live classes</h2>
-        {classesRes.rows.length === 0 ? (
-          <p className="text-muted rounded-2xl bg-card ring-1 ring-line p-8 text-center">No live classes scheduled for your courses.</p>
+      {/* Classes */}
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+        <SectionHeader title="Upcoming live classes" subtitle="Join scheduled sessions" />
+
+        {classes.length === 0 ? (
+          <p className="text-muted rounded-2xl bg-card ring-1 ring-line p-10 text-center">No live classes scheduled for your courses.</p>
         ) : (
           <div className="space-y-3">
-            {classesRes.rows.map((s) => (
-              <div key={s.id} className="rounded-2xl bg-card ring-1 ring-line p-5 flex flex-wrap items-center gap-3">
-                <div>
-                  <p className="font-semibold">{s.title}</p>
+            {classes.map((s) => (
+              <div key={s.id} className="rounded-3xl bg-card ring-1 shadow-card p-5 flex flex-wrap items-center gap-4">
+                <div className="min-w-0">
+                  <p className="font-display font-bold text-sm">{s.title}</p>
                   <p className="text-xs text-muted mt-0.5">{s.course_title} · {new Date(s.starts_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
                 </div>
                 <div className="ml-auto flex gap-2">
                   {s.join_url && (
-                    <a href={s.join_url} target="_blank" rel="noopener noreferrer" className="bg-gradient-cta text-white text-sm font-semibold px-5 py-2.5 rounded-full">Join class</a>
+                    <a href={s.join_url} target="_blank" rel="noopener noreferrer" className="bg-gradient-cta text-white text-sm font-semibold px-5 py-2.5 rounded-full hover:-translate-y-0.5 transition-all">
+                      Join class
+                    </a>
                   )}
                   {s.recording_url && (
-                    <a href={s.recording_url} target="_blank" rel="noopener noreferrer" className="ring-1 ring-line text-sm font-semibold px-5 py-2.5 rounded-full hover:ring-accent/50 transition-all">Recording</a>
+                    <a href={s.recording_url} target="_blank" rel="noopener noreferrer" className="ring-1 ring-line text-sm font-semibold px-5 py-2.5 rounded-full hover:ring-accent/50 transition-all">
+                      Recording
+                    </a>
                   )}
                 </div>
               </div>
             ))}
           </div>
         )}
-      </section>
+      </div>
     </div>
   );
+
+  return <AppShell>{content}</AppShell>;
 }

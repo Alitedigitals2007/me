@@ -1,17 +1,15 @@
-import AdminHeader from '@/components/admin/AdminHeader';
 import GradeForm from '@/components/academy/GradeForm';
 import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { ensureAcademySchema } from '@/lib/academy-schema';
-import { getAdmin } from '@/lib/admin-auth';
 import { notFound } from 'next/navigation';
+import AppShell from '@/components/app/AppShell';
+import { SectionHeader } from '@/components/app/UiKit';
 
-export const metadata = { title: 'Submissions' };
+export const metadata = { title: 'Submissions · ALITE' };
 export const dynamic = 'force-dynamic';
 
 export default async function AdminSubmissionsPage() {
-  const admin = await getAdmin();
-  if (!admin) notFound();
   await ensureAcademySchema();
 
   const { rows } = await getPool().query(
@@ -41,13 +39,13 @@ export default async function AdminSubmissionsPage() {
     getPool().query(
       `SELECT qa.id, qa.quiz_id, qa.answers, qa.score, qa.total, qa.passed, qa.attempted_at,
                q.title AS quiz_title, q.is_final_exam, q.is_scored, q.pass_pct, c.title AS course_title,
-              st.name AS student_name, st.email AS student_email
-       FROM quiz_attempts qa
-       JOIN quizzes q ON q.id=qa.quiz_id
-       JOIN courses c ON c.id=q.course_id
-       JOIN students st ON st.id=qa.student_id
-       ORDER BY qa.attempted_at DESC
-       LIMIT 100`
+             st.name AS student_name, st.email AS student_email
+        FROM quiz_attempts qa
+        JOIN quizzes q ON q.id=qa.quiz_id
+        JOIN courses c ON c.id=q.course_id
+        JOIN students st ON st.id=qa.student_id
+        ORDER BY qa.attempted_at DESC
+        LIMIT 100`
     )
   ]);
 
@@ -73,38 +71,39 @@ export default async function AdminSubmissionsPage() {
     questionsByQuiz.set(q.quiz_id, list);
   }
 
-  return (
-    <div className="space-y-6">
-      <AdminHeader title="Submissions" sub={`${pending.length} to grade · ${attempts.length} quiz attempts saved · Telegram alert on every submission`} />
+  const content = (
+    <div className="space-y-8">
+      <SectionHeader
+        title="Submissions"
+        subtitle={`${pending.length} to grade · ${attempts.length} quiz attempts saved · Telegram alert on every submission`}
+      />
 
-      <section>
-        <h2 className="font-display font-bold uppercase text-lg mb-3">Pending ({pending.length})</h2>
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+        <SectionHeader title="Pending review" subtitle={`${pending.length} submission${pending.length === 1 ? '' : 's'} awaiting your grade`} />
         {pending.length === 0 ? (
-          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-6">Nothing to grade — all caught up.</p>
+          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-8">Nothing to grade — all caught up.</p>
         ) : (
           <div className="space-y-4">
             {pending.map((s) => (
-              <div key={s.id} className="rounded-2xl bg-card ring-1 ring-line p-5">
+              <div key={s.id} className="rounded-2xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[10px] font-black uppercase tracking-widest text-accent bg-accent/10 px-2 py-0.5 rounded-full">{s.course_title}</span>
-                   <span className="text-[10px] font-black uppercase tracking-widest text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">Pending</span>
-                   <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${s.is_scored ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>
-                     {s.is_scored ? 'Scored' : 'No score'}
-                   </span>
-                   <span className="text-xs text-muted ml-auto">{new Date(s.submitted_at).toLocaleString('en-GB')}</span>
-                 </div>
-                 <h3 className="font-display font-bold text-base mt-2">{s.assignment_title}</h3>
-                 <p className="text-xs text-muted mt-0.5">
-                   {s.student_name} · {s.student_email} · {s.is_scored ? `max ${s.max_score}` : 'review only'}
+                  <span className="text-[10px] font-black uppercase tracking-widest text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">Pending</span>
+                  <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${s.is_scored ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>
+                    {s.is_scored ? 'Scored' : 'No score'}
+                  </span>
+                  <span className="text-xs text-muted ml-auto">{new Date(s.submitted_at).toLocaleString('en-GB')}</span>
+                </div>
+                <h3 className="font-display font-bold text-base mt-2">{s.assignment_title}</h3>
+                <p className="text-xs text-muted mt-0.5">
+                  {s.student_name} · {s.student_email} · {s.is_scored ? `max ${s.max_score}` : 'review only'}
                   {s.due_at ? ` · due ${new Date(s.due_at).toLocaleDateString('en-GB')}` : ''}
                 </p>
                 {s.instructions && <p className="text-xs text-muted mt-2 italic break-words whitespace-pre-wrap">“{s.instructions}”</p>}
                 <div className="mt-3 rounded-xl bg-paper ring-1 ring-line p-4">
                   <p className="text-sm text-ink-soft whitespace-pre-wrap break-words">{s.content || '— (file submission only) —'}</p>
                   {s.file_url && (
-                    <a href={s.file_url} target="_blank" rel="noopener noreferrer" className="text-sm text-accent font-semibold underline mt-2 inline-block">
-                      📎 Open attached file
-                    </a>
+                    <a href={s.file_url} target="_blank" rel="noopener noreferrer" className="text-sm text-accent font-semibold underline mt-2 inline-block">📎 Open attached file</a>
                   )}
                 </div>
                 {(historyBySubmission.get(s.id)?.length || 0) > 0 && (
@@ -118,9 +117,7 @@ export default async function AdminSubmissionsPage() {
                           <p className="text-[11px] text-muted">{new Date(h.submitted_at).toLocaleString('en-GB')}</p>
                           <p className="text-sm text-ink-soft whitespace-pre-wrap break-words mt-1">{h.content || '— (file submission only) —'}</p>
                           {h.file_url && (
-                            <a href={h.file_url} target="_blank" rel="noopener noreferrer" className="text-xs text-accent font-semibold underline mt-1 inline-block">
-                              📎 Attached file
-                            </a>
+                            <a href={h.file_url} target="_blank" rel="noopener noreferrer" className="text-xs text-accent font-semibold underline mt-1 inline-block">📎 Attached file</a>
                           )}
                         </div>
                       ))}
@@ -132,10 +129,10 @@ export default async function AdminSubmissionsPage() {
             ))}
           </div>
         )}
-      </section>
+      </div>
 
-      <section>
-        <h2 className="font-display font-bold uppercase text-lg mb-3">Graded ({graded.length})</h2>
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+        <SectionHeader title="Graded" subtitle={`${graded.length} submission${graded.length === 1 ? '' : 's'} already graded`} />
         {graded.length === 0 ? (
           <p className="text-sm text-muted">No graded submissions yet.</p>
         ) : (
@@ -155,7 +152,7 @@ export default async function AdminSubmissionsPage() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {graded.map((s) => (
-                    <tr key={s.id} className="hover:bg-ink/[0.02]">
+                    <tr key={s.id} className="hover:bg-ink/[0.02] transition-colors">
                       <td className="px-5 py-3">
                         <p className="font-semibold">{s.student_name}</p>
                         <p className="text-xs text-muted">{s.student_email}</p>
@@ -176,9 +173,7 @@ export default async function AdminSubmissionsPage() {
                                   <p className="text-[10px] text-muted">{new Date(h.submitted_at).toLocaleString('en-GB')}</p>
                                   <p className="text-xs text-ink-soft whitespace-pre-wrap break-words mt-1">{h.content || '— (file only) —'}</p>
                                   {h.file_url && (
-                                    <a href={h.file_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-accent font-semibold underline mt-1 inline-block">
-                                      📎 File
-                                    </a>
+                                    <a href={h.file_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-accent font-semibold underline mt-1 inline-block">📎 File</a>
                                   )}
                                 </div>
                               ))}
@@ -194,12 +189,12 @@ export default async function AdminSubmissionsPage() {
             </div>
           </div>
         )}
-      </section>
+      </div>
 
-      <section>
-        <h2 className="font-display font-bold uppercase text-lg mb-3">Quiz attempts ({attempts.length})</h2>
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+        <SectionHeader title="Quiz attempts" subtitle={`${attempts.length} quiz attempt${attempts.length === 1 ? '' : 's'} recorded`} />
         {attempts.length === 0 ? (
-          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-6">No quiz attempts yet.</p>
+          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-8">No quiz attempts yet.</p>
         ) : (
           <div className="rounded-2xl bg-card ring-1 ring-line overflow-hidden">
             <div className="overflow-x-auto">
@@ -220,7 +215,7 @@ export default async function AdminSubmissionsPage() {
                     const answers = (a.answers || {}) as Record<string, number>;
                     const qs = questionsByQuiz.get(a.quiz_id) || [];
                     return (
-                      <tr key={a.id} className="hover:bg-ink/[0.02] align-top">
+                      <tr key={a.id} className="hover:bg-ink/[0.02] transition-colors align-top">
                         <td className="px-5 py-3">
                           <p className="font-semibold">{a.student_name}</p>
                           <p className="text-xs text-muted">{a.student_email}</p>
@@ -230,12 +225,12 @@ export default async function AdminSubmissionsPage() {
                           {a.is_final_exam && <span className="inline-block text-[10px] font-black uppercase text-emerald-700 bg-emerald-500/10 px-2 py-0.5 rounded-full mt-1">Final exam</span>}
                         </td>
                         <td className="px-5 py-3 text-xs">{a.course_title}</td>
-                         <td className="px-5 py-3 font-bold">{a.is_scored ? `${a.score}/${a.total}` : '—'}</td>
-                         <td className="px-5 py-3">
-                           <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${a.passed ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'}`}>
-                             {a.is_scored ? (a.passed ? 'Passed' : 'Failed') : 'Completed'}
-                           </span>
-                         </td>
+                        <td className="px-5 py-3 font-bold">{a.is_scored ? `${a.score}/${a.total}` : '—'}</td>
+                        <td className="px-5 py-3">
+                          <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${a.passed ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'}`}>
+                            {a.is_scored ? (a.passed ? 'Passed' : 'Failed') : 'Completed'}
+                          </span>
+                        </td>
                         <td className="px-5 py-3 text-xs text-muted">{new Date(a.attempted_at).toLocaleString('en-GB')}</td>
                         <td className="px-5 py-3">
                           {qs.length === 0 ? (
@@ -249,7 +244,7 @@ export default async function AdminSubmissionsPage() {
                                   const correct = selected === q.correct_index;
                                   return (
                                     <li key={q.id} className="rounded-lg bg-paper ring-1 ring-line p-2">
-                                        <p className="text-xs font-semibold break-words"><LatexText text={`${qi + 1}. ${q.question}`} /></p>
+                                      <p className="text-xs font-semibold break-words"><LatexText text={`${qi + 1}. ${q.question}`} /></p>
                                       <p className={`text-xs mt-1 ${correct ? 'text-emerald-700' : 'text-danger'}`}>
                                         Answer: {selected !== undefined ? q.options[selected] : 'Not answered'} {correct ? '✓' : '✗'}
                                       </p>
@@ -269,7 +264,16 @@ export default async function AdminSubmissionsPage() {
             </div>
           </div>
         )}
-      </section>
+      </div>
     </div>
   );
+
+  const adminNavItems = [
+    { href: '/admin', label: 'Dashboard', icon: '🏠' },
+    { href: '/admin/academy', label: 'Academy', icon: '📚' },
+    { href: '/admin/students', label: 'Students', icon: '🎓' },
+    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
+  ];
+
+  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }

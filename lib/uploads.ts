@@ -28,6 +28,22 @@ export function isAllowedUpload(file: { type?: string; name?: string }): boolean
   return false;
 }
 
+let idMode: 'uuid' | 'serial' | null = null;
+
+async function resolveIdMode(): Promise<'uuid' | 'serial'> {
+  if (idMode) return idMode;
+  try {
+    const { rows } = await getPool().query(
+      `SELECT data_type FROM information_schema.columns
+       WHERE table_name='uploaded_images' AND column_name='id' LIMIT 1`
+    );
+    idMode = rows[0]?.data_type === 'uuid' ? 'uuid' : 'serial';
+  } catch {
+    idMode = 'serial';
+  }
+  return idMode;
+}
+
 export async function saveUploadFile(file: File | null, folder = 'general'): Promise<string> {
   if (!file) return '';
   const buffer = Buffer.from(await file.arrayBuffer());
@@ -40,18 +56,27 @@ export async function saveUploadFile(file: File | null, folder = 'general'): Pro
   }
 
   const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+  const mode = await resolveIdMode();
+  const values = [`upload.${ext}`, file.type || 'application/octet-stream', buffer, folder, buffer.length];
 
-  const { rows } = await getPool().query(
-    `INSERT INTO uploaded_images (id, filename, content_type, data, folder, size_bytes)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-    [randomUUID(), `upload.${ext}`, file.type || 'application/octet-stream', buffer, folder, buffer.length]
-  );
+  const { rows } = mode === 'uuid'
+    ? await getPool().query(
+        `INSERT INTO uploaded_images (id, filename, content_type, data, folder, size_bytes)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [randomUUID(), ...values]
+      )
+    : await getPool().query(
+        `INSERT INTO uploaded_images (filename, content_type, data, folder, size_bytes)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        values
+      );
 
   return `/api/image/${rows[0].id}`;
 }
 
 export async function getImage(id: string): Promise<{ buffer: Buffer; contentType: string; filename: string } | null> {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || /^\d+$/.test(id);
+  if (!validId) return null;
   try {
     const { rows } = await getPool().query(
       `SELECT data, content_type, filename FROM uploaded_images WHERE id = $1`,

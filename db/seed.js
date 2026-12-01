@@ -261,8 +261,143 @@ async function main() {
     console.log('-- WARNING: ADMIN_EMAIL/ADMIN_PASSWORD not set in .env, admin not created --');
   }
 
+  // ---- Academy seed data: course, lessons, assignments, quizzes with questions ----
+  try {
+    await ensureAcademySchemaFromSeed();
+
+    const courseExists = await pool.query('SELECT id FROM courses WHERE slug = $1 LIMIT 1', ['introduction-to-web-development']);
+    if (courseExists.rows.length === 0) {
+      const { rows: courseRows } = await pool.query(
+        `INSERT INTO courses (title, slug, description, price, status, delivery, level, duration, image_url, order_index)
+         VALUES ($1,$2,$3,$4,'published','internal','Beginner','6 weeks','',0)
+         RETURNING id`,
+        ['Introduction to Web Development', 'introduction-to-web-development', 'Learn HTML, CSS, and JavaScript from scratch. Build real projects and deploy them.', '0']
+      );
+      const courseId = courseRows[0].id;
+
+      const { rows: modRows } = await pool.query(
+        `INSERT INTO modules (course_id, title, order_index) VALUES ($1,'HTML & CSS Basics',0),($1,'JavaScript Fundamentals',1),($1,'Final Project',2) RETURNING id, title`,
+        [courseId]
+      );
+      const htmlCssModule = modRows[0].id;
+      const jsModule = modRows[1].id;
+      const projectModule = modRows[2].id;
+
+      await pool.query(
+        `INSERT INTO lessons (course_id, module_id, title, content, order_index, is_free_preview) VALUES
+         ($1,$2,'What is the Web?', 'The web is a system of interlinked hypertext documents accessed via the Internet.',0,true),
+         ($1,$2,'HTML Structure', 'HTML uses tags to structure content. Every page needs <!DOCTYPE>, <html>, <head>, and <body>.',1,true),
+         ($1,$2,'CSS Styling', 'CSS controls how HTML elements look — colors, fonts, spacing, and layout.',2,false),
+         ($1,$3,'Variables & Data Types', 'JavaScript lets you store data with let, const, and var. Types include strings, numbers, booleans.',3,false),
+         ($1,$3,'Functions & Events', 'Functions are reusable blocks of code. Events make pages interactive.',4,false),
+         ($1,$4,'Capstone Project', 'Build a multi-page website using everything you learned.',5,false)`
+      );
+
+      const { rows: lessonRows } = await pool.query('SELECT id, title FROM lessons WHERE course_id=$1 ORDER BY id ASC', [courseId]);
+      const lessonMap = Object.fromEntries(lessonRows.map((l) => [l.title, l.id]));
+
+      // Assignments (some scored, some practice)
+      await pool.query(
+        `INSERT INTO assignments (course_id, lesson_id, title, instructions, due_at, max_score, is_scored, max_submissions, required_for_next_lesson) VALUES
+         ($1,NULL,'Personal Bio Page','Create a single HTML page about yourself. Include a photo, a short bio, and links to your social profiles.',NULL,100,true,3,true),
+         ($1,$2,'CSS Practice','Style your bio page with CSS. Use at least 5 different selectors and a responsive layout.',NULL,100,true,3,false),
+         ($1,$3,'JS Calculator','Build a working calculator in JavaScript. It should add, subtract, multiply, and divide.',NULL,100,true,2,false),
+         ($1,$4,'Portfolio Review','Submit a link to your finished portfolio website for review.',NULL,0,false,1,false)`
+      );
+
+      // Quiz with questions (can be graded later)
+      const { rows: quizRows } = await pool.query(
+        `INSERT INTO quizzes (course_id, lesson_id, title, pass_pct, is_final_exam, is_scored, max_attempts)
+         VALUES ($1,$2,'HTML & CSS Basics Quiz',70,false,true,3),
+                ($1,$3,'JavaScript Fundamentals Quiz',70,false,true,3),
+                ($1,$5,'Final Exam',80,true,true,1)
+         RETURNING id, title`,
+        [courseId, lessonMap['What is the Web?'], lessonMap['Variables & Data Types'], lessonMap['Capstone Project']]
+      );
+
+      const htmlCssQuiz = quizRows[0].id;
+      const jsQuiz = quizRows[1].id;
+      const finalExam = quizRows[2].id;
+
+      await pool.query(
+        `INSERT INTO quiz_questions (quiz_id, question, options, correct_index, order_index) VALUES
+         ($1,'What does HTML stand for?', '["Hyper Text Markup Language","High Text Markup Language","Hyper Tabular Markup Language","None of these"]'::jsonb,0,0),
+         ($1,'Which tag is used for the largest heading?', '["<heading>","<h1>","<head>","<h6>"]'::jsonb,1,1),
+         ($1,'Which CSS property controls text color?', '["font-color","text-color","color","text-style"]'::jsonb,2,2),
+         ($2,'Which keyword declares a block-scoped variable?', '["var","let","const","all of the above"]'::jsonb,1,0),
+         ($2,'What is the output of typeof null?', '["null","object","undefined","number"]'::jsonb,1,1),
+         ($3,'Which method selects an element by ID?', '["getElementByClass()","getElementById()","querySelectorAll()","getElementsByTagName()"]'::jsonb,1,0),
+         ($3,'What does JSON stand for?', '["JavaScript Object Notation","JavaScript Ordered Notation","Java Simple Object Notation","None"]'::jsonb,0,1)`
+      );
+
+      console.log(`-- Academy seed: course "${courseRows[0].title}" with lessons, assignments, and quizzes created --`);
+    } else {
+      console.log('-- Academy seed: course already exists, skipping --');
+    }
+  } catch (e) {
+    console.log(`-- Academy seed skipped: ${(e.message || String(e)).slice(0, 100)} --`);
+  }
+
   console.log('-- Seed complete --');
   await pool.end();
+}
+
+async function ensureAcademySchemaFromSeed() {
+  const { Pool } = require('pg');
+  const localPool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.DATABASE_URL && process.env.DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false }
+  });
+  const fs = require('fs');
+  const path = require('path');
+  const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+  const statements = schema.split(';').map((s) => s.trim()).filter((s) => s.length > 0 && !s.startsWith('--'));
+  for (const stmt of statements) {
+    try { await localPool.query(stmt); } catch {}
+  }
+  const ddl = `
+CREATE TABLE IF NOT EXISTS students (
+  id SERIAL PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active', created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS slug TEXT;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'published';
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS delivery TEXT NOT NULL DEFAULT 'internal';
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS level TEXT NOT NULL DEFAULT '';
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS duration TEXT NOT NULL DEFAULT '';
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS animation_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS text_animation TEXT NOT NULL DEFAULT 'none';
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS animation_speed INT NOT NULL DEFAULT 1;
+UPDATE courses SET slug = lower(regexp_replace(title, '[^a-zA-Z0-9]+', '-', 'g')) WHERE slug IS NULL OR slug = '';
+UPDATE courses SET slug = slug || '-' || id WHERE slug IN (SELECT slug FROM courses WHERE slug IS NOT NULL AND slug <> '' GROUP BY slug HAVING COUNT(*) > 1);
+CREATE UNIQUE INDEX IF NOT EXISTS courses_slug_key ON courses (slug);
+CREATE TABLE IF NOT EXISTS modules (id SERIAL PRIMARY KEY, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, title TEXT NOT NULL, order_index INT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS lessons (id SERIAL PRIMARY KEY, module_id INT REFERENCES modules(id) ON DELETE CASCADE, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', video_url TEXT NOT NULL DEFAULT '', material_url TEXT NOT NULL DEFAULT '', material_name TEXT NOT NULL DEFAULT '', order_index INT NOT NULL DEFAULT 0, is_free_preview BOOLEAN NOT NULL DEFAULT false);
+CREATE TABLE IF NOT EXISTS enrollments (id SERIAL PRIMARY KEY, student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, status TEXT NOT NULL DEFAULT 'active', payment_ref TEXT NOT NULL DEFAULT '', amount_paid NUMERIC(12,2) NOT NULL DEFAULT 0, enrolled_at TIMESTAMPTZ NOT NULL DEFAULT now(), completed_at TIMESTAMPTZ, UNIQUE (student_id, course_id));
+CREATE TABLE IF NOT EXISTS lesson_progress (id SERIAL PRIMARY KEY, student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE, lesson_id INT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, completed_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (student_id, lesson_id));
+CREATE TABLE IF NOT EXISTS assignments (id SERIAL PRIMARY KEY, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, lesson_id INT REFERENCES lessons(id) ON DELETE SET NULL, title TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '', due_at TIMESTAMPTZ, max_score INT NOT NULL DEFAULT 100, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+ALTER TABLE assignments ADD COLUMN IF NOT EXISTS lesson_id INT REFERENCES lessons(id) ON DELETE SET NULL;
+ALTER TABLE assignments ADD COLUMN IF NOT EXISTS is_scored BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE assignments ADD COLUMN IF NOT EXISTS max_submissions INT NOT NULL DEFAULT 0;
+ALTER TABLE assignments ADD COLUMN IF NOT EXISTS required_for_next_lesson BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS submissions (id SERIAL PRIMARY KEY, assignment_id INT NOT NULL REFERENCES assignments(id) ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE, content TEXT NOT NULL DEFAULT '', file_url TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', score INT, feedback TEXT NOT NULL DEFAULT '', submitted_at TIMESTAMPTZ NOT NULL DEFAULT now(), graded_at TIMESTAMPTZ, UNIQUE (assignment_id, student_id));
+CREATE TABLE IF NOT EXISTS submission_history (id SERIAL PRIMARY KEY, submission_id INT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE, content TEXT NOT NULL DEFAULT '', file_url TEXT NOT NULL DEFAULT '', submitted_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS submission_history_submission_idx ON submission_history (submission_id);
+CREATE TABLE IF NOT EXISTS quizzes (id SERIAL PRIMARY KEY, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, lesson_id INT REFERENCES lessons(id) ON DELETE SET NULL, title TEXT NOT NULL, pass_pct INT NOT NULL DEFAULT 60, is_final_exam BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS lesson_id INT REFERENCES lessons(id) ON DELETE SET NULL;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS is_final_exam BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS is_scored BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS max_attempts INT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS quiz_questions (id SERIAL PRIMARY KEY, quiz_id INT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE, question TEXT NOT NULL, options JSONB NOT NULL DEFAULT '[]', correct_index INT NOT NULL DEFAULT 0, order_index INT NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS quiz_attempts (id SERIAL PRIMARY KEY, quiz_id INT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE, student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE, answers JSONB NOT NULL DEFAULT '[]', score INT NOT NULL DEFAULT 0, total INT NOT NULL DEFAULT 0, passed BOOLEAN NOT NULL DEFAULT false, attempted_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS class_sessions (id SERIAL PRIMARY KEY, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, title TEXT NOT NULL, starts_at TIMESTAMPTZ NOT NULL, join_url TEXT NOT NULL DEFAULT '', recording_url TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS certificates (id SERIAL PRIMARY KEY, student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, code TEXT UNIQUE NOT NULL, issued_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (student_id, course_id));
+  `;
+  const ddlStatements = ddl.split(';').map((s) => s.trim()).filter(Boolean).map((s) => `${s};`);
+  for (const stmt of ddlStatements) {
+    try { await localPool.query(stmt); } catch {}
+  }
+  await localPool.end();
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

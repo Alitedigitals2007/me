@@ -3,12 +3,13 @@ import ActionButton from '@/components/admin/ActionButton';
 import AdForm from '@/components/admin/AdForm';
 import SlotForm from '@/components/admin/SlotForm';
 import PackageForm from '@/components/admin/PackageForm';
-import AdminHeader from '@/components/admin/AdminHeader';
 import getPool from '@/lib/db';
 import { ensureAdsSchema } from '@/lib/ads-schema';
 import { formatDate, formatMoney } from '@/lib/utils';
+import AppShell from '@/components/app/AppShell';
+import { SectionHeader } from '@/components/app/UiKit';
 
-export const metadata = { title: 'Ads' };
+export const metadata = { title: 'Ads · ALITE' };
 
 const FILTERS = ['pending', 'paid', 'approved', 'rejected', 'expired', 'all'];
 
@@ -37,25 +38,30 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
   ]);
   const countMap = Object.fromEntries(counts.rows.map((r) => [r.status, r.c]));
 
-  return (
-    <div>
-      <AdminHeader title="Ads" sub="Submissions, slots and packages.">
-        <Link
-          href="/admin/ads?new=1"
-          className="px-5 py-2.5 rounded-full text-sm font-semibold bg-gradient-cta text-white"
-        >
-          + Add advert
-        </Link>
-      </AdminHeader>
+  const content = (
+    <div className="space-y-8">
+      <SectionHeader
+        title="Ads"
+        subtitle="Submissions, slots and packages."
+        actions={
+          <Link
+            href="/admin/ads?new=1"
+            className="rounded-full bg-gradient-cta text-white text-xs font-semibold px-5 py-2.5 shadow-[0_6px_16px_rgba(79,70,229,0.3)] hover:-translate-y-0.5 transition-all"
+          >
+            + Add advert
+          </Link>
+        }
+      />
 
       {sp.new && !sp.edit && (
-        <div className="mt-6">
+        <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+          <SectionHeader title="Create new advert" subtitle="Submit an advertisement for review" />
           <AdForm slots={slots.rows} packages={packages.rows} />
         </div>
       )}
 
       {sp.edit && editing.rows.length > 0 && (
-        <div className="mt-6">
+        <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
           <div className="flex items-center justify-between mb-3">
             <p className="text-xs font-semibold uppercase tracking-widest text-accent">
               Editing advert #{editing.rows[0].id}
@@ -69,15 +75,13 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
       )}
 
       {sp.edit && editing.rows.length === 0 && (
-        <p className="mt-6 rounded-2xl bg-card ring-1 ring-line p-6 text-sm text-muted">
-          That advert no longer exists.{' '}
-          <Link href="/admin/ads?filter=all" className="font-semibold text-accent">
-            Back to adverts
-          </Link>
-        </p>
+        <div className="rounded-3xl bg-card ring-1 shadow-card p-12 text-center">
+          <p className="text-sm text-muted">That advert no longer exists.</p>
+          <Link href="/admin/ads?filter=all" className="font-semibold text-accent hover:underline">Back to adverts</Link>
+        </div>
       )}
 
-      <div className="flex flex-wrap gap-2 mt-6">
+      <div className="flex flex-wrap gap-2 mb-4">
         {FILTERS.map((f) => (
           <Link
             key={f}
@@ -91,17 +95,17 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
         ))}
       </div>
 
-      <div className="mt-6 space-y-3">
+      <div className="space-y-3">
         {subs.rows.length ? (
           subs.rows.map((a) => (
-            <div key={a.id} className="rounded-2xl bg-card ring-1 ring-line p-5">
+            <div key={a.id} className="rounded-3xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-4">
                   {a.image_url && (
                     <img src={a.image_url} alt="" className="w-16 h-12 rounded-lg object-cover ring-1 ring-line" />
                   )}
                   <div>
-                    <p className="font-semibold text-sm">{a.advertiser_name}</p>
+                    <p className="font-display font-bold text-sm">{a.advertiser_name}</p>
                     <p className="text-xs text-muted">
                       {a.package_name || '—'} {a.slot_name ? `· ${a.slot_name}` : ''} · {a.duration_days} days · {formatMoney(a.amount_paid)} · {formatDate(a.start_date)} → {formatDate(a.end_date)}
                     </p>
@@ -128,7 +132,7 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
                   Off-site ad — post the image on your {a.mediums.split(',').join(' and ')} for {a.duration_days} day{a.duration_days > 1 ? 's' : ''} (download it above).
                 </p>
               )}
-              <div className="flex flex-wrap gap-2 mt-3">
+              <div className="flex flex-wrap gap-2 mt-4">
                 <Link
                   href={`/admin/ads?edit=${a.id}&filter=${status}`}
                   className="px-4 py-2 rounded-lg text-sm font-semibold bg-paper ring-1 ring-line text-ink-soft hover:text-ink hover:ring-accent/50 transition-all"
@@ -146,45 +150,60 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
             </div>
           ))
         ) : (
-          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-8 text-center">No submissions in this filter.</p>
+          <div className="rounded-3xl bg-card ring-1 shadow-card p-12 text-center">
+            <p className="text-sm text-muted">No submissions in this filter.</p>
+          </div>
         )}
       </div>
 
-      <h2 className="font-display font-bold uppercase text-xl mt-12 mb-4">Ad packages</h2>
-      <div className="grid md:grid-cols-[1fr_1.4fr] gap-6 items-start">
-        <PackageForm />
-        <div className="space-y-2">
-          {packages.rows.map((p) => (
-            <div key={p.id} className="flex items-center justify-between rounded-xl bg-card ring-1 ring-line px-4 py-3 text-sm">
-              <span className="text-ink-soft">
-                {p.name} <span className="text-muted">· {p.mediums} · {formatMoney(p.daily_rate)}/day · {formatMoney(p.bundle_3_rate)}/3d</span>
-              </span>
-              <div className="flex gap-2">
-                <ActionButton url={`/api/admin/packages/toggle/${p.id}`} label={p.is_active ? 'Pause' : 'Activate'} />
-                <ActionButton url={`/api/admin/packages/delete/${p.id}`} label="Delete" tone="danger" confirmText="Delete this package?" />
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6 mt-8">
+        <SectionHeader title="Ad packages" subtitle="Manage ad pricing packages" />
+        <div className="grid md:grid-cols-[1fr_1.4fr] gap-6 items-start">
+          <PackageForm />
+          <div className="space-y-2">
+            {packages.rows.map((p) => (
+              <div key={p.id} className="flex items-center justify-between rounded-xl bg-card ring-1 ring-line px-4 py-3 text-sm">
+                <span className="text-ink-soft">
+                  {p.name} <span className="text-muted">· {p.mediums} · {formatMoney(p.daily_rate)}/day · {formatMoney(p.bundle_3_rate)}/3d</span>
+                </span>
+                <div className="flex gap-2">
+                  <ActionButton url={`/api/admin/packages/toggle/${p.id}`} label={p.is_active ? 'Pause' : 'Activate'} />
+                  <ActionButton url={`/api/admin/packages/delete/${p.id}`} label="Delete" tone="danger" confirmText="Delete this package?" />
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
 
-      <h2 className="font-display font-bold uppercase text-xl mt-12 mb-4">Website placements</h2>
-      <div className="grid md:grid-cols-[1fr_1.4fr] gap-6 items-start">
-        <SlotForm />
-        <div className="space-y-2">
-          {slots.rows.map((s) => (
-            <div key={s.id} className="flex items-center justify-between rounded-xl bg-card ring-1 ring-line px-4 py-3 text-sm">
-              <span className="text-ink-soft">
-                {s.name} <span className="text-muted">· {s.position} · max {s.max_active}</span>
-              </span>
-              <div className="flex gap-2">
-                <ActionButton url={`/api/admin/slots/toggle/${s.id}`} label={s.is_active ? 'Pause' : 'Activate'} />
-                <ActionButton url={`/api/admin/slots/delete/${s.id}`} label="Delete" tone="danger" confirmText="Delete this slot?" />
+      <div className="rounded-3xl bg-card ring-1 shadow-card p-6 mt-8">
+        <SectionHeader title="Website placements" subtitle="Manage ad slots on the website" />
+        <div className="grid md:grid-cols-[1fr_1.4fr] gap-6 items-start">
+          <SlotForm />
+          <div className="space-y-2">
+            {slots.rows.map((s) => (
+              <div key={s.id} className="flex items-center justify-between rounded-xl bg-card ring-1 ring-line px-4 py-3 text-sm">
+                <span className="text-ink-soft">
+                  {s.name} <span className="text-muted">· {s.position} · max {s.max_active}</span>
+                </span>
+                <div className="flex gap-2">
+                  <ActionButton url={`/api/admin/slots/toggle/${s.id}`} label={s.is_active ? 'Pause' : 'Activate'} />
+                  <ActionButton url={`/api/admin/slots/delete/${s.id}`} label="Delete" tone="danger" confirmText="Delete this slot?" />
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     </div>
   );
+
+  const adminNavItems = [
+    { href: '/admin', label: 'Dashboard', icon: '🏠' },
+    { href: '/admin/academy', label: 'Academy', icon: '📚' },
+    { href: '/admin/students', label: 'Students', icon: '🎓' },
+    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
+  ];
+
+  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }

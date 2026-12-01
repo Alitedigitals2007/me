@@ -2,11 +2,12 @@ import { redirect } from 'next/navigation';
 import getPool from '@/lib/db';
 import { formatDate } from '@/lib/utils';
 import { getAdmin } from '@/lib/admin-auth';
-import AdminHeader from '@/components/admin/AdminHeader';
 import ActionButton from '@/components/admin/ActionButton';
 import EventForm from '@/components/admin/EventForm';
+import AppShell from '@/components/app/AppShell';
+import { SectionHeader } from '@/components/app/UiKit';
 
-export const metadata = { title: 'Events' };
+export const metadata = { title: 'Events · ALITE' };
 
 async function safeQuery(query: string, params?: any[]) {
   try {
@@ -41,18 +42,19 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
     ORDER BY e.start_date ASC, e.start_time ASC, e.id DESC
   `);
 
-  return (
-    <div>
-      <AdminHeader title="Events" sub="Create and manage upcoming events." />
+  const content = (
+    <div className="space-y-8">
+      <SectionHeader title="Events" subtitle="Create and manage upcoming events." />
       <EventForm initial={initial} />
 
-      <div className="mt-10">
+      <div className="mt-8 rounded-3xl bg-card ring-1 shadow-card p-6">
+        <SectionHeader title="All events" subtitle={events.length ? `${events.length} event${events.length === 1 ? '' : 's'} scheduled` : 'No events yet'} />
         <div className="rounded-2xl bg-card ring-1 ring-line overflow-hidden">
           <table className="w-full text-left border-b border-line">
             <thead>
               <tr className="bg-ink/5">
                 <th className="px-5 py-3 text-xs font-semibold text-muted">Event</th>
-                <th className="px-5 py-3 text-xs font-semibold text-muted">Date &amp; time</th>
+                <th className="px-5 py-3 text-xs font-semibold text-muted">Date & time</th>
                 <th className="px-5 py-3 text-xs font-semibold text-muted">Location</th>
                 <th className="px-5 py-3 text-xs font-semibold text-muted text-center">Registered</th>
                 <th className="px-5 py-3 text-xs font-semibold text-muted text-center">Status</th>
@@ -140,4 +142,13 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
       </div>
     </div>
   );
+
+  const adminNavItems = [
+    { href: '/admin', label: 'Dashboard', icon: '🏠' },
+    { href: '/admin/academy', label: 'Academy', icon: '📚' },
+    { href: '/admin/students', label: 'Students', icon: '🎓' },
+    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
+  ];
+
+  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }
