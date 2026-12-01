@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { PageHeader, Panel, Badge, EmptyState, ui } from '@/components/app/UiKit';
 
 type Photo = {
   id: number;
@@ -109,33 +110,44 @@ export default function AdminBirthday() {
   };
 
   if (loading) {
-    return <div className="p-6"><h1 className="text-2xl font-bold mb-4">Birthday Settings</h1><p>Loading...</p></div>;
+    return (
+      <div className="space-y-8">
+        <PageHeader eyebrow="Content" title="Birthday settings" subtitle="Loading celebration content…" />
+        <Panel>
+          <p className="text-sm text-muted">Loading...</p>
+        </Panel>
+      </div>
+    );
   }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <h1 className="text-2xl font-display font-bold mb-6">Birthday Settings</h1>
-      <section className="mb-8">
-        <h2 className="text-lg font-semibold mb-4">Settings</h2>
-        <form onSubmit={handleSaveSettings} className="grid gap-4">
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Content"
+        title="Birthday settings"
+        subtitle={`${photos.length} photo${photos.length === 1 ? '' : 's'} on the birthday page · celebration copy and Google Drive integration`}
+      />
+
+      <Panel title="Settings" subtitle="Celebration date, page copy and photo source">
+        <form onSubmit={handleSaveSettings} className="grid gap-4 max-w-xl">
           <div>
             <label className="block text-sm font-medium text-ink-soft mb-1">Birthday Date</label>
-            <input type="date" name="birthday_date" className="input w-full"
+            <input type="date" name="birthday_date" className={ui.input}
               defaultValue={settings?.birthday_date || '2026-10-30'} required />
           </div>
           <div>
             <label className="block text-sm font-medium text-ink-soft mb-1">Title</label>
-            <input type="text" name="title" className="input w-full" defaultValue={settings?.title || ''} required />
+            <input type="text" name="title" className={ui.input} defaultValue={settings?.title || ''} required />
           </div>
           <div>
             <label className="block text-sm font-medium text-ink-soft mb-1">Subtitle</label>
-            <input type="text" name="subtitle" className="input w-full" defaultValue={settings?.subtitle || ''} required />
+            <input type="text" name="subtitle" className={ui.input} defaultValue={settings?.subtitle || ''} required />
           </div>
           <div>
             <label className="block text-sm font-medium text-ink-soft mb-1">Google Drive Folder ID</label>
-            <input type="text" name="google_drive_folder" className="input w-full"
+            <input type="text" name="google_drive_folder" className={ui.input}
               defaultValue={settings?.google_drive_folder || ''} required />
-            <p className="text-xs text-ink-soft mt-1">
+            <p className="text-xs text-muted mt-1 truncate">
               Folder: https://drive.google.com/drive/folders/{settings?.google_drive_folder || '1Ck8R9eLPfv3CvvjRBI9jwNjUWhbKAKrs'}
             </p>
           </div>
@@ -146,21 +158,19 @@ export default function AdminBirthday() {
               Load photos from Google Drive folder
             </label>
           </div>
-          <button type="submit" disabled={saving} className="btn-primary w-fit">
+          <button type="submit" disabled={saving} className={`${ui.btn} w-fit`}>
             {saving ? 'Saving...' : 'Save Settings'}
           </button>
         </form>
-      </section>
+      </Panel>
 
-      <section className="mb-8">
-        <h2 className="text-lg font-semibold mb-4">Upload Photos</h2>
-        <input type="file" accept="image/*" multiple onChange={handleUpload} disabled={uploading} className="block w-full" />
-        {uploading && <p className="text-ink-soft mt-2">Uploading...</p>}
-      </section>
+      <Panel title="Upload photos" subtitle="Add pictures from your device">
+        <input type="file" accept="image/*" multiple onChange={handleUpload} disabled={uploading}
+          className="block w-full text-sm text-muted file:mr-3 file:rounded-full file:border-0 file:bg-accent/10 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-accent hover:file:bg-accent/15 transition-all" />
+        {uploading && <p className="text-sm text-muted mt-2">Uploading...</p>}
+      </Panel>
 
-      <section className="mb-8">
-        <h2 className="text-lg font-semibold mb-4">Add Google Drive Photos (Direct Links)</h2>
-        <p className="text-sm text-ink-soft mb-3">Add 5 photos directly from Google Drive.</p>
+      <Panel title="Add Google Drive photos" subtitle="Add 5 photos directly from Google Drive">
         <form id="add-drive-form" onSubmit={async (e) => {
           e.preventDefault();
           const urls = (document.getElementById('drive-urls') as HTMLTextAreaElement).value
@@ -177,36 +187,33 @@ export default function AdminBirthday() {
             id: i + 1, url: p.url, alt: p.alt, isDrive: p.is_drive
           })));
           (document.getElementById('drive-urls') as HTMLTextAreaElement).value = '';
-        }} className="space-y-3">
+        }} className="space-y-3 max-w-xl">
           <div>
             <label className="block text-sm font-medium text-ink-soft mb-1">
               Google Drive Photo URLs (one per line - 5 photos)
             </label>
-            <textarea id="drive-urls" placeholder="https://drive.google.com/uc?export=view&id=FILE_ID" 
-              className="input w-full h-24" required />
+            <textarea id="drive-urls" placeholder="https://drive.google.com/uc?export=view&id=FILE_ID"
+              className={`${ui.input} h-24`} required />
           </div>
-          <button type="submit" className="btn-primary">Add Drive Photos</button>
+          <button type="submit" className={ui.btn}>Add Drive Photos</button>
         </form>
-      </section>
+      </Panel>
 
-      <section>
-        <h2 className="text-lg font-semibold mb-4">Manage Photos ({photos.length})</h2>
+      <Panel title="Manage photos" subtitle={`${photos.length} photo${photos.length === 1 ? '' : 's'} live on the birthday page`}>
         {photos.length === 0 ? (
-          <p className="text-ink-soft">No photos yet. Upload some above.</p>
+          <EmptyState icon="🖼️" title="No photos yet" hint="Upload some above or paste Google Drive links." />
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             {photos.map((photo) => (
-              <div key={photo.id} className="border border-line rounded-lg overflow-hidden">
+              <div key={photo.id} className="rounded-2xl bg-paper ring-1 ring-line overflow-hidden hover:ring-accent/40 hover:shadow-lift transition-all">
                 <img src={photo.url} alt={photo.alt} className="w-full h-32 object-cover" />
-                <div className="p-2">
-                  <p className="text-xs text-ink-soft truncate">{photo.url.substring(0, 40)}...</p>
-                  <span className="text-xs text-ink-soft">
-                    {photo.isDrive ? 'Drive' : 'Upload'}
-                  </span>
-                </div>
-                <div className="flex border-t border-line">
+                <div className="p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <Badge tone={photo.isDrive ? 'cyan' : 'accent'}>{photo.isDrive ? 'Drive' : 'Upload'}</Badge>
+                    <span className="text-[11px] text-muted font-mono truncate min-w-0">{photo.url.substring(0, 40)}...</span>
+                  </div>
                   <button onClick={() => handleDelete(photo.url)}
-                    className="flex-1 text-center py-1 text-sm text-danger hover:bg-ink/5">
+                    className={`${ui.dangerBtn} w-full text-center`}>
                     Delete
                   </button>
                 </div>
@@ -214,7 +221,7 @@ export default function AdminBirthday() {
             ))}
           </div>
         )}
-      </section>
+      </Panel>
     </div>
   );
 }

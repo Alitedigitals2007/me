@@ -3,8 +3,7 @@ import ActionButton from '@/components/admin/ActionButton';
 import PostForm from '@/components/admin/PostForm';
 import LocalTime from '@/components/admin/LocalTime';
 import getPool from '@/lib/db';
-import AppShell from '@/components/app/AppShell';
-import { SectionHeader } from '@/components/app/UiKit';
+import { PageHeader, Panel, Badge, EmptyState, TableCard, ui } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Blog · ALITE' };
 
@@ -24,65 +23,74 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   );
   const editing = sp.edit ? (await getPool().query('SELECT * FROM blog_posts WHERE id=$1', [sp.edit])).rows[0] ?? null : null;
 
-  const content = (
+  return (
     <div className="space-y-8">
-      <SectionHeader
+      <PageHeader
+        eyebrow="Content"
         title="Blog"
-        subtitle="Manage blog posts and schedule."
+        subtitle={`${rows.length} post${rows.length === 1 ? '' : 's'} — write, schedule and publish.`}
         actions={
-          <Link href="/admin/blog?new=1" className="rounded-full bg-gradient-cta text-white text-xs font-semibold px-5 py-2.5 shadow-[0_6px_16px_rgba(79,70,229,0.3)] hover:-translate-y-0.5 transition-all">
+          <Link href="/admin/blog?new=1" className={ui.btn}>
             + New post
           </Link>
         }
       />
 
       {(sp.new || editing) && (
-        <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-          <SectionHeader title={editing ? 'Edit post' : 'New post'} subtitle={editing ? `Editing "${editing.title}"` : 'Create a new blog post'} />
+        <Panel
+          title={editing ? 'Edit post' : 'New post'}
+          subtitle={editing ? `Editing "${editing.title}"` : 'Create a new blog post'}
+        >
           <PostForm editing={editing} />
-        </div>
+        </Panel>
       )}
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-        <SectionHeader title="All posts" subtitle="Published, scheduled, and draft posts" />
-        <div className="space-y-2">
-          {rows.map((post) => (
-            <div key={post.id} className="flex items-center justify-between gap-4 rounded-xl bg-card ring-1 ring-line px-4 py-3">
-              <div className="min-w-0">
-                <p className="font-display font-bold text-sm truncate">{post.title}</p>
-                <p className="text-xs text-muted truncate">
-                  {post.tags || 'no tags'} · <LocalTime value={post.publish_at} /> · {post.like_count} like{post.like_count === 1 ? '' : 's'} · {post.comment_count} comment{post.comment_count === 1 ? '' : 's'}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${
-                  post.status === 'published' ? 'bg-success/10 text-success' :
-                  post.status === 'scheduled' ? 'bg-warning/15 text-warning-strong' :
-                  'bg-paper ring-1 ring-line text-muted'
-                }`}>
-                  {post.status}
-                </span>
-                {post.status !== 'published' && (
-                  <ActionButton url={`/api/admin/posts/publish/${post.id}`} label="Publish" tone="success" />
-                )}
-                <Link href={`/admin/blog?edit=${post.id}`} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-paper ring-1 ring-line text-ink-soft hover:ring-accent/50">
-                  Edit
-                </Link>
-                <ActionButton url={`/api/admin/posts/delete/${post.id}`} label="Delete" tone="danger" confirmText="Delete this post?" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <Panel title="All posts" subtitle="Published, scheduled, and draft posts">
+        {rows.length === 0 ? (
+          <EmptyState icon="📰" title="No posts yet" hint="Create your first post with the + New post button." />
+        ) : (
+          <TableCard minWidth="860px" head={
+            <tr>
+              <th className={`text-left ${ui.cell}`}>Post</th>
+              <th className={`text-left ${ui.cell}`}>Engagement</th>
+              <th className={`text-left ${ui.cell}`}>Status</th>
+              <th className={`text-right ${ui.cell}`}>Actions</th>
+            </tr>
+          }>
+            {rows.map((post) => (
+              <tr key={post.id} className={ui.rowHover}>
+                <td className={ui.cell}>
+                  <div className="min-w-0 max-w-md">
+                    <p className="font-display font-bold text-sm truncate">{post.title}</p>
+                    <p className="text-xs text-muted truncate">
+                      {post.tags || 'no tags'} · <LocalTime value={post.publish_at} />
+                    </p>
+                  </div>
+                </td>
+                <td className={`${ui.cell} text-xs text-muted tabular-nums`}>
+                  {post.like_count} like{post.like_count === 1 ? '' : 's'} · {post.comment_count} comment{post.comment_count === 1 ? '' : 's'}
+                </td>
+                <td className={ui.cell}>
+                  <Badge tone={post.status === 'published' ? 'success' : post.status === 'scheduled' ? 'warning' : 'neutral'}>
+                    {post.status}
+                  </Badge>
+                </td>
+                <td className={ui.cell}>
+                  <div className="flex justify-end gap-2">
+                    {post.status !== 'published' && (
+                      <ActionButton url={`/api/admin/posts/publish/${post.id}`} label="Publish" tone="success" />
+                    )}
+                    <Link href={`/admin/blog?edit=${post.id}`} className={ui.iconBtn}>
+                      Edit
+                    </Link>
+                    <ActionButton url={`/api/admin/posts/delete/${post.id}`} label="Delete" tone="danger" confirmText="Delete this post?" />
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </TableCard>
+        )}
+      </Panel>
     </div>
   );
-
-  const adminNavItems = [
-    { href: '/admin', label: 'Dashboard', icon: '🏠' },
-    { href: '/admin/academy', label: 'Academy', icon: '📚' },
-    { href: '/admin/students', label: 'Students', icon: '🎓' },
-    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
-  ];
-
-  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }

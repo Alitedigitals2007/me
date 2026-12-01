@@ -17,6 +17,7 @@ import {
   getCourseProgress,
   getLessonGates
 } from '@/lib/academy';
+import { Badge, Panel, EmptyState, ui } from '@/components/app/UiKit';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,12 +76,10 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
               <img src={course.image_url} alt={course.title} className="w-full h-48 md:h-64 object-cover rounded-2xl ring-1 ring-line mb-5 bg-paper" />
             )}
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`text-[11px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${price > 0 ? 'bg-accent/10 text-accent' : 'bg-emerald-500/10 text-emerald-600'}`}>
-                {price > 0 ? `₦${price.toLocaleString()}` : 'Free'}
-              </span>
-              {course.level && <span className="text-[11px] font-semibold uppercase tracking-wider text-muted ring-1 ring-line px-2.5 py-1 rounded-full">{course.level}</span>}
-              {course.duration && <span className="text-[11px] font-semibold text-muted ring-1 ring-line px-2.5 py-1 rounded-full">{course.duration}</span>}
-              <span className="text-[11px] font-semibold text-muted ring-1 ring-line px-2.5 py-1 rounded-full">{lessonCount} lessons</span>
+              <Badge tone={price > 0 ? 'accent' : 'success'}>{price > 0 ? `₦${price.toLocaleString()}` : 'Free'}</Badge>
+              {course.level && <Badge tone="neutral">{course.level}</Badge>}
+              {course.duration && <Badge tone="neutral">{course.duration}</Badge>}
+              <Badge tone="cyan">{lessonCount} lessons</Badge>
             </div>
             {fxText && (
               <p className="text-accent font-display font-bold uppercase tracking-[0.12em] text-sm md:text-base mt-4">
@@ -125,10 +124,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
       <div className="mt-10 grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <Reveal>
-            <div className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6">
-              <h2 className="font-display font-bold uppercase text-lg mb-4">Curriculum</h2>
+            <Panel title="Curriculum" subtitle={`${lessonCount} lesson${lessonCount === 1 ? '' : 's'} across ${curriculum.length} module${curriculum.length === 1 ? '' : 's'}`}>
               {lessonCount === 0 ? (
-                <p className="text-muted text-sm">Curriculum is being uploaded — check back soon.</p>
+                <EmptyState icon="🚧" title="Curriculum is being uploaded" hint="Check back soon — lessons are on the way." />
               ) : (
                 <div className="space-y-5">
                   {curriculum.map((m) => (
@@ -145,9 +143,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                             >
                               <span className="w-6 h-6 rounded-full bg-accent/10 text-accent grid place-items-center text-xs font-bold shrink-0">▶</span>
                               <span className="text-sm font-semibold group-hover:text-accent transition-colors">{l.title}</span>
-                              {l.is_free_preview && !enrolled && (
-                                <span className="ml-auto text-[10px] font-black uppercase tracking-wider text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">Free preview</span>
-                              )}
+                              {l.is_free_preview && !enrolled && <Badge tone="success" className="ml-auto">Free preview</Badge>}
                             </Link>
                           ) : (
                             <div key={l.id} className="flex items-center gap-3 rounded-xl bg-paper/60 ring-1 ring-line px-4 py-3 opacity-70">
@@ -164,7 +160,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                   ))}
                 </div>
               )}
-            </div>
+            </Panel>
           </Reveal>
 
           {openGates.length > 0 && enrolled && (
@@ -182,8 +178,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
           {assignments.length > 0 && (
             <Reveal>
-              <div className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6">
-                <h2 className="font-display font-bold uppercase text-lg mb-4">Assignments</h2>
+              <Panel title="Assignments" subtitle="What you will submit during this course">
                 <div className="space-y-2">
                   {assignments.map((a) => (
                     <div key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-paper ring-1 ring-line px-4 py-3">
@@ -197,14 +192,13 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                   ))}
                 </div>
                 <p className="text-xs text-muted mt-3">Submit assignments from your dashboard after enrolling.</p>
-              </div>
+              </Panel>
             </Reveal>
           )}
 
           {quizzes.length > 0 && enrolled && (
             <Reveal>
-              <div className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6">
-                <h2 className="font-display font-bold uppercase text-lg mb-4">Tests &amp; final exam</h2>
+              <Panel title="Tests & final exam" subtitle="Scored checks along the way">
                 <div className="space-y-2">
                   {quizzes.map((q) => (
                     <Link
@@ -213,7 +207,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                       className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-paper ring-1 ring-line px-4 py-3 hover:ring-accent/50 transition-all"
                     >
                       <span className="text-sm font-semibold">{q.title}</span>
-                      {q.is_final_exam && <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-500/10 px-2 py-0.5 rounded-full">Final exam</span>}
+                      {q.is_final_exam && <Badge tone="success">Final exam</Badge>}
                       {q.lesson_title && <span className="text-xs text-muted">· {q.lesson_title}</span>}
                       <span className="ml-auto text-xs text-muted">
                         {q.is_scored ? `Pass mark ${q.pass_pct}%` : 'No score — complete it'}
@@ -222,7 +216,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                     </Link>
                   ))}
                 </div>
-              </div>
+              </Panel>
             </Reveal>
           )}
         </div>
@@ -230,8 +224,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
         <div className="space-y-6">
           {sessions.length > 0 && (
             <Reveal>
-              <div className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6">
-                <h3 className="font-display font-bold uppercase text-base mb-3">Upcoming live classes</h3>
+              <Panel title="Upcoming live classes">
                 <div className="space-y-3">
                   {sessions.map((s) => (
                     <div key={s.id} className="rounded-xl bg-paper ring-1 ring-line px-4 py-3">
@@ -243,7 +236,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                     </div>
                   ))}
                 </div>
-              </div>
+              </Panel>
             </Reveal>
           )}
 

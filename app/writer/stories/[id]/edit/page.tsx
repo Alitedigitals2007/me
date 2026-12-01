@@ -2,10 +2,8 @@ import StoryForm from '@/components/writer/StoryForm';
 import { getWriter } from '@/lib/writer-session';
 import getPool from '@/lib/db';
 import { redirect, notFound } from 'next/navigation';
-import Link from 'next/link';
 import type { Story } from '@/lib/types';
-import AppShell from '@/components/app/AppShell';
-import { SectionHeader } from '@/components/app/UiKit';
+import { PageHeader, Panel, Badge, ui } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Edit Story · ALITE' };
 
@@ -31,41 +29,29 @@ export default async function EditStoryPage({ params }: Props) {
   const story = rows[0] as Story | undefined;
   if (!story) notFound();
 
-  const content = (
+  return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link href="/writer/dashboard" className="text-sm font-semibold text-accent hover:text-accent-2 inline-flex items-center gap-1 mb-2">
-            ← Back to dashboard
-          </Link>
-          <h1 className="font-display font-extrabold uppercase text-3xl md:text-5xl tracking-[-0.03em] leading-tight">
-            Edit <span className="text-gradient">Story</span>
-          </h1>
-        </div>
-        {story.status === 'published' && (
-          <a
-            href={`/stories/${story.slug}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-5 py-2.5 rounded-full text-sm font-semibold bg-paper ring-1 ring-line hover:ring-accent/50 transition-all"
-          >
-            View Live
-          </a>
-        )}
-      </div>
+      <PageHeader
+        eyebrow="Story desk"
+        title="Edit story"
+        subtitle={story.title}
+        actions={
+          <>
+            <Badge tone={story.status === 'published' ? 'success' : story.status === 'scheduled' ? 'warning' : 'neutral'}>
+              {story.status}
+            </Badge>
+            {story.status === 'published' && (
+              <a href={`/stories/${story.slug}`} target="_blank" rel="noopener noreferrer" className={ui.btnSoft}>
+                View live ↗
+              </a>
+            )}
+          </>
+        }
+      />
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+      <Panel>
         <StoryForm initialData={story} />
-      </div>
+      </Panel>
     </div>
   );
-
-  const writerNavItems = [
-    { href: '/writer/dashboard', label: 'Dashboard', icon: '🏠' },
-    { href: '/writer/stories/new', label: 'New Story', icon: '✍️' },
-    { href: '/writer/stats', label: 'Stats', icon: '📊' },
-    { href: '/writer/profile', label: 'Profile', icon: '👤' }
-  ];
-
-  return <AppShell navItems={writerNavItems}>{content}</AppShell>;
 }

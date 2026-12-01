@@ -174,10 +174,18 @@ async function main() {
   const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   // Split into individual statements so each runs independently.
   // This prevents one failing statement from blocking the rest (e.g. new tables).
+  // Comment lines are stripped, not used to discard the statement they precede,
+  // otherwise every table introduced after a "-- section" header is never created.
   const statements = schema
     .split(';')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0 && !s.startsWith('--'));
+    .map((s) =>
+      s
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n')
+        .trim()
+    )
+    .filter((s) => s.length > 0);
   for (const stmt of statements) {
     try {
       await pool.query(stmt);
@@ -373,6 +381,8 @@ UPDATE courses SET slug = slug || '-' || id WHERE slug IN (SELECT slug FROM cour
 CREATE UNIQUE INDEX IF NOT EXISTS courses_slug_key ON courses (slug);
 CREATE TABLE IF NOT EXISTS modules (id SERIAL PRIMARY KEY, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, title TEXT NOT NULL, order_index INT NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS lessons (id SERIAL PRIMARY KEY, module_id INT REFERENCES modules(id) ON DELETE CASCADE, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, title TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', video_url TEXT NOT NULL DEFAULT '', material_url TEXT NOT NULL DEFAULT '', material_name TEXT NOT NULL DEFAULT '', order_index INT NOT NULL DEFAULT 0, is_free_preview BOOLEAN NOT NULL DEFAULT false);
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS attachment_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS attachment_name TEXT NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS enrollments (id SERIAL PRIMARY KEY, student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, status TEXT NOT NULL DEFAULT 'active', payment_ref TEXT NOT NULL DEFAULT '', amount_paid NUMERIC(12,2) NOT NULL DEFAULT 0, enrolled_at TIMESTAMPTZ NOT NULL DEFAULT now(), completed_at TIMESTAMPTZ, UNIQUE (student_id, course_id));
 CREATE TABLE IF NOT EXISTS lesson_progress (id SERIAL PRIMARY KEY, student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE, lesson_id INT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, completed_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (student_id, lesson_id));
 CREATE TABLE IF NOT EXISTS assignments (id SERIAL PRIMARY KEY, course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, lesson_id INT REFERENCES lessons(id) ON DELETE SET NULL, title TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '', due_at TIMESTAMPTZ, max_score INT NOT NULL DEFAULT 100, created_at TIMESTAMPTZ NOT NULL DEFAULT now());

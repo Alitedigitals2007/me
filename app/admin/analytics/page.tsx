@@ -1,6 +1,5 @@
 import getPool from '@/lib/db';
-import AppShell from '@/components/app/AppShell';
-import { SectionHeader } from '@/components/app/UiKit';
+import { PageHeader, Panel, EmptyState, Badge, ui } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Analytics · ALITE' };
 
@@ -25,84 +24,88 @@ export default async function AnalyticsPage() {
   ]);
 
   const max = Math.max(...daily.map((r) => r.views), 1);
+  const totalViews = daily.reduce((acc, d) => acc + d.views, 0);
 
-  const content = (
+  return (
     <div className="space-y-8">
-      <SectionHeader title="Analytics" subtitle="Traffic, top pages and ad clicks." />
+      <PageHeader
+        eyebrow="Overview"
+        title="Analytics"
+        subtitle={`${totalViews} views in the last 14 days · traffic, top pages and ad performance.`}
+      />
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-        <div className="flex items-end justify-between mb-6">
-          <div>
-            <h2 className="font-display font-bold uppercase text-xl">Views — last 14 days</h2>
-          </div>
-        </div>
-        <div className="rounded-2xl bg-card ring-1 ring-line p-5">
-          {daily.length ? (
-            <div className="flex items-end gap-1.5 h-40">
+      <Panel title="Views — last 14 days" subtitle="Daily page views across the whole site">
+        {daily.length ? (
+          <div className="rounded-2xl bg-paper ring-1 ring-line p-5">
+            <div className="flex items-end gap-1.5 h-44">
               {daily.map((d) => (
-                <div key={d.day} className="flex-1 flex flex-col items-center gap-1" title={`${d.day}: ${d.views}`}>
-                  <span className="text-[10px] text-muted">{d.views}</span>
-                  <div className="w-full rounded-t-md bg-gradient-to-t from-accent to-accent-2 transition-all" style={{ height: `${Math.max((d.views / max) * 100, 2)}%` }} />
+                <div key={d.day} className="flex-1 flex flex-col items-center gap-1 group" title={`${d.day}: ${d.views} views`}>
+                  <span className="text-[10px] text-muted tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">{d.views}</span>
+                  <div
+                    className="w-full rounded-t-md bg-gradient-to-t from-accent to-accent-2 group-hover:from-accent-2 group-hover:to-cyan-accent transition-all"
+                    style={{ height: `${Math.max((d.views / max) * 100, 2)}%` }}
+                  />
                   <span className="text-[10px] text-muted">{d.day.slice(5)}</span>
                 </div>
               ))}
             </div>
-          ) : (
-            <p className="text-sm text-muted">No views recorded yet.</p>
-          )}
-        </div>
-      </div>
+          </div>
+        ) : (
+          <EmptyState icon="📈" title="No views recorded yet" hint="Traffic data appears once people start visiting the site." />
+        )}
+      </Panel>
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6 mt-8">
-        <SectionHeader title="Top pages" subtitle="Most viewed pages on the site" />
-        <div className="rounded-2xl bg-card ring-1 ring-line overflow-hidden">
-          {topPaths.map((p, i) => (
-            <div key={p.path} className={`flex items-center justify-between px-5 py-3 border-b border-line last:border-0 text-sm ${i % 2 === 0 ? 'bg-ink/3' : ''}`}>
-              <span className="text-ink-soft font-mono">{p.path}</span>
-              <span className="font-bold">{p.views}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6 mt-8">
-        <SectionHeader title="Ad performance" subtitle="Clicks by advertiser and slot" />
-        <div className="rounded-2xl bg-card ring-1 ring-line overflow-hidden">
-          {clicks.length ? (
-            clicks.map((c) => (
-              <div key={c.advertiser_name + c.slot} className="flex items-center justify-between px-5 py-3 border-b border-line last:border-0 text-sm">
-                <span className="text-ink-soft">{c.advertiser_name} <span className="text-muted">· {c.slot}</span></span>
-                <span className="font-bold">{c.clicks} clicks</span>
+      <Panel title="Top pages" subtitle="Most viewed pages on the site">
+        {topPaths.length === 0 ? (
+          <EmptyState icon="📄" title="No page data yet" />
+        ) : (
+          <div className="rounded-2xl ring-1 ring-line overflow-hidden divide-y divide-line">
+            {topPaths.map((p, i) => (
+              <div key={p.path} className={`flex items-center justify-between gap-4 px-5 py-3 text-sm ${i % 2 === 1 ? 'bg-paper/60' : ''}`}>
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="text-[10px] font-black text-muted w-6 tabular-nums">{i + 1}</span>
+                  <span className="text-ink-soft font-mono truncate">{p.path}</span>
+                </span>
+                <span className="font-bold tabular-nums shrink-0">{p.views}</span>
               </div>
-            ))
-          ) : (
-            <p className="p-6 text-sm text-muted">No clicks yet.</p>
-          )}
-        </div>
-      </div>
+            ))}
+          </div>
+        )}
+      </Panel>
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6 mt-8">
-        <SectionHeader title="Slots" subtitle="Ad slot status and pricing" />
-        <div className="rounded-2xl bg-card ring-1 ring-line overflow-hidden">
-          {slots.map((s) => (
-            <div key={s.id} className="flex items-center justify-between px-5 py-3 border-b border-line last:border-0 text-sm">
-              <span className="text-ink-soft">{s.name} <span className="text-muted">· {s.position} · ₦{s.price_per_day}/day</span></span>
-              <span className={`font-bold text-xs px-2.5 py-1 rounded-full ${s.is_active ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'}`}>
-                {s.is_active ? 'active' : 'paused'}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
+      <Panel title="Ad performance" subtitle="Clicks by advertiser and slot">
+        {clicks.length ? (
+          <div className="rounded-2xl ring-1 ring-line overflow-hidden divide-y divide-line">
+            {clicks.map((c) => (
+              <div key={c.advertiser_name + c.slot} className="flex items-center justify-between gap-4 px-5 py-3 text-sm">
+                <span className="text-ink-soft truncate">
+                  {c.advertiser_name} <span className="text-muted">· {c.slot}</span>
+                </span>
+                <span className="font-bold tabular-nums shrink-0">{c.clicks} clicks</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState icon="📣" title="No ad clicks yet" />
+        )}
+      </Panel>
+
+      <Panel title="Slots" subtitle="Ad slot status and pricing">
+        {slots.length === 0 ? (
+          <EmptyState icon="▣" title="No ad slots configured" />
+        ) : (
+          <div className="rounded-2xl ring-1 ring-line overflow-hidden divide-y divide-line">
+            {slots.map((s) => (
+              <div key={s.id} className="flex items-center justify-between gap-4 px-5 py-3 text-sm">
+                <span className="text-ink-soft truncate">
+                  {s.name} <span className="text-muted">· {s.position} · ₦{s.price_per_day}/day</span>
+                </span>
+                <Badge tone={s.is_active ? 'success' : 'danger'}>{s.is_active ? 'active' : 'paused'}</Badge>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
     </div>
   );
-
-  const adminNavItems = [
-    { href: '/admin', label: 'Dashboard', icon: '🏠' },
-    { href: '/admin/academy', label: 'Academy', icon: '📚' },
-    { href: '/admin/students', label: 'Students', icon: '🎓' },
-    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
-  ];
-
-  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }

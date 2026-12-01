@@ -45,6 +45,9 @@ CREATE TABLE IF NOT EXISTS lessons (
   attachment_name TEXT NOT NULL DEFAULT ''
 );
 
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS attachment_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS attachment_name TEXT NOT NULL DEFAULT '';
+
 CREATE TABLE IF NOT EXISTS enrollments (
   id SERIAL PRIMARY KEY,
   student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
@@ -175,6 +178,7 @@ async function schemaReady(): Promise<boolean> {
     const { rows } = await getPool().query(`SELECT ${tableChecks}`);
     if (!Object.values(rows[0]).every(Boolean)) return false;
     await getPool().query(`SELECT slug, status, delivery, level, duration, animation_text, text_animation, animation_speed FROM courses LIMIT 0`);
+    await getPool().query(`SELECT attachment_url, attachment_name FROM lessons LIMIT 0`);
     await getPool().query(`SELECT lesson_id, is_scored, max_submissions, required_for_next_lesson FROM assignments LIMIT 0`);
     await getPool().query(`SELECT lesson_id, is_final_exam, is_scored, max_attempts FROM quizzes LIMIT 0`);
     return true;

@@ -4,8 +4,7 @@ import { getWriter } from '@/lib/writer-session';
 import { ensureWriterSchema } from '@/lib/writer-schema';
 import { redirect } from 'next/navigation';
 import { formatDate } from '@/lib/utils';
-import AppShell from '@/components/app/AppShell';
-import { SectionHeader, SkeletonCard } from '@/components/app/UiKit';
+import { PageHeader, Panel, StatCard, Badge, EmptyState, ui } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Writer Stats · ALITE' };
 
@@ -16,21 +15,6 @@ async function safeQuery(query: string, params?: any[]) {
   } catch {
     return [];
   }
-}
-
-const STAT_COLORS = {
-  views: 'from-accent via-accent-2 to-cyan-accent',
-  likes: 'from-violet-500 via-violet-600 to-indigo-600',
-  success: 'from-emerald-500 via-emerald-400 to-teal-500',
-  warning: 'from-amber-400 via-amber-500 to-orange-500',
-  cyan: 'from-cyan-400 via-cyan-500 to-blue-500',
-};
-
-interface StatCard {
-  label: string;
-  value: string | number;
-  color: string;
-  icon: string;
 }
 
 export default async function WriterStatsPage() {
@@ -91,103 +75,95 @@ export default async function WriterStatsPage() {
   const viewMap = Object.fromEntries(viewsByDay.rows.map((r) => [r.day, r.c]));
   const peak = Math.max(1, ...days.map((d) => viewMap[d] || 0));
 
-  const statCards: StatCard[] = [
-    { label: 'Total views', value: totalViews.toLocaleString(), color: STAT_COLORS.views, icon: '👁️' },
-    { label: 'Total likes', value: totalLikes.toLocaleString(), color: STAT_COLORS.likes, icon: '❤️' },
-    { label: 'Published', value: published.length, color: STAT_COLORS.success, icon: '📝' },
-    { label: 'Avg views / story', value: avgViews.toLocaleString(), color: STAT_COLORS.warning, icon: '📊' },
-    { label: 'Like rate', value: `${engagement}%`, color: STAT_COLORS.views, icon: '📈' },
-    { label: 'Comments', value: totalComments.toLocaleString(), color: STAT_COLORS.cyan, icon: '💬' },
+  const statCards = [
+    { label: 'Total views', value: totalViews.toLocaleString(), icon: '👁️' },
+    { label: 'Total likes', value: totalLikes.toLocaleString(), icon: '❤️' },
+    { label: 'Published', value: published.length, icon: '📝' },
+    { label: 'Avg views / story', value: avgViews.toLocaleString(), icon: '📊' },
+    { label: 'Like rate', value: `${engagement}%`, icon: '📈' },
+    { label: 'Comments', value: totalComments.toLocaleString(), icon: '💬' }
   ];
 
-  const content = (
-    <div className="space-y-10">
-      <SectionHeader
-        title="Your Stats"
-        subtitle="How your stories are performing."
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Story desk"
+        title="Your stats"
+        subtitle={`${uniqueViews.toLocaleString()} unique views · ${uniqueLikes.toLocaleString()} likes all time.`}
       />
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
         {statCards.map((s) => (
-          <div
-            key={s.label}
-            className={`relative overflow-hidden rounded-3xl bg-card ring-1 shadow-card p-6 hover:-translate-y-1 hover:shadow-lift transition-all group`}
-          >
-            <span className={`absolute inset-x-0 top-0 h-1.5 ${s.color}`} aria-hidden />
-            <div className="relative z-10 flex items-end justify-between mb-2">
-              <span className="text-[10px] font-black uppercase tracking-widest text-muted">{s.label}</span>
-              <span className="text-xl font-bold text-ink">{s.icon}</span>
-            </div>
-            <p className="font-display font-extrabold text-2xl md:text-3xl mt-1">{s.value}</p>
-          </div>
+          <StatCard key={s.label} label={s.label} value={s.value} icon={s.icon} />
         ))}
       </div>
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-        <div className="flex items-end justify-between gap-3 mb-6">
-          <div>
-            <h2 className="font-display font-bold uppercase text-lg">Views · last 14 days</h2>
-            <span className="text-xs text-muted">{uniqueViews.toLocaleString()} unique view{uniqueViews === 1 ? '' : 's'} all time</span>
-          </div>
-        </div>
-        <div className="flex items-end gap-1 h-40">
-          {days.map((d) => {
-            const c = viewMap[d] || 0;
-            const h = Math.max(4, Math.round((c / peak) * 100));
-            return (
-              <div key={d} className="flex-1 flex flex-col items-center gap-1" title={`${d}: ${c} view${c === 1 ? '' : 's'}`}>
-                <div className="w-full rounded-t bg-gradient-to-t from-accent/40 to-accent" style={{ height: `${h}%` }} />
-                <span className="text-[10px] text-muted">{d.slice(5)}</span>
-              </div>
-            );
-          })}
-        </div>
-        <div className="flex justify-between mt-2 text-[10px] text-muted">
-          <span>{days[0].slice(5)}</span>
-          <span>today</span>
-        </div>
-      </div>
-
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-        <SectionHeader title="Stories" subtitle="Your published and draft stories" />
-
-        <div className="rounded-2xl bg-card ring-1 ring-line overflow-hidden">
-          {stories.rows.length ? (
-            stories.rows.map((s) => (
-              <div key={s.id} className="px-6 py-4 border-b border-line last:border-0 flex flex-wrap items-center justify-between gap-3 hover:bg-ink/[0.02] transition-all">
-                <div className="min-w-0">
-                  <Link href={`/writer/stories/${s.id}/edit`} className="font-display font-bold text-sm truncate group-hover:text-accent transition-colors block">
-                    {s.title}
-                  </Link>
-                  <p className="text-[11px] text-muted">
-                    <span className={`capitalize text-${s.status === 'published' ? 'emerald-600' : 'muted'}`}>{s.status}</span>
-                    {s.published_at ? ` · published ${formatDate(s.published_at)}` : ''}
-                    {` · ${s.reading_minutes || 1} min read`}
-                  </p>
-                </div>
-                <div className="flex items-center gap-4 text-xs shrink-0">
-                  <span className="font-semibold text-accent">{s.views || 0} <span className="text-muted font-normal">views</span></span>
-                  <span className="font-semibold text-cyan-accent">{s.like_count || 0} <span className="text-muted font-normal">likes</span></span>
-                </div>
-              </div>
-            ))
-          ) : (
-            <div className="px-6 py-12 text-center">
-              <p className="text-muted text-lg">No stories yet.</p>
-              <p className="text-xs text-muted mt-2">Publish your first story to start collecting views and likes.</p>
+      <Panel title="Views · last 14 days" subtitle={`${uniqueViews.toLocaleString()} unique view${uniqueViews === 1 ? '' : 's'} all time`}>
+        {uniqueViews === 0 && Object.keys(viewMap).length === 0 ? (
+          <EmptyState icon="📈" title="No views yet" hint="Views appear once readers start opening your stories." />
+        ) : (
+          <div className="rounded-2xl bg-paper ring-1 ring-line p-5">
+            <div className="flex items-end gap-1.5 h-44">
+              {days.map((d) => {
+                const c = viewMap[d] || 0;
+                const h = Math.max(2, Math.round((c / peak) * 100));
+                return (
+                  <div key={d} className="flex-1 flex flex-col items-center gap-1 group" title={`${d}: ${c} view${c === 1 ? '' : 's'}`}>
+                    <span className="text-[10px] text-muted tabular-nums opacity-0 group-hover:opacity-100 transition-opacity">{c}</span>
+                    <div
+                      className="w-full rounded-t-md bg-gradient-to-t from-accent/50 to-accent group-hover:from-accent-2 group-hover:to-cyan-accent transition-all"
+                      style={{ height: `${h}%` }}
+                    />
+                    <span className="text-[10px] text-muted">{d.slice(5)}</span>
+                  </div>
+                );
+              })}
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title="Stories" subtitle="Your published and draft stories, ranked by views">
+        {stories.rows.length ? (
+          <div className="rounded-2xl ring-1 ring-line overflow-hidden divide-y divide-line">
+            {stories.rows.map((s, i) => (
+              <div key={s.id} className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 ${i % 2 === 1 ? 'bg-paper/60' : ''}`}>
+                <div className="min-w-0 flex items-center gap-3">
+                  <span className="text-[10px] font-black text-muted w-6 tabular-nums shrink-0">{i + 1}</span>
+                  <div className="min-w-0">
+                    <Link href={`/writer/stories/${s.id}/edit`} className="font-display font-bold text-sm truncate hover:text-accent transition-colors block">
+                      {s.title}
+                    </Link>
+                    <p className="text-[11px] text-muted">
+                      {formatDate(s.published_at || s.created_at)} · {s.reading_minutes || 1} min read
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <Badge tone={s.status === 'published' ? 'success' : 'neutral'}>{s.status}</Badge>
+                  <span className="text-xs tabular-nums">
+                    <b className="text-accent">{s.views || 0}</b> <span className="text-muted">views</span>
+                  </span>
+                  <span className="text-xs tabular-nums">
+                    <b className="text-cyan-accent">{s.like_count || 0}</b> <span className="text-muted">likes</span>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon="📖"
+            title="No stories yet"
+            hint="Publish your first story to start collecting views and likes."
+            action={
+              <Link href="/writer/stories/new" className={ui.btn}>
+                + New story
+              </Link>
+            }
+          />
+        )}
+      </Panel>
     </div>
   );
-
-  const writerNavItems = [
-    { href: '/writer/dashboard', label: 'Dashboard', icon: '🏠' },
-    { href: '/writer/stories/new', label: 'New Story', icon: '✍️' },
-    { href: '/writer/stats', label: 'Stats', icon: '📊' },
-    { href: '/writer/profile', label: 'Profile', icon: '👤' }
-  ];
-
-  return <AppShell navItems={writerNavItems}>{content}</AppShell>;
 }

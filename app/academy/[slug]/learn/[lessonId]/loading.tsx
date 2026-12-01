@@ -1,24 +1,14 @@
-import Link from 'next/link';
 import AppShell from '@/components/app/AppShell';
 import { SkeletonCard, SkeletonText } from '@/components/app/UiKit';
 
-const studentNavItems = [
-  { href: '/dashboard', label: 'Dashboard', icon: '🏠' },
-  { href: '/student/assignments', label: 'Assignments', icon: '📝' },
-  { href: '/academy', label: 'Academy', icon: '📚' },
-  { href: '/profile', label: 'Profile', icon: '👤' }
-];
-
 export default function Loading() {
   return (
-    <AppShell navItems={studentNavItems}>
+    <AppShell>
       <div className="space-y-8">
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-          <div className="flex flex-col gap-1">
-            <SkeletonText lines={1} className="w-48" />
-            <SkeletonText lines={1} className="w-64" />
-          </div>
-          <div className="w-24 h-10 rounded-full bg-ink/5 animate-pulse" />
+        <SkeletonText lines={1} className="w-64 h-3" />
+        <div className="flex flex-col gap-1.5">
+          <SkeletonText lines={1} className="w-32 h-3" />
+          <SkeletonText lines={1} className="w-80 h-8" />
         </div>
 
         <div className="grid lg:grid-cols-3 gap-6">

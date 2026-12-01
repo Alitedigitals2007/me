@@ -2,9 +2,7 @@ import GradeForm from '@/components/academy/GradeForm';
 import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { ensureAcademySchema } from '@/lib/academy-schema';
-import { notFound } from 'next/navigation';
-import AppShell from '@/components/app/AppShell';
-import { SectionHeader } from '@/components/app/UiKit';
+import { PageHeader, Panel, Badge, EmptyState, TableCard, ui } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Submissions · ALITE' };
 export const dynamic = 'force-dynamic';
@@ -71,49 +69,48 @@ export default async function AdminSubmissionsPage() {
     questionsByQuiz.set(q.quiz_id, list);
   }
 
-  const content = (
+  return (
     <div className="space-y-8">
-      <SectionHeader
+      <PageHeader
+        eyebrow="Academy"
         title="Submissions"
         subtitle={`${pending.length} to grade · ${attempts.length} quiz attempts saved · Telegram alert on every submission`}
+        actions={<Badge tone={pending.length ? 'warning' : 'success'}>{pending.length} pending</Badge>}
       />
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-        <SectionHeader title="Pending review" subtitle={`${pending.length} submission${pending.length === 1 ? '' : 's'} awaiting your grade`} />
+      <Panel title="Pending review" subtitle={`${pending.length} submission${pending.length === 1 ? '' : 's'} awaiting your grade`}>
         {pending.length === 0 ? (
-          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-8">Nothing to grade — all caught up.</p>
+          <EmptyState icon="✅" title="Nothing to grade" hint="All caught up — new submissions will appear here." />
         ) : (
           <div className="space-y-4">
             {pending.map((s) => (
-              <div key={s.id} className="rounded-2xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all">
+              <div key={s.id} className="rounded-2xl bg-paper ring-1 ring-line p-5 hover:ring-accent/40 hover:shadow-card transition-all">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-accent bg-accent/10 px-2 py-0.5 rounded-full">{s.course_title}</span>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">Pending</span>
-                  <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${s.is_scored ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>
-                    {s.is_scored ? 'Scored' : 'No score'}
-                  </span>
+                  <Badge tone="accent">{s.course_title}</Badge>
+                  <Badge tone="warning">Pending</Badge>
+                  <Badge tone={s.is_scored ? 'accent' : 'neutral'}>{s.is_scored ? 'Scored' : 'No score'}</Badge>
                   <span className="text-xs text-muted ml-auto">{new Date(s.submitted_at).toLocaleString('en-GB')}</span>
                 </div>
-                <h3 className="font-display font-bold text-base mt-2">{s.assignment_title}</h3>
+                <h3 className="font-display font-bold text-base mt-2.5">{s.assignment_title}</h3>
                 <p className="text-xs text-muted mt-0.5">
                   {s.student_name} · {s.student_email} · {s.is_scored ? `max ${s.max_score}` : 'review only'}
                   {s.due_at ? ` · due ${new Date(s.due_at).toLocaleDateString('en-GB')}` : ''}
                 </p>
                 {s.instructions && <p className="text-xs text-muted mt-2 italic break-words whitespace-pre-wrap">“{s.instructions}”</p>}
-                <div className="mt-3 rounded-xl bg-paper ring-1 ring-line p-4">
+                <div className="mt-3 rounded-xl bg-card ring-1 ring-line p-4">
                   <p className="text-sm text-ink-soft whitespace-pre-wrap break-words">{s.content || '— (file submission only) —'}</p>
                   {s.file_url && (
                     <a href={s.file_url} target="_blank" rel="noopener noreferrer" className="text-sm text-accent font-semibold underline mt-2 inline-block">📎 Open attached file</a>
                   )}
                 </div>
                 {(historyBySubmission.get(s.id)?.length || 0) > 0 && (
-                  <details className="mt-3 rounded-xl bg-paper ring-1 ring-line p-3">
+                  <details className="mt-3 rounded-xl bg-card ring-1 ring-line p-3">
                     <summary className="text-xs font-semibold text-accent cursor-pointer">
                       All saved responses ({historyBySubmission.get(s.id)?.length})
                     </summary>
                     <div className="mt-2 space-y-2">
                       {[...(historyBySubmission.get(s.id) || [])].reverse().map((h) => (
-                        <div key={h.id} className="rounded-lg bg-card ring-1 ring-line p-3">
+                        <div key={h.id} className="rounded-lg bg-paper ring-1 ring-line p-3">
                           <p className="text-[11px] text-muted">{new Date(h.submitted_at).toLocaleString('en-GB')}</p>
                           <p className="text-sm text-ink-soft whitespace-pre-wrap break-words mt-1">{h.content || '— (file submission only) —'}</p>
                           {h.file_url && (
@@ -129,151 +126,126 @@ export default async function AdminSubmissionsPage() {
             ))}
           </div>
         )}
-      </div>
+      </Panel>
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-        <SectionHeader title="Graded" subtitle={`${graded.length} submission${graded.length === 1 ? '' : 's'} already graded`} />
+      <Panel title="Graded" subtitle={`${graded.length} submission${graded.length === 1 ? '' : 's'} already graded`}>
         {graded.length === 0 ? (
-          <p className="text-sm text-muted">No graded submissions yet.</p>
+          <EmptyState icon="📄" title="No graded submissions yet" />
         ) : (
-          <div className="rounded-2xl bg-card ring-1 ring-line overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm min-w-[720px]">
-                <thead className="bg-paper text-xs uppercase tracking-wider text-muted">
-                  <tr>
-                    <th className="text-left px-5 py-3">Student</th>
-                    <th className="text-left px-5 py-3">Assignment</th>
-                    <th className="text-left px-5 py-3">Course</th>
-                    <th className="text-left px-5 py-3">Score</th>
-                    <th className="text-left px-5 py-3">Feedback</th>
-                    <th className="text-left px-5 py-3">Responses</th>
-                    <th className="text-left px-5 py-3">Graded</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {graded.map((s) => (
-                    <tr key={s.id} className="hover:bg-ink/[0.02] transition-colors">
-                      <td className="px-5 py-3">
-                        <p className="font-semibold">{s.student_name}</p>
-                        <p className="text-xs text-muted">{s.student_email}</p>
-                      </td>
-                      <td className="px-5 py-3">{s.assignment_title}</td>
-                      <td className="px-5 py-3 text-xs">{s.course_title}</td>
-                      <td className="px-5 py-3 font-bold">{s.is_scored ? `${s.score ?? '—'}/${s.max_score}` : 'Reviewed'}</td>
-                      <td className="px-5 py-3 text-xs text-muted max-w-56 truncate" title={s.feedback || ''}>{s.feedback || '—'}</td>
-                      <td className="px-5 py-3 text-xs">
-                        {(historyBySubmission.get(s.id)?.length || 0) === 0 ? (
-                          <span className="text-muted">—</span>
-                        ) : (
-                          <details>
-                            <summary className="text-accent font-semibold cursor-pointer">{historyBySubmission.get(s.id)?.length} saved</summary>
-                            <div className="mt-2 space-y-2 max-w-sm">
-                              {[...(historyBySubmission.get(s.id) || [])].reverse().map((h) => (
-                                <div key={h.id} className="rounded-lg bg-paper ring-1 ring-line p-2">
-                                  <p className="text-[10px] text-muted">{new Date(h.submitted_at).toLocaleString('en-GB')}</p>
-                                  <p className="text-xs text-ink-soft whitespace-pre-wrap break-words mt-1">{h.content || '— (file only) —'}</p>
-                                  {h.file_url && (
-                                    <a href={h.file_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-accent font-semibold underline mt-1 inline-block">📎 File</a>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </details>
-                        )}
-                      </td>
-                      <td className="px-5 py-3 text-xs text-muted">{s.graded_at ? new Date(s.graded_at).toLocaleDateString('en-GB') : '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <TableCard minWidth="760px" head={
+            <tr>
+              <th className={`text-left ${ui.cell}`}>Student</th>
+              <th className={`text-left ${ui.cell}`}>Assignment</th>
+              <th className={`text-left ${ui.cell}`}>Course</th>
+              <th className={`text-left ${ui.cell}`}>Score</th>
+              <th className={`text-left ${ui.cell}`}>Feedback</th>
+              <th className={`text-left ${ui.cell}`}>Responses</th>
+              <th className={`text-left ${ui.cell}`}>Graded</th>
+            </tr>
+          }>
+            {graded.map((s) => (
+              <tr key={s.id} className={ui.rowHover}>
+                <td className={ui.cell}>
+                  <p className="font-semibold">{s.student_name}</p>
+                  <p className="text-xs text-muted">{s.student_email}</p>
+                </td>
+                <td className={ui.cell}>{s.assignment_title}</td>
+                <td className={`${ui.cell} text-xs`}>{s.course_title}</td>
+                <td className={`${ui.cell} font-bold`}>{s.is_scored ? `${s.score ?? '—'}/${s.max_score}` : 'Reviewed'}</td>
+                <td className={`${ui.cell} text-xs text-muted max-w-56 truncate`} title={s.feedback || ''}>{s.feedback || '—'}</td>
+                <td className={ui.cell}>
+                  {(historyBySubmission.get(s.id)?.length || 0) === 0 ? (
+                    <span className="text-muted">—</span>
+                  ) : (
+                    <details>
+                      <summary className="text-accent font-semibold cursor-pointer">{historyBySubmission.get(s.id)?.length} saved</summary>
+                      <div className="mt-2 space-y-2 max-w-sm">
+                        {[...(historyBySubmission.get(s.id) || [])].reverse().map((h) => (
+                          <div key={h.id} className="rounded-lg bg-paper ring-1 ring-line p-2">
+                            <p className="text-[10px] text-muted">{new Date(h.submitted_at).toLocaleString('en-GB')}</p>
+                            <p className="text-xs text-ink-soft whitespace-pre-wrap break-words mt-1">{h.content || '— (file only) —'}</p>
+                            {h.file_url && (
+                              <a href={h.file_url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-accent font-semibold underline mt-1 inline-block">📎 File</a>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                </td>
+                <td className={`${ui.cell} text-xs text-muted`}>{s.graded_at ? new Date(s.graded_at).toLocaleDateString('en-GB') : '—'}</td>
+              </tr>
+            ))}
+          </TableCard>
         )}
-      </div>
+      </Panel>
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-        <SectionHeader title="Quiz attempts" subtitle={`${attempts.length} quiz attempt${attempts.length === 1 ? '' : 's'} recorded`} />
+      <Panel title="Quiz attempts" subtitle={`${attempts.length} quiz attempt${attempts.length === 1 ? '' : 's'} recorded`}>
         {attempts.length === 0 ? (
-          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-8">No quiz attempts yet.</p>
+          <EmptyState icon="🧪" title="No quiz attempts yet" />
         ) : (
-          <div className="rounded-2xl bg-card ring-1 ring-line overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm min-w-[900px]">
-                <thead className="bg-paper text-xs uppercase tracking-wider text-muted">
-                  <tr>
-                    <th className="text-left px-5 py-3">Student</th>
-                    <th className="text-left px-5 py-3">Test</th>
-                    <th className="text-left px-5 py-3">Course</th>
-                    <th className="text-left px-5 py-3">Score</th>
-                    <th className="text-left px-5 py-3">Result</th>
-                    <th className="text-left px-5 py-3">Attempted</th>
-                    <th className="text-left px-5 py-3">Answers</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {attempts.map((a) => {
-                    const answers = (a.answers || {}) as Record<string, number>;
-                    const qs = questionsByQuiz.get(a.quiz_id) || [];
-                    return (
-                      <tr key={a.id} className="hover:bg-ink/[0.02] transition-colors align-top">
-                        <td className="px-5 py-3">
-                          <p className="font-semibold">{a.student_name}</p>
-                          <p className="text-xs text-muted">{a.student_email}</p>
-                        </td>
-                        <td className="px-5 py-3">
-                          <p>{a.quiz_title}</p>
-                          {a.is_final_exam && <span className="inline-block text-[10px] font-black uppercase text-emerald-700 bg-emerald-500/10 px-2 py-0.5 rounded-full mt-1">Final exam</span>}
-                        </td>
-                        <td className="px-5 py-3 text-xs">{a.course_title}</td>
-                        <td className="px-5 py-3 font-bold">{a.is_scored ? `${a.score}/${a.total}` : '—'}</td>
-                        <td className="px-5 py-3">
-                          <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${a.passed ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'}`}>
-                            {a.is_scored ? (a.passed ? 'Passed' : 'Failed') : 'Completed'}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3 text-xs text-muted">{new Date(a.attempted_at).toLocaleString('en-GB')}</td>
-                        <td className="px-5 py-3">
-                          {qs.length === 0 ? (
-                            <span className="text-xs text-muted">—</span>
-                          ) : (
-                            <details>
-                              <summary className="text-xs font-semibold text-accent cursor-pointer">View answers</summary>
-                              <ol className="mt-2 space-y-2 max-w-md">
-                                {qs.map((q, qi) => {
-                                  const selected = answers[String(q.id)];
-                                  const correct = selected === q.correct_index;
-                                  return (
-                                    <li key={q.id} className="rounded-lg bg-paper ring-1 ring-line p-2">
-                                      <p className="text-xs font-semibold break-words"><LatexText text={`${qi + 1}. ${q.question}`} /></p>
-                                      <p className={`text-xs mt-1 ${correct ? 'text-emerald-700' : 'text-danger'}`}>
-                                        Answer: {selected !== undefined ? q.options[selected] : 'Not answered'} {correct ? '✓' : '✗'}
-                                      </p>
-                                      {!correct && <p className="text-xs text-muted">Correct: {q.options[q.correct_index]}</p>}
-                                    </li>
-                                  );
-                                })}
-                              </ol>
-                            </details>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <TableCard minWidth="960px" head={
+            <tr>
+              <th className={`text-left ${ui.cell}`}>Student</th>
+              <th className={`text-left ${ui.cell}`}>Test</th>
+              <th className={`text-left ${ui.cell}`}>Course</th>
+              <th className={`text-left ${ui.cell}`}>Score</th>
+              <th className={`text-left ${ui.cell}`}>Result</th>
+              <th className={`text-left ${ui.cell}`}>Attempted</th>
+              <th className={`text-left ${ui.cell}`}>Answers</th>
+            </tr>
+          }>
+            {attempts.map((a) => {
+              const answers = (a.answers || {}) as Record<string, number>;
+              const qs = questionsByQuiz.get(a.quiz_id) || [];
+              return (
+                <tr key={a.id} className={`${ui.rowHover} align-top`}>
+                  <td className={ui.cell}>
+                    <p className="font-semibold">{a.student_name}</p>
+                    <p className="text-xs text-muted">{a.student_email}</p>
+                  </td>
+                  <td className={ui.cell}>
+                    <p>{a.quiz_title}</p>
+                    {a.is_final_exam && <Badge tone="success" className="mt-1">Final exam</Badge>}
+                  </td>
+                  <td className={`${ui.cell} text-xs`}>{a.course_title}</td>
+                  <td className={`${ui.cell} font-bold`}>{a.is_scored ? `${a.score}/${a.total}` : '—'}</td>
+                  <td className={ui.cell}>
+                    <Badge tone={!a.is_scored ? 'cyan' : a.passed ? 'success' : 'warning'}>
+                      {a.is_scored ? (a.passed ? 'Passed' : 'Failed') : 'Completed'}
+                    </Badge>
+                  </td>
+                  <td className={`${ui.cell} text-xs text-muted`}>{new Date(a.attempted_at).toLocaleString('en-GB')}</td>
+                  <td className={ui.cell}>
+                    {qs.length === 0 ? (
+                      <span className="text-xs text-muted">—</span>
+                    ) : (
+                      <details>
+                        <summary className="text-xs font-semibold text-accent cursor-pointer">View answers</summary>
+                        <ol className="mt-2 space-y-2 max-w-md">
+                          {qs.map((q, qi) => {
+                            const selected = answers[String(q.id)];
+                            const correct = selected === q.correct_index;
+                            return (
+                              <li key={q.id} className="rounded-lg bg-paper ring-1 ring-line p-2">
+                                <p className="text-xs font-semibold break-words"><LatexText text={`${qi + 1}. ${q.question}`} /></p>
+                                <p className={`text-xs mt-1 ${correct ? 'text-emerald-700' : 'text-danger'}`}>
+                                  Answer: {selected !== undefined ? q.options[selected] : 'Not answered'} {correct ? '✓' : '✗'}
+                                </p>
+                                {!correct && <p className="text-xs text-muted">Correct: {q.options[q.correct_index]}</p>}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </details>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </TableCard>
         )}
-      </div>
+      </Panel>
     </div>
   );
-
-  const adminNavItems = [
-    { href: '/admin', label: 'Dashboard', icon: '🏠' },
-    { href: '/admin/academy', label: 'Academy', icon: '📚' },
-    { href: '/admin/students', label: 'Students', icon: '🎓' },
-    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
-  ];
-
-  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }

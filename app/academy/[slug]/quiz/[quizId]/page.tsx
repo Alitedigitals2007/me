@@ -6,7 +6,7 @@ import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import { getCourseBySlug, getEnrollment, isEnrollmentActive, getCourseProgress } from '@/lib/academy';
 import AppShell from '@/components/app/AppShell';
-import { SectionHeader } from '@/components/app/UiKit';
+import { PageHeader, Panel, Badge, EmptyState, ui } from '@/components/app/UiKit';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,61 +47,66 @@ export default async function QuizPage({ params }: { params: Promise<{ slug: str
   const attemptsLeft = maxAttempts > 0 ? Math.max(0, maxAttempts - attemptsUsed) : null;
   const timeLimit = Number(quiz.time_limit || 0);
 
-  const content = (
-    <div className="space-y-8">
-      <SectionHeader
-        title={quiz.title}
-        subtitle={`${questions.length} questions · ${quiz.is_scored ? `pass mark ${quiz.pass_pct}%` : 'no score — just complete it'} · ${maxAttempts > 0 ? `${attemptsLeft} of ${maxAttempts} attempts left` : 'unlimited attempts'} ${timeLimit > 0 ? `· ${timeLimit} min timer` : ''}`}
-        actions={
-          <Link href={`/academy/${course.slug}`} className="text-sm font-semibold text-accent hover:text-accent-2 inline-flex items-center gap-1">
-            ← Back to course
-          </Link>
-        }
-      />
-
-      {attemptsLeft === 0 && (
-        <div className="rounded-3xl bg-card ring-1 shadow-card p-12 text-center">
-          <p className="text-4xl mb-2">⏱️</p>
-          <p className="font-display font-bold uppercase">No attempts left</p>
-          <p className="text-sm text-muted mt-2">You have used every allowed attempt for this test.</p>
-          <Link href="/dashboard" className="inline-block mt-4 rounded-full bg-gradient-cta text-white px-6 py-3 text-sm font-semibold">Back to dashboard</Link>
-        </div>
-      )}
-
-      {locked ? (
-        <div className="rounded-3xl bg-card ring-1 shadow-card p-12 text-center">
-          <p className="text-4xl mb-2">🔒</p>
-          <p className="font-display font-bold uppercase">Finish all lessons first</p>
-          <p className="text-sm text-muted mt-1">
-            You have completed {progress?.done}/{progress?.total} lessons. The final exam unlocks when the whole curriculum is complete.
-          </p>
-          <Link href={`/academy/${course.slug}`} className="inline-block mt-4 bg-gradient-cta text-white text-sm font-semibold px-6 py-3 rounded-full">
-            Back to course
-          </Link>
-        </div>
-      ) : questions.length === 0 ? (
-        <div className="rounded-3xl bg-card ring-1 shadow-card p-12 text-center">
-          <p className="text-muted text-lg">This quiz has no questions yet.</p>
-        </div>
-      ) : (
-        <QuizTaker
-          quizId={quiz.id}
-          questions={questions}
-          passPct={quiz.pass_pct}
-          scored={!!quiz.is_scored}
-          attemptsLeft={attemptsLeft}
-          timeLimit={timeLimit > 0 ? timeLimit : null}
+  return (
+    <AppShell user={{ name: student.name }}>
+      <div className="space-y-8">
+        <PageHeader
+          eyebrow={quiz.is_final_exam ? 'Final exam' : course.title}
+          title={quiz.title}
+          subtitle={`${questions.length} questions · ${quiz.is_scored ? `pass mark ${quiz.pass_pct}%` : 'no score — just complete it'} · ${maxAttempts > 0 ? `${attemptsLeft} of ${maxAttempts} attempts left` : 'unlimited attempts'}${timeLimit > 0 ? ` · ${timeLimit} min timer` : ''}`}
+          actions={
+            <>
+              {quiz.is_final_exam && <Badge tone="success">Final exam</Badge>}
+              <Link href={`/academy/${course.slug}`} className={ui.btnGhost}>
+                ← Back to course
+              </Link>
+            </>
+          }
         />
-      )}
-    </div>
+
+        {attemptsLeft === 0 ? (
+          <Panel>
+            <EmptyState
+              icon="⏱️"
+              title="No attempts left"
+              hint="You have used every allowed attempt for this test."
+              action={
+                <Link href="/dashboard" className={ui.btn}>
+                  Back to dashboard
+                </Link>
+              }
+            />
+          </Panel>
+        ) : locked ? (
+          <Panel>
+            <EmptyState
+              icon="🔒"
+              title="Finish all lessons first"
+              hint={`You have completed ${progress?.done}/${progress?.total} lessons. The final exam unlocks when the whole curriculum is complete.`}
+              action={
+                <Link href={`/academy/${course.slug}`} className={ui.btn}>
+                  Back to course
+                </Link>
+              }
+            />
+          </Panel>
+        ) : questions.length === 0 ? (
+          <Panel>
+            <EmptyState icon="🧪" title="This quiz has no questions yet" hint="Check back once your teacher adds them." />
+          </Panel>
+        ) : (
+          <Panel>
+            <QuizTaker
+              quizId={quiz.id}
+              questions={questions}
+              passPct={quiz.pass_pct}
+              scored={!!quiz.is_scored}
+              attemptsLeft={attemptsLeft}
+              timeLimit={timeLimit > 0 ? timeLimit : null}
+            />
+          </Panel>
+        )}
+      </div>
+    </AppShell>
   );
-
-  const studentNavItems = [
-    { href: '/dashboard', label: 'Dashboard', icon: '🏠' },
-    { href: '/student/assignments', label: 'Assignments', icon: '📝' },
-    { href: '/academy', label: 'Academy', icon: '📚' },
-    { href: '/profile', label: 'Profile', icon: '👤' }
-  ];
-
-  return <AppShell navItems={studentNavItems}>{content}</AppShell>;
 }

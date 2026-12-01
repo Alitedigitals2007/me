@@ -7,6 +7,7 @@ import LatexText from '@/components/academy/LatexText';
 import { SectionHead } from '@/components/site/Cards';
 import { getPublishedCourses, coursePriceNumber } from '@/lib/academy';
 import { getStudent } from '@/lib/student-session';
+import { Badge, EmptyState, ui } from '@/components/app/UiKit';
 
 export const metadata: Metadata = { title: 'Academy' };
 export const dynamic = 'force-dynamic';
@@ -32,12 +33,15 @@ export default async function AcademyPage() {
       {student && (
         <Reveal>
           <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl bg-card ring-1 ring-line shadow-card px-5 py-3.5">
+            <span className="grid place-items-center w-9 h-9 rounded-full bg-gradient-to-br from-accent to-accent-2 text-white text-xs font-black uppercase shrink-0">
+              {student.name.slice(0, 2)}
+            </span>
             <span className="text-sm">
               <span className="font-semibold">Hi {student.name.split(' ')[0]}</span>
               <span className="text-muted"> — you are logged in</span>
             </span>
             <div className="ml-auto flex items-center gap-2">
-              <Link href="/dashboard" className="bg-gradient-cta text-white text-sm font-semibold px-5 py-2.5 rounded-full hover:-translate-y-0.5 transition-all">
+              <Link href="/dashboard" className={ui.btn}>
                 My dashboard →
               </Link>
               <LogoutButton />
@@ -48,9 +52,9 @@ export default async function AcademyPage() {
 
       {courses.length === 0 ? (
         <Reveal>
-          <p className="mt-14 text-muted rounded-2xl bg-card ring-1 ring-line p-10 text-center">
-            Courses are being prepared — check back soon.
-          </p>
+          <div className="mt-14">
+            <EmptyState icon="📚" title="Courses are being prepared" hint="Check back soon — new courses are on the way." />
+          </div>
         </Reveal>
       ) : (
         <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -66,11 +70,9 @@ export default async function AcademyPage() {
                 )}
                 <div className="p-5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`text-[11px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${price > 0 ? 'bg-accent/10 text-accent' : 'bg-emerald-500/10 text-emerald-600'}`}>
-                      {price > 0 ? `₦${price.toLocaleString()}` : 'Free'}
-                    </span>
-                    {c.level && <span className="text-[11px] font-semibold uppercase tracking-wider text-muted ring-1 ring-line px-2.5 py-1 rounded-full">{c.level}</span>}
-                    {c.duration && <span className="text-[11px] font-semibold text-muted ring-1 ring-line px-2.5 py-1 rounded-full">{c.duration}</span>}
+                    <Badge tone={price > 0 ? 'accent' : 'success'}>{price > 0 ? `₦${price.toLocaleString()}` : 'Free'}</Badge>
+                    {c.level && <Badge tone="neutral">{c.level}</Badge>}
+                    {c.duration && <Badge tone="neutral">{c.duration}</Badge>}
                   </div>
                   <h3 className="font-display font-bold text-lg mt-3 group-hover:text-accent transition-colors">
                     <AnimatedCourseText text={c.title} animation={c.text_animation} speed={c.animation_speed} />

@@ -1,7 +1,6 @@
 import TimelineManager from '@/components/admin/TimelineManager';
 import getPool from '@/lib/db';
-import AppShell from '@/components/app/AppShell';
-import { SectionHeader } from '@/components/app/UiKit';
+import { PageHeader, Panel } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Education · ALITE' };
 
@@ -17,12 +16,22 @@ async function safeQuery(query: string, params?: any[]) {
 export default async function EducationPage() {
   const rows = await safeQuery('SELECT * FROM education ORDER BY order_index ASC');
 
-  const content = (
+  return (
     <div className="space-y-8">
-      <SectionHeader title="Education" subtitle="Education timeline entries displayed on your public profile." />
+      <PageHeader
+        eyebrow="Content"
+        title="Education"
+        subtitle={
+          rows.length
+            ? `${rows.length} timeline entr${rows.length === 1 ? 'y' : 'ies'} shown on your public profile.`
+            : 'Education timeline entries displayed on your public profile.'
+        }
+      />
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-        <SectionHeader title="Education entries" subtitle={rows.length ? `${rows.length} education record${rows.length === 1 ? '' : 's'}` : 'No entries yet — add your first below.'} />
+      <Panel
+        title="Education entries"
+        subtitle={rows.length ? `${rows.length} education record${rows.length === 1 ? '' : 's'}` : 'No entries yet — add your first below.'}
+      >
         <TimelineManager
           table="education"
           title="Education"
@@ -35,16 +44,7 @@ export default async function EducationPage() {
           ]}
           items={rows}
         />
-      </div>
+      </Panel>
     </div>
   );
-
-  const adminNavItems = [
-    { href: '/admin', label: 'Dashboard', icon: '🏠' },
-    { href: '/admin/academy', label: 'Academy', icon: '📚' },
-    { href: '/admin/students', label: 'Students', icon: '🎓' },
-    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
-  ];
-
-  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }

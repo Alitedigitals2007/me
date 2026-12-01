@@ -1,9 +1,7 @@
-import ActionButton from '@/components/admin/ActionButton';
 import CouponManager from '@/components/admin/CouponManager';
 import getPool from '@/lib/db';
 import { ensureCouponSchema } from '@/lib/coupon-schema';
-import AppShell from '@/components/app/AppShell';
-import { SectionHeader } from '@/components/app/UiKit';
+import { PageHeader, Panel, StatCard } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Coupons · ALITE' };
 export const dynamic = 'force-dynamic';
@@ -29,30 +27,35 @@ export default async function CouponsPage() {
     created_at: c.created_at ? new Date(c.created_at).toISOString() : ''
   }));
 
-  const content = (
+  const now = Date.now();
+  const totalUses = serialized.reduce((acc, c) => acc + c.used_count, 0);
+  const activeCount = serialized.filter((c) => {
+    const startsOk = !c.starts_at || new Date(c.starts_at).getTime() <= now;
+    const expiresOk = !c.expires_at || new Date(c.expires_at).getTime() > now;
+    return startsOk && expiresOk;
+  }).length;
+
+  return (
     <div className="space-y-8">
-      <SectionHeader
+      <PageHeader
+        eyebrow="Business"
         title="Coupons"
-        subtitle="Discount codes for products and courses, with expiry windows and usage limits."
+        subtitle={`${serialized.length} discount code${serialized.length === 1 ? '' : 's'} for products and courses, with expiry windows and usage limits.`}
       />
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-        <SectionHeader title="Coupon manager" subtitle="Create, edit, and manage discount codes" />
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+        <StatCard label="Codes" value={serialized.length} icon="🎟️" hint="All discount codes" />
+        <StatCard label="Currently valid" value={activeCount} icon="⚡" hint="Within start / expiry window" />
+        <StatCard label="Redemptions" value={totalUses} icon="✅" hint="All-time uses" />
+      </div>
+
+      <Panel title="Coupon manager" subtitle="Create, edit, and manage discount codes">
         <CouponManager
           coupons={serialized}
           courses={courses.map((c) => ({ id: Number(c.id), title: String(c.title) }))}
           listings={listings.map((l) => ({ id: Number(l.id), title: String(l.title) }))}
         />
-      </div>
+      </Panel>
     </div>
   );
-
-  const adminNavItems = [
-    { href: '/admin', label: 'Dashboard', icon: '🏠' },
-    { href: '/admin/academy', label: 'Academy', icon: '📚' },
-    { href: '/admin/students', label: 'Students', icon: '🎓' },
-    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
-  ];
-
-  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }

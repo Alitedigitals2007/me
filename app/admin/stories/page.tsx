@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import ActionButton from '@/components/admin/ActionButton';
-import AdminHeader from '@/components/admin/AdminHeader';
 import getPool from '@/lib/db';
 import { formatDate } from '@/lib/utils';
+import { PageHeader, Panel, Badge, EmptyState } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Stories' };
 
@@ -46,16 +46,22 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
   const countMap = Object.fromEntries(counts.map((r) => [r.status, r.c]));
 
   return (
-    <div>
-      <AdminHeader title="Stories" sub="All writer stories and activity log." />
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Content"
+        title="Stories"
+        subtitle={`${stories.length} stor${stories.length === 1 ? 'y' : 'ies'} shown · activity log and reader comments below.`}
+      />
 
-      <div className="flex flex-wrap gap-2 mt-6">
+      <div className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <Link
             key={f}
             href={`/admin/stories?filter=${f}`}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold ring-1 transition-all ${
-              status === f ? 'bg-accent text-white ring-accent' : 'bg-card ring-line text-muted hover:text-ink'
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ring-1 transition-all ${
+              status === f
+                ? 'bg-accent text-white ring-accent shadow-[0_4px_12px_rgba(79,70,229,0.25)]'
+                : 'bg-card ring-line text-muted hover:text-ink hover:ring-accent/40'
             }`}
           >
             {f} {f !== 'all' ? countMap[f] ?? 0 : ''}
@@ -63,17 +69,17 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
         ))}
       </div>
 
-      <div className="mt-6 space-y-3">
+      <div className="space-y-3">
         {stories.length ? (
           stories.map((s) => (
-            <div key={s.id} className="rounded-2xl bg-card ring-1 ring-line p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <div key={s.id} className="rounded-2xl bg-card ring-1 ring-line shadow-card p-5 hover:ring-accent/40 transition-all">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-center gap-4 min-w-0">
                   {s.cover_image && (
-                    <img src={s.cover_image} alt="" className="w-16 h-12 rounded-lg object-cover ring-1 ring-line shrink-0" />
+                    <img src={s.cover_image} alt="" className="w-16 h-12 rounded-lg object-cover ring-1 ring-line bg-paper shrink-0" />
                   )}
                   <div className="min-w-0">
-                    <p className="font-semibold text-sm truncate">{s.title}</p>
+                    <p className="font-display font-bold text-sm truncate">{s.title}</p>
                     <p className="text-xs text-muted truncate">
                       by {s.writer_name} ({s.writer_email}) · {formatDate(s.updated_at)}
                     </p>
@@ -87,17 +93,13 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
                       </p>
                     )}
                     {s.status === 'published' && (
-                      <p className="text-[11px] text-muted mt-1">{s.views || 0} views · {s.like_count || 0} likes · {s.reading_minutes || 1} min read</p>
+                      <p className="text-[11px] text-muted mt-1 tabular-nums">{s.views || 0} views · {s.like_count || 0} likes · {s.reading_minutes || 1} min read</p>
                     )}
                   </div>
                 </div>
-                <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${
-                  s.status === 'published' ? 'bg-success/10 text-success' :
-                  s.status === 'scheduled' ? 'bg-warning/15 text-warning-strong' :
-                  'bg-paper ring-1 ring-line text-muted'
-                }`}>
+                <Badge tone={s.status === 'published' ? 'success' : s.status === 'scheduled' ? 'warning' : 'neutral'}>
                   {s.status}
-                </span>
+                </Badge>
               </div>
               <div className="flex gap-2 mt-3">
                 {s.status === 'draft' && (
@@ -111,44 +113,36 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
             </div>
           ))
         ) : (
-          <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-8 text-center">No stories in this filter.</p>
+          <EmptyState icon="📖" title="No stories in this filter" hint="Try another filter, or ask writers to submit their stories." />
         )}
       </div>
 
-      <div className="mt-12">
-        <h2 className="font-display font-bold uppercase text-xl mb-4">Activity Log</h2>
-        <div className="rounded-2xl bg-card ring-1 ring-line overflow-hidden">
-          {activity.length ? (
-            activity.map((a) => (
-              <div key={a.id} className="px-5 py-4 border-b border-line last:border-0">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className={`text-xs font-bold px-2 py-1 rounded-full ${
-                      a.action === 'published' ? 'bg-success/10 text-success' :
-                      a.action === 'deleted' ? 'bg-danger/10 text-danger' :
-                      'bg-paper ring-1 ring-line text-muted'
-                    }`}>
-                      {a.action}
-                    </span>
-                    <span className="font-semibold text-sm">{a.story_title}</span>
-                    <span className="text-xs text-muted">by {a.writer_name}</span>
-                  </div>
-                  <span className="text-xs text-muted shrink-0">{formatDate(a.created_at)}</span>
-                </div>
+      <Panel title="Activity log" subtitle="Latest writer actions across all stories">
+        {activity.length ? (
+          <div className="rounded-2xl ring-1 ring-line overflow-hidden divide-y divide-line">
+            {activity.map((a) => (
+              <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-sm">
+                <span className="flex items-center gap-3 min-w-0">
+                  <Badge tone={a.action === 'published' ? 'success' : a.action === 'deleted' ? 'danger' : 'neutral'}>
+                    {a.action}
+                  </Badge>
+                  <span className="font-semibold truncate">{a.story_title}</span>
+                  <span className="text-xs text-muted shrink-0">by {a.writer_name}</span>
+                </span>
+                <span className="text-xs text-muted shrink-0">{formatDate(a.created_at)}</span>
               </div>
-            ))
-          ) : (
-            <p className="p-6 text-sm text-muted">No activity yet.</p>
-          )}
-        </div>
-      </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState icon="🕒" title="No activity yet" hint="Publish, edit and delete actions will appear here." />
+        )}
+      </Panel>
 
-      <div className="mt-12">
-        <h2 className="font-display font-bold uppercase text-xl mb-4">Recent comments</h2>
-        <div className="space-y-3">
-          {comments.length ? (
-            comments.map((c) => (
-              <div key={c.id} className="rounded-2xl bg-card ring-1 ring-line p-5">
+      <Panel title="Recent comments" subtitle="Latest reader comments on stories">
+        {comments.length ? (
+          <div className="space-y-3">
+            {comments.map((c) => (
+              <div key={c.id} className="rounded-xl bg-paper ring-1 ring-line px-5 py-4 hover:ring-accent/40 transition-all">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-sm">
@@ -166,12 +160,12 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
                   <ActionButton url={`/api/admin/story-comments/${c.id}`} label="Delete" tone="danger" confirmText="Delete this comment?" />
                 </div>
               </div>
-            ))
-          ) : (
-            <p className="p-6 text-sm text-muted rounded-2xl bg-card ring-1 ring-line text-center">No comments yet.</p>
-          )}
-        </div>
-      </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState icon="💬" title="No comments yet" hint="Reader comments on published stories will land here." />
+        )}
+      </Panel>
     </div>
   );
 }

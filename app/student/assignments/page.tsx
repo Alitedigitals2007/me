@@ -4,11 +4,11 @@ import Link from 'next/link';
 import AssignmentSubmit from '@/components/academy/AssignmentSubmit';
 import QuizTaker from '@/components/academy/QuizTaker';
 import LatexText from '@/components/academy/LatexText';
-import LogoutButton from '@/components/academy/LogoutButton';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import { ensureAcademySchema } from '@/lib/academy-schema';
 import { formatDateTime } from '@/lib/utils';
+import { PageHeader, Panel, StatCard, Badge, EmptyState } from '@/components/app/UiKit';
 
 export const metadata: Metadata = { title: 'Assignments & Tests · Student Dashboard' };
 export const dynamic = 'force-dynamic';
@@ -94,55 +94,32 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
   const completedTests = quizzes.filter((q) => q.passed);
 
   return (
-    <div className="mx-auto max-w-5xl px-5 py-10 md:py-14">
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
-        <div className="flex flex-col gap-1">
-          <p className="text-xs font-black uppercase tracking-widest text-accent">ALITE Academy</p>
-          <h1 className="font-display font-extrabold uppercase text-3xl md:text-5xl mt-0 tracking-[-0.03em] leading-tight">
-            My work
-          </h1>
-          <p className="text-sm text-muted mt-1">
-            {formatDateTime(new Date().toISOString())} · {toSubmit.length} to submit · {testsToTake.length} to take
-          </p>
-        </div>
-        <div className="flex gap-2">
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="ALITE Academy"
+        title="My work"
+        subtitle={`${formatDateTime(new Date().toISOString())} · ${toSubmit.length} to submit · ${testsToTake.length} to take`}
+        actions={
           <Link href="/dashboard" className="rounded-full ring-1 ring-line px-5 py-2.5 text-xs font-semibold text-muted hover:text-ink hover:ring-accent/50 transition-all">
-            Dashboard
+            ← Dashboard
           </Link>
-          <LogoutButton />
-        </div>
-      </div>
+        }
+      />
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
-        <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-          <span className="text-[10px] font-black uppercase tracking-widest text-accent bg-accent/10 px-3 py-1 rounded-full">To submit</span>
-          <p className="font-display font-extrabold text-3xl mt-2 text-amber-700">{toSubmit.length}</p>
-          <p className="text-xs text-muted mt-1">Assignments awaiting your answer</p>
-        </div>
-        <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-          <span className="text-[10px] font-black uppercase tracking-widest text-cyan-700 bg-cyan-500/10 px-3 py-1 rounded-full">Waiting review</span>
-          <p className="font-display font-extrabold text-3xl mt-2 text-cyan-700">{underReview.length}</p>
-          <p className="text-xs text-muted mt-1">Submitted, being graded</p>
-        </div>
-        <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-          <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-500/10 px-3 py-1 rounded-full">Graded</span>
-          <p className="font-display font-extrabold text-3xl mt-2 text-emerald-700">{graded.length}</p>
-          <p className="text-xs text-muted mt-1">Assignments with scores</p>
-        </div>
-        <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
-          <span className="text-[10px] font-black uppercase tracking-widest text-violet-700 bg-violet-500/10 px-3 py-1 rounded-full">Tests done</span>
-          <p className="font-display font-extrabold text-3xl mt-2 text-violet-700">{completedTests.length}</p>
-          <p className="text-xs text-muted mt-1">Quizzes completed</p>
-        </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatCard label="To submit" value={toSubmit.length} icon="📝" hint="Awaiting your answer" alert={toSubmit.length > 0} />
+        <StatCard label="Waiting review" value={underReview.length} icon="⏳" hint="Submitted, being graded" />
+        <StatCard label="Graded" value={graded.length} icon="✅" hint="Assignments with scores" />
+        <StatCard label="Tests done" value={completedTests.length} icon="🧪" hint="Quizzes completed" />
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1 mb-8 rounded-xl bg-paper ring-1 ring-line">
+      <div className="flex flex-wrap gap-1 rounded-xl bg-paper ring-1 ring-line p-1">
         <Link
           href="/student/assignments"
           className={`px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
-            activeTab === 'all' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink hover:bg-accent/10'
+            activeTab === 'all' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink'
           }`}
         >
           All ({assignments.length + quizzes.length})
@@ -150,7 +127,7 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
         <Link
           href="/student/assignments?tab=submissions"
           className={`px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
-            activeTab === 'submissions' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink hover:bg-accent/10'
+            activeTab === 'submissions' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink'
           }`}
         >
           Assignments ({assignments.length})
@@ -158,7 +135,7 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
         <Link
           href="/student/assignments?tab=tests"
           className={`px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
-            activeTab === 'tests' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink hover:bg-accent/10'
+            activeTab === 'tests' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink'
           }`}
         >
           Tests ({quizzes.length})
@@ -167,205 +144,165 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
 
       {/* Assignments section */}
       {activeTab !== 'tests' && (
-      <section id="assignments" className="mb-12">
-        <div className="flex items-end justify-between gap-3 mb-6">
-          <div>
-            <h2 className="font-display font-bold uppercase text-xl">Assignments</h2>
-            <p className="text-sm text-muted mt-1">Submit your answers and attach files.</p>
-          </div>
-        </div>
+        <Panel title="Assignments" subtitle="Submit your answers and attach files">
+          {assignments.length === 0 ? (
+            <EmptyState icon="📝" title="No assignments yet" hint="Enroll in a course to see assignments here." />
+          ) : (
+            <div className="space-y-4">
+              {assignments.map((a) => (
+                <div key={a.id} id={`assignment-${a.id}`} className="rounded-2xl bg-paper ring-1 ring-line p-5 hover:ring-accent/40 transition-all scroll-mt-24">
+                  <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone="accent">{a.course_title}</Badge>
+                      {!a.sub_status && <Badge tone="warning">To submit</Badge>}
+                      {a.sub_status === 'pending' && <Badge tone="warning">Submitted</Badge>}
+                      {a.sub_status === 'graded' && <Badge tone="success">Graded</Badge>}
+                      {a.required_for_next_lesson && <Badge tone="cyan">Gates next</Badge>}
+                    </div>
+                    <div className="ml-auto text-right">
+                      {a.due_at && (
+                        <p className={`text-xs font-bold ${new Date(a.due_at) < new Date() ? 'text-danger' : 'text-muted'}`}>
+                          {new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        </p>
+                      )}
+                      <p className="text-[11px] text-muted">{a.is_scored ? `max ${a.max_score}` : 'no score'} · {a.max_submissions ? `${a.max_submissions} max` : 'unlimited'} submissions</p>
+                    </div>
+                  </div>
+                  <h3 className="font-display font-bold text-lg mb-2">{a.title}</h3>
+                  {a.instructions && (
+                    <div className="rounded-xl bg-card ring-1 ring-line p-4 mb-4">
+                      <p className="text-xs font-black uppercase tracking-widest text-accent mb-2">Instructions</p>
+                      <p className="text-sm text-ink-soft whitespace-pre-wrap break-words"><LatexText text={a.instructions} /></p>
+                    </div>
+                  )}
 
-        {assignments.length === 0 ? (
-          <div className="rounded-3xl bg-card ring-1 ring-line p-12 text-center">
-            <p className="text-muted text-lg">No assignments yet.</p>
-            <p className="text-xs text-muted mt-2">Enroll in a course to see assignments here.</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {assignments.map((a) => (
-              <div key={a.id} id={`assignment-${a.id}`} className="rounded-3xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all scroll-mt-24">
-                <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${a.course_title ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>
-                      {a.course_title}
-                    </span>
-                    {!a.sub_status && (
-                      <span className="text-[10px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-700 px-2.5 py-1 rounded-full">To submit</span>
-                    )}
-                    {a.sub_status === 'pending' && (
-                      <span className="text-[10px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-600 px-2.5 py-1 rounded-full">Submitted</span>
-                    )}
-                    {a.sub_status === 'graded' && (
-                      <span className="text-[10px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-600 px-2.5 py-1 rounded-full">Graded</span>
-                    )}
-                    {a.required_for_next_lesson && (
-                      <span className="text-[10px] font-black uppercase tracking-widest text-violet-700 bg-violet-500/10 px-2.5 py-1 rounded-full">Gates next</span>
-                    )}
-                  </div>
-                  <div className="ml-auto text-right">
-                    {a.due_at && (
-                      <p className={`text-xs font-bold ${new Date(a.due_at) < new Date() ? 'text-danger' : 'text-muted'}`}>
-                        {new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-                      </p>
-                    )}
-                    <p className="text-[11px] text-muted">{a.is_scored ? `max ${a.max_score}` : 'no score'} · {a.max_submissions ? `${a.max_submissions} max` : 'unlimited'} submissions</p>
-                  </div>
+                  {!a.sub_status && <AssignmentSubmit assignmentId={a.id} />}
+
+                  {a.sub_status === 'pending' && (
+                    <div className="rounded-2xl bg-amber-500/5 ring-1 ring-amber-500/25 p-4 mt-4">
+                      <p className="text-xs font-black uppercase tracking-widest text-amber-700 mb-2">Submitted — waiting for review</p>
+                      {a.submitted_at && <p className="text-sm text-muted">Submitted {new Date(a.submitted_at).toLocaleDateString('en-GB')}</p>}
+                      {a.sub_file && (
+                        <a href={a.sub_file} target="_blank" rel="noopener noreferrer" className="text-sm text-accent font-semibold underline inline-block mt-2">📎 View attached file</a>
+                      )}
+                      {(!a.max_submissions || (a.submissions_used || 0) < a.max_submissions) && (
+                        <AssignmentSubmit
+                          assignmentId={a.id}
+                          initialContent={a.sub_content || ''}
+                          initialFileUrl={a.sub_file || ''}
+                        />
+                      )}
+                      {(a.max_submissions && (a.submissions_used || 0) >= a.max_submissions) && (
+                        <p className="text-[11px] text-muted mt-2">All {a.max_submissions} submissions used.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {a.sub_status === 'graded' && (
+                    <div className="rounded-2xl bg-emerald-500/5 ring-1 ring-emerald-500/25 p-4 mt-4">
+                      <p className="text-xs font-black uppercase tracking-widest text-emerald-700 mb-2">Graded ✓</p>
+                      {a.score !== null && (
+                        <p className="text-sm font-semibold tabular-nums">{a.score}/{a.max_score} ({(a.score / Number(a.max_score || 1)) * 100}%)</p>
+                      )}
+                      {a.feedback && (
+                        <div className="mt-2">
+                          <p className="text-xs font-black uppercase tracking-widest text-emerald-700 mb-1">Feedback</p>
+                          <p className="text-sm text-ink-soft whitespace-pre-wrap break-words">{a.feedback}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <h3 className="font-display font-bold text-lg mb-2">{a.title}</h3>
-                {a.instructions && (
-                  <div className="rounded-xl bg-paper ring-1 ring-line p-4 mb-4">
-                    <p className="text-xs font-black uppercase tracking-widest text-accent mb-2">Instructions</p>
-                    <p className="text-sm text-ink-soft whitespace-pre-wrap break-words"><LatexText text={a.instructions} /></p>
-                  </div>
-                )}
-
-                {!a.sub_status && (
-                  <AssignmentSubmit assignmentId={a.id} />
-                )}
-
-                {a.sub_status === 'pending' && (
-                  <div className="rounded-2xl bg-amber-50/5 ring-1 ring-amber-500/20 p-4 mt-4">
-                    <p className="text-xs font-black uppercase tracking-widest text-amber-700 mb-2">Submitted — waiting for review</p>
-                    {a.submitted_at && <p className="text-sm text-muted">Submitted {new Date(a.submitted_at).toLocaleDateString('en-GB')}</p>}
-                    {a.sub_file && (
-                      <a href={a.sub_file} target="_blank" rel="noopener noreferrer" className="text-sm text-accent font-semibold underline inline-block mt-2">📎 View attached file</a>
-                    )}
-                    {(!a.max_submissions || (a.submissions_used || 0) < a.max_submissions) && (
-                      <AssignmentSubmit
-                        assignmentId={a.id}
-                        initialContent={a.sub_content || ''}
-                        initialFileUrl={a.sub_file || ''}
-                      />
-                    )}
-                    {(a.max_submissions && (a.submissions_used || 0) >= a.max_submissions) && (
-                      <p className="text-[11px] text-muted mt-2">All {a.max_submissions} submissions used.</p>
-                    )}
-                  </div>
-                )}
-
-                {a.sub_status === 'graded' && (
-                  <div className="rounded-2xl bg-emerald-50/5 ring-1 ring-emerald-500/20 p-4 mt-4">
-                    <p className="text-xs font-black uppercase tracking-widest text-emerald-700 mb-2">Graded ✓</p>
-                    {a.score !== null && (
-                      <p className="text-sm font-semibold">{a.score}/{a.max_score} ({(a.score / Number(a.max_score || 1)) * 100}%)</p>
-                    )}
-                    {a.feedback && (
-                      <div className="mt-2">
-                        <p className="text-xs font-black uppercase tracking-widest text-emerald-700 mb-1">Feedback</p>
-                        <p className="text-sm text-ink-soft whitespace-pre-wrap break-words">{a.feedback}</p>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          )}
+        </Panel>
       )}
 
       {/* Tests section */}
       {activeTab !== 'submissions' && (
-      <section id="tests">
-        <div className="flex items-end justify-between gap-3 mb-6">
-          <div>
-            <h2 className="font-display font-bold uppercase text-xl">Tests &amp; Quizzes</h2>
-            <p className="text-sm text-muted mt-1">Take tests and check your scores.</p>
-          </div>
-        </div>
-
-        {quizzes.length === 0 ? (
-          <div className="rounded-3xl bg-card ring-1 ring-line p-12 text-center">
-            <p className="text-muted text-lg">No tests available yet.</p>
-            <p className="text-xs text-muted mt-2">Tests will appear here once your teacher adds them.</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {quizzes.map((q) => {
-              const alreadyTaken = q.passed || q.attempted_at;
-              const canTake = testsToTake.some((t) => t.id === q.id);
-              return (
-                <div key={q.id} className="rounded-3xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all">
-                  <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${q.course_title ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>
-                        {q.course_title}
-                      </span>
-                      {q.is_final_exam && (
-                        <span className="text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-500/10 px-2.5 py-1 rounded-full">Final exam</span>
-                      )}
-                      {q.passed && (
-                        <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600 bg-emerald-500/10 px-2.5 py-1 rounded-full">Passed</span>
-                      )}
-                      {!q.passed && q.attempted_at && (
-                        <span className="text-[10px] font-black uppercase tracking-widest text-amber-700 bg-amber-500/10 px-2.5 py-1 rounded-full">Attempted</span>
-                      )}
-                    </div>
-                    <div className="ml-auto text-right">
-                      <p className="text-[11px] text-muted">
-                        {q.is_scored ? `Pass mark ${q.pass_pct}%` : 'No score'}
-                        {q.max_attempts ? ` · ${q.max_attempts - (q.attempts_used || 0)} attempt${q.max_attempts - (q.attempts_used || 0) === 1 ? '' : 's'} left` : ''}
-                      </p>
-                    </div>
-                  </div>
-                  <h3 className="font-display font-bold text-lg mb-2">{q.title}</h3>
-                  <p className="text-sm text-muted mb-4">
-                    {q.questions?.length ? `${q.questions.length} questions` : 'No questions yet'} ·
-                    {q.lesson_id ? `Lesson: ${q.lesson_id}` : 'Course-wide'}
-                  </p>
-
-                  {alreadyTaken && q.passed && q.score !== null && (
-                    <div className="rounded-2xl bg-emerald-50/5 ring-1 ring-emerald-500/20 p-4 mb-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-black uppercase tracking-widest text-emerald-700">Result</span>
-                        <span className="font-display font-extrabold text-2xl text-emerald-700">{q.score}/{q.total}</span>
+        <Panel title="Tests & quizzes" subtitle="Take tests and check your scores">
+          {quizzes.length === 0 ? (
+            <EmptyState icon="🧪" title="No tests available yet" hint="Tests will appear here once your teacher adds them." />
+          ) : (
+            <div className="space-y-4">
+              {quizzes.map((q) => {
+                const alreadyTaken = q.passed || q.attempted_at;
+                const canTake = testsToTake.some((t) => t.id === q.id);
+                return (
+                  <div key={q.id} className="rounded-2xl bg-paper ring-1 ring-line p-5 hover:ring-accent/40 transition-all">
+                    <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="accent">{q.course_title}</Badge>
+                        {q.is_final_exam && <Badge tone="success">Final exam</Badge>}
+                        {q.passed && <Badge tone="success">Passed</Badge>}
+                        {!q.passed && q.attempted_at && <Badge tone="warning">Attempted</Badge>}
                       </div>
-                      <p className="text-xs text-muted">{Math.round((q.score / q.total) * 100)}% — pass mark {q.pass_pct}%</p>
-                      {q.passed && (
-                        <Link href="/dashboard#certificates" className="inline-block mt-3 text-xs font-semibold text-emerald-600 underline">Check certificate →</Link>
-                      )}
+                      <div className="ml-auto text-right">
+                        <p className="text-[11px] text-muted">
+                          {q.is_scored ? `Pass mark ${q.pass_pct}%` : 'No score'}
+                          {q.max_attempts ? ` · ${q.max_attempts - (q.attempts_used || 0)} attempt${q.max_attempts - (q.attempts_used || 0) === 1 ? '' : 's'} left` : ''}
+                        </p>
+                      </div>
                     </div>
-                  )}
+                    <h3 className="font-display font-bold text-lg mb-1">{q.title}</h3>
+                    <p className="text-sm text-muted mb-4">
+                      {q.questions?.length ? `${q.questions.length} questions` : 'No questions yet'} ·
+                      {q.lesson_id ? `Lesson: ${q.lesson_id}` : 'Course-wide'}
+                    </p>
 
-                  {alreadyTaken && !q.passed && q.is_scored && (
-                    <div className="rounded-2xl bg-amber-50/5 ring-1 ring-amber-500/20 p-4 mb-4">
-                      <p className="text-xs font-black uppercase tracking-widest text-amber-700 mb-2">Not passed yet</p>
-                      {q.score !== null && (
-                        <p className="text-sm text-muted">{q.score}/{q.total} — need {q.pass_pct}% to pass</p>
-                      )}
-                      {q.max_attempts && (q.max_attempts - (q.attempts_used || 0)) > 0 && (
-                        <Link href={`/academy/${q.course_slug}/quiz/${q.id}`} className="inline-block mt-3 text-xs font-semibold text-amber-700 underline">Try again →</Link>
-                      )}
-                    </div>
-                  )}
+                    {alreadyTaken && q.passed && q.score !== null && (
+                      <div className="rounded-2xl bg-emerald-500/5 ring-1 ring-emerald-500/25 p-4 mb-4">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-black uppercase tracking-widest text-emerald-700">Result</span>
+                          <span className="font-display font-extrabold text-2xl text-emerald-700 tabular-nums">{q.score}/{q.total}</span>
+                        </div>
+                        <p className="text-xs text-muted tabular-nums">{Math.round((q.score / q.total) * 100)}% — pass mark {q.pass_pct}%</p>
+                        {q.passed && (
+                          <Link href="/dashboard#certificates" className="inline-block mt-3 text-xs font-semibold text-emerald-600 underline">Check certificate →</Link>
+                        )}
+                      </div>
+                    )}
 
-                  {canTake && !alreadyTaken && q.questions?.length > 0 && (
-                    <QuizTaker
-                      quizId={q.id}
-                      questions={q.questions}
-                      passPct={q.pass_pct}
-                      scored={q.is_scored}
-                      attemptsLeft={q.max_attempts ? q.max_attempts - (q.attempts_used || 0) : null}
-                    />
-                  )}
+                    {alreadyTaken && !q.passed && q.is_scored && (
+                      <div className="rounded-2xl bg-amber-500/5 ring-1 ring-amber-500/25 p-4 mb-4">
+                        <p className="text-xs font-black uppercase tracking-widest text-amber-700 mb-2">Not passed yet</p>
+                        {q.score !== null && (
+                          <p className="text-sm text-muted tabular-nums">{q.score}/{q.total} — need {q.pass_pct}% to pass</p>
+                        )}
+                        {q.max_attempts && (q.max_attempts - (q.attempts_used || 0)) > 0 && (
+                          <Link href={`/academy/${q.course_slug}/quiz/${q.id}`} className="inline-block mt-3 text-xs font-semibold text-amber-700 underline">Try again →</Link>
+                        )}
+                      </div>
+                    )}
 
-                  {!canTake && !alreadyTaken && (
-                    <div className="rounded-2xl bg-ink/5 ring-1 ring-line p-4 mb-4">
-                      <p className="text-[11px] text-muted">Complete the previous lessons to unlock this test.</p>
-                    </div>
-                  )}
+                    {canTake && !alreadyTaken && q.questions?.length > 0 && (
+                      <QuizTaker
+                        quizId={q.id}
+                        questions={q.questions}
+                        passPct={q.pass_pct}
+                        scored={q.is_scored}
+                        attemptsLeft={q.max_attempts ? q.max_attempts - (q.attempts_used || 0) : null}
+                      />
+                    )}
 
-                  {canTake && !alreadyTaken && !q.questions?.length && (
-                    <div className="rounded-2xl bg-ink/5 ring-1 ring-line p-4 mb-4">
-                      <p className="text-[11px] text-muted">This test has no questions yet — your teacher has not added them.</p>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                    {!canTake && !alreadyTaken && (
+                      <div className="rounded-xl bg-ink/5 ring-1 ring-line p-4">
+                        <p className="text-[11px] text-muted">Complete the previous lessons to unlock this test.</p>
+                      </div>
+                    )}
+
+                    {canTake && !alreadyTaken && !q.questions?.length && (
+                      <div className="rounded-xl bg-ink/5 ring-1 ring-line p-4">
+                        <p className="text-[11px] text-muted">This test has no questions yet — your teacher has not added them.</p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Panel>
       )}
     </div>
   );

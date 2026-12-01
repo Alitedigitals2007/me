@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ImageUploader from '@/components/admin/ImageUploader';
 import BulkQuestionImport from '@/components/academy/BulkQuestionImport';
 import AnimatedCourseText, { COURSE_TEXT_ANIMATIONS } from '@/components/academy/AnimatedCourseText';
 import LatexText from '@/components/academy/LatexText';
+import LatexTemplates from '@/components/academy/LatexTemplates';
 
 interface Course {
   id: number; title: string; slug: string; description: string; price: string; status: string;
@@ -40,6 +41,8 @@ interface ClassSession { id: number; title: string; starts_at: string; join_url:
 const input = 'rounded-xl bg-paper ring-1 ring-line px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-accent w-full';
 const btn = 'px-5 py-2.5 rounded-full text-sm font-semibold bg-gradient-cta text-white disabled:opacity-60';
 const btnGhost = 'px-5 py-2.5 rounded-full text-sm font-semibold ring-1 ring-line hover:ring-accent/50';
+type FieldEl = HTMLTextAreaElement | HTMLInputElement;
+const fieldRef = (slot: { current: FieldEl | null }) => (el: FieldEl | null) => { slot.current = el; };
 
 export default function CourseStudio({
   course, modules, assignments, quizzes, sessions
@@ -52,6 +55,9 @@ export default function CourseStudio({
   const [error, setError] = useState('');
   const [editingLesson, setEditingLesson] = useState<number | null>(null);
   const [expandedQuiz, setExpandedQuiz] = useState<number | null>(null);
+  const descRef = useRef<FieldEl | null>(null);
+  const assignRef = useRef<FieldEl | null>(null);
+  const questionRef = useRef<FieldEl | null>(null);
 
   async function call(entity: string, method: 'POST' | 'PATCH' | 'DELETE', body: Record<string, unknown> | null, id?: number) {
     setBusy(true);
@@ -160,7 +166,8 @@ export default function CourseStudio({
               <ImageUploader label="Course image" folder="courses" value={basics.image_url} onChange={(url) => setBasics((b) => ({ ...b, image_url: url }))} />
             </div>
           </div>
-          <textarea className={`${input} h-24`} value={basics.description} onChange={(e) => setBasics({ ...basics, description: e.target.value })} placeholder="Description" />
+          <textarea ref={fieldRef(descRef)} className={`${input} h-24`} value={basics.description} onChange={(e) => setBasics({ ...basics, description: e.target.value })} placeholder="Description" />
+          <LatexTemplates textareaRef={descRef} onValueChange={(v) => setBasics((b) => ({ ...b, description: v }))} />
           <p className="text-[11px] text-muted">Descriptions can contain LaTeX maths, e.g. <code>$\pi &gt; 3$</code>.</p>
           <button className={btn} disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
         </form>
@@ -371,7 +378,8 @@ export default function CourseStudio({
               <option value={0}>Course-wide (not linked to a lesson)</option>
               {allLessons.map((l) => <option key={l.id} value={l.id}>Lesson: {l.title}</option>)}
             </select>
-            <textarea className={`${input} h-24`} value={assignForm.instructions} onChange={(e) => setAssignForm({ ...assignForm, instructions: e.target.value })} placeholder="Instructions — what should students submit?" />
+            <textarea ref={fieldRef(assignRef)} className={`${input} h-24`} value={assignForm.instructions} onChange={(e) => setAssignForm({ ...assignForm, instructions: e.target.value })} placeholder="Instructions — what should students submit?" />
+            <LatexTemplates textareaRef={assignRef} onValueChange={(v) => setAssignForm((f) => ({ ...f, instructions: v }))} />
             <p className="text-[11px] text-muted">LaTeX works here too, e.g. <code>$E = mc^2$</code>.</p>
             <div className="grid sm:grid-cols-2 gap-3">
               <label className="text-xs text-muted">Deadline
@@ -548,7 +556,8 @@ export default function CourseStudio({
                     className="rounded-xl bg-paper ring-1 ring-line p-4 space-y-3"
                   >
                     <p className="text-xs font-black uppercase tracking-widest text-accent">Add question</p>
-                    <input className={input} value={qForm.question} onChange={(e) => setQForm({ ...qForm, question: e.target.value })} placeholder="Question" required />
+                    <input ref={fieldRef(questionRef)} className={input} value={qForm.question} onChange={(e) => setQForm({ ...qForm, question: e.target.value })} placeholder="Question" required />
+                    <LatexTemplates textareaRef={questionRef} onValueChange={(v) => setQForm((f) => ({ ...f, question: v }))} />
                     <p className="text-[11px] text-muted">Questions and options can contain LaTeX, e.g. <code>$x^2$</code>.</p>
                     <div className="grid sm:grid-cols-2 gap-2">
                       {([['o1', 0], ['o2', 1], ['o3', 2], ['o4', 3]] as const).map(([key, idx]) => (
@@ -757,6 +766,7 @@ function LessonForm({
   submitLabel?: string;
 }) {
   const [showAdvanced, setShowAdvanced] = useState(!!form.video_url || !!form.material_url || !!form.content);
+  const contentRef = useRef<FieldEl | null>(null);
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); onSubmit(form); }}
@@ -820,7 +830,8 @@ function LessonForm({
               </div>
             </label>
           </div>
-          <textarea className={`${input} h-32`} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} placeholder="Lesson content / notes (students read this)" />
+          <textarea ref={fieldRef(contentRef)} className={`${input} h-32`} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} placeholder="Lesson content / notes (students read this)" />
+          <LatexTemplates textareaRef={contentRef} onValueChange={(v) => setForm({ ...form, content: v })} />
           <p className="text-[11px] text-muted">LaTeX is supported: <code>$x^2$</code> for inline maths, <code>$$ ... $$</code> (or <code>\[ ... \]</code>) for a centred block.</p>
           {form.content.trim() && (
             <details className="rounded-xl bg-paper ring-1 ring-line p-3">

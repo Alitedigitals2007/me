@@ -4,8 +4,7 @@ import CourseStudio from '@/components/academy/CourseStudio';
 import getPool from '@/lib/db';
 import { getAdmin } from '@/lib/admin-auth';
 import { ensureAcademySchema } from '@/lib/academy-schema';
-import AppShell from '@/components/app/AppShell';
-import { SectionHeader } from '@/components/app/UiKit';
+import { PageHeader, Panel, ui } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Course Studio · ALITE' };
 export const dynamic = 'force-dynamic';
@@ -39,24 +38,25 @@ export default async function CourseStudioPage({ params }: { params: Promise<{ i
 
   const quizData = quizzes.map((q) => ({ ...q, questions: qnRows.filter((qn) => qn.quiz_id === q.id) }));
 
-  const content = (
+  return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
-        <div>
-          <Link href="/admin/academy" className="text-sm font-semibold text-accent hover:text-accent-2 inline-flex items-center gap-1 mb-2">
-            ← All courses
-          </Link>
-          <h1 className="font-display font-extrabold uppercase text-3xl md:text-5xl tracking-[-0.03em] leading-tight">
-            Course Studio
-          </h1>
-          <p className="text-sm text-muted mt-1">{course.title}</p>
-        </div>
-        <Link href={`/academy/${course.slug}`} target="_blank" className="px-4 py-2 rounded-full text-xs font-semibold bg-paper ring-1 ring-line hover:ring-accent/50">
-          View public page ↗
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Academy"
+        title="Course Studio"
+        subtitle={course.title}
+        actions={
+          <>
+            <Link href="/admin/academy" className={ui.btnGhost}>
+              ← All courses
+            </Link>
+            <Link href={`/academy/${course.slug}`} target="_blank" className={ui.btnSoft}>
+              View public page ↗
+            </Link>
+          </>
+        }
+      />
 
-      <div className="rounded-3xl bg-card ring-1 shadow-card p-6">
+      <Panel>
         <CourseStudio
           course={course}
           modules={modules}
@@ -64,16 +64,7 @@ export default async function CourseStudioPage({ params }: { params: Promise<{ i
           quizzes={quizData}
           sessions={sessions}
         />
-      </div>
+      </Panel>
     </div>
   );
-
-  const adminNavItems = [
-    { href: '/admin', label: 'Dashboard', icon: '🏠' },
-    { href: '/admin/academy', label: 'Academy', icon: '📚' },
-    { href: '/admin/students', label: 'Students', icon: '🎓' },
-    { href: '/admin/submissions', label: 'Submissions', icon: '📝' }
-  ];
-
-  return <AppShell navItems={adminNavItems}>{content}</AppShell>;
 }

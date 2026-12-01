@@ -5,8 +5,7 @@ import { ensureWriterSchema } from '@/lib/writer-schema';
 import { redirect } from 'next/navigation';
 import { formatDate } from '@/lib/utils';
 import DeleteCommentButton from '@/components/writer/DeleteCommentButton';
-import AppShell from '@/components/app/AppShell';
-import { SectionHeader } from '@/components/app/UiKit';
+import { PageHeader, Panel, Badge, EmptyState } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Reader Comments · ALITE' };
 
@@ -44,27 +43,34 @@ export default async function WriterCommentsPage() {
   ]);
   const total = counts.rows[0]?.c ?? 0;
 
-  const content = (
+  return (
     <div className="space-y-8">
-      <SectionHeader
-        title="Reader Comments"
+      <PageHeader
+        eyebrow="Story desk"
+        title="Reader comments"
         subtitle={`${total.toLocaleString()} comment${total === 1 ? '' : 's'} across your stories.`}
+        actions={total > 0 ? <Badge tone="accent">{total.toLocaleString()}</Badge> : undefined}
       />
 
-      <div className="space-y-3">
-        {comments.rows.length ? (
-          comments.rows.map((c) => (
-            <div key={c.id} className="rounded-3xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all">
+      {comments.rows.length ? (
+        <div className="space-y-3">
+          {comments.rows.map((c) => (
+            <div key={c.id} className="rounded-2xl bg-card ring-1 ring-line shadow-card p-5 hover:shadow-lift transition-all">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm">
-                    <span className="font-semibold">{c.name}</span>{' '}
-                    <span className="text-muted">on</span>{' '}
-                    <Link href={`/stories/${c.story_slug}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:text-accent-2">
-                      {c.story_title}
-                    </Link>
-                  </p>
-                  <p className="text-sm text-ink-soft mt-1 break-words whitespace-pre-wrap">{c.content}</p>
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="grid place-items-center w-10 h-10 rounded-full bg-gradient-to-br from-accent/15 to-cyan-accent/15 text-xs font-black uppercase text-accent shrink-0">
+                    {(c.name || '?').slice(0, 2)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm">
+                      <span className="font-semibold">{c.name}</span>{' '}
+                      <span className="text-muted">on</span>{' '}
+                      <Link href={`/stories/${c.story_slug}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:text-accent-2">
+                        {c.story_title}
+                      </Link>
+                    </p>
+                    <p className="text-sm text-ink-soft mt-1 break-words whitespace-pre-wrap">{c.content}</p>
+                  </div>
                 </div>
                 <span className="text-xs text-muted shrink-0">{formatDate(c.created_at)}</span>
               </div>
@@ -72,22 +78,13 @@ export default async function WriterCommentsPage() {
                 <DeleteCommentButton id={c.id} />
               </div>
             </div>
-          ))
-        ) : (
-          <div className="rounded-3xl bg-card ring-1 shadow-card p-16 text-center">
-            <p className="text-muted text-lg">No comments yet.</p>
-          </div>
-        )}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <Panel>
+          <EmptyState icon="💬" title="No comments yet" hint="Reader comments on your stories will land here." />
+        </Panel>
+      )}
     </div>
   );
-
-  const writerNavItems = [
-    { href: '/writer/dashboard', label: 'Dashboard', icon: '🏠' },
-    { href: '/writer/stories/new', label: 'New Story', icon: '✍️' },
-    { href: '/writer/stats', label: 'Stats', icon: '📊' },
-    { href: '/writer/profile', label: 'Profile', icon: '👤' }
-  ];
-
-  return <AppShell navItems={writerNavItems}>{content}</AppShell>;
 }
