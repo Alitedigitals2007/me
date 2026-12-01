@@ -7,6 +7,15 @@ import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import { getCourseBySlug, getLesson, getAllLessons, getCurriculum, getEnrollment, isEnrollmentActive, lessonUnlocked, embedVideoUrl, getLessonGates } from '@/lib/academy';
+import AppShell from '@/components/app/AppShell';
+import { SectionHeader } from '@/components/app/UiKit';
+
+function materialHref(url: string): string {
+  if (/\.pdf($|\?)/i.test(url) && !url.includes('docs.google.com')) {
+    return `https://docs.google.com/viewer?url=${encodeURIComponent(url)}`;
+  }
+  return url;
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -14,13 +23,6 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { lessonId } = await params;
   const lesson = await getLesson(Number(lessonId));
   return { title: lesson ? `${lesson.title} · Academy` : 'Lesson · Academy' };
-}
-
-function materialHref(url: string): string {
-  if (/\.pdf($|\?)/i.test(url) && !url.includes('docs.google.com')) {
-    return `https://docs.google.com/viewer?url=${encodeURIComponent(url)}`;
-  }
-  return url;
 }
 
 export default async function LessonPage({ params }: { params: Promise<{ slug: string; lessonId: string }> }) {
@@ -46,14 +48,14 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                s.content AS sub_content, s.file_url AS sub_file, s.status AS sub_status,
                s.score, s.feedback, s.submitted_at,
                (SELECT COUNT(*)::int FROM submission_history h WHERE h.submission_id=s.id) AS submissions_used
-       FROM assignments a
-       LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=$1
-       WHERE a.lesson_id=$2 AND a.course_id=$3
-       ORDER BY a.id ASC`,
+        FROM assignments a
+        LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=$1
+        WHERE a.lesson_id=$2 AND a.course_id=$3
+        ORDER BY a.id ASC`,
       [student.id, lesson.id, course.id]
     ),
     getPool().query(
-       `SELECT q.id, q.title, q.pass_pct, q.is_final_exam, q.is_scored, q.max_attempts,
+       `SELECT q.id, q.title, q.pass_pct, q.is_final_exam, q.is_scored, q.max_attempts, q.time_limit,
                a.score, a.total, a.passed, a.attempted_at,
                (SELECT COUNT(*)::int FROM quiz_attempts qa2 WHERE qa2.quiz_id=q.id AND qa2.student_id=$1) AS attempts_used
         FROM quizzes q
@@ -80,19 +82,23 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
   const directVideo = /\.(mp4|webm|m3u8)($|\?)/i.test(lesson.video_url);
   const paragraphs = lesson.content ? lesson.content.split(/\n{2,}/) : [];
 
-  return (
-    <div className="mx-auto max-w-6xl px-5 py-10">
-      <div className="flex flex-wrap items-center gap-2 text-sm text-muted mb-6">
+  const content = (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted mb-4">
         <Link href="/academy" className="hover:text-accent">Academy</Link>
         <span>/</span>
         <Link href={`/academy/${course.slug}`} className="hover:text-accent">{course.title}</Link>
         <span>/</span>
         <span className="text-ink">Lesson {idx + 1}</span>
       </div>
+      <SectionHeader
+        title={lesson.title}
+        subtitle={`${idx + 1} of ${flat.length} · ${doneSet.size} completed`}
+      />
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <div className="rounded-3xl bg-card ring-1 ring-line shadow-card overflow-hidden">
+          <div className="rounded-3xl bg-card ring-1 shadow-card overflow-hidden">
             {video && (
               <div className="aspect-video bg-ink">
                 {directVideo ? (
@@ -110,7 +116,6 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
               </div>
             )}
             <div className="p-6 md:p-8">
-              <h1 className="font-display font-extrabold uppercase text-2xl md:text-3xl tracking-[-0.01em]">{lesson.title}</h1>
               {paragraphs.length > 0 ? (
                 <div className="mt-4 space-y-4 text-ink-soft leading-relaxed">
                   {paragraphs.map((p, i) => (
@@ -118,18 +123,33 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                   ))}
                 </div>
               ) : (
-                !video && !lesson.material_url && <p className="text-muted mt-4">This lesson has no written content yet.</p>
+                !video && !lesson.material_url && !lesson.attachment_url && <p className="text-muted mt-4">This lesson has no written content yet.</p>
               )}
 
               {lesson.material_url && (
-                <a
-                  href={materialHref(lesson.material_url)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 mt-6 rounded-full bg-paper ring-1 ring-line px-5 py-3 text-sm font-semibold hover:ring-accent/50 transition-all"
-                >
-                  📄 {lesson.material_name || 'Open course material'} <span className="text-muted font-normal">(opens in browser)</span>
-                </a>
+                <div className="mt-6 rounded-xl bg-paper ring-1 ring-line p-4">
+                  <a
+                    href={materialHref(lesson.material_url)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 rounded-full bg-card ring-1 ring-line px-5 py-3 text-sm font-semibold hover:ring-accent/50 transition-all"
+                  >
+                    📄 {lesson.material_name || 'Open course material'} <span className="text-muted font-normal">(opens in browser)</span>
+                  </a>
+                </div>
+              )}
+
+              {lesson.attachment_url && (
+                <div className="mt-4 rounded-xl bg-paper ring-1 ring-line p-4">
+                  <a
+                    href={lesson.attachment_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 rounded-full bg-card ring-1 ring-line px-5 py-3 text-sm font-semibold hover:ring-accent/50 transition-all"
+                  >
+                    📎 {lesson.attachment_name || 'Download attachment'}
+                  </a>
+                </div>
               )}
             </div>
           </div>
@@ -152,7 +172,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
               <p className="text-xs font-black uppercase tracking-widest text-accent">Lesson assignment &amp; test</p>
 
               {lessonAssignments.map((a) => (
-                <div key={`assignment-${a.id}`} className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6">
+                <div key={`assignment-${a.id}`} className="rounded-3xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[10px] font-black uppercase tracking-widest text-amber-700 bg-amber-500/10 px-2 py-0.5 rounded-full">Assignment</span>
                     <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full ${
@@ -196,7 +216,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
               ))}
 
               {lessonQuizzes.map((q) => (
-                <div key={`quiz-${q.id}`} className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6">
+                <div key={`quiz-${q.id}`} className="rounded-3xl bg-card ring-1 shadow-card p-6 hover:shadow-lift transition-all">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[10px] font-black uppercase tracking-widest text-cyan-700 bg-cyan-500/10 px-2 py-0.5 rounded-full">
                       {q.is_final_exam ? 'Final exam' : 'Test'}
@@ -209,6 +229,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                     <span className="text-xs text-muted ml-auto">
                       {q.is_scored ? `Pass mark ${q.pass_pct}%` : 'No score — complete it'}
                       {q.max_attempts ? ` · ${q.attempts_used || 0}/${q.max_attempts} attempts used` : ''}
+                      {q.time_limit ? ` · ${q.time_limit} min timer` : ''}
                     </span>
                   </div>
                   <h2 className="font-display font-bold text-lg mt-2">{q.title}</h2>
@@ -220,15 +241,15 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                     <p className="text-sm text-muted mt-1">You have not taken this test yet.</p>
                   )}
                    {q.max_attempts && (q.attempts_used || 0) >= q.max_attempts ? (
-                     <span className="inline-block mt-4 text-sm font-semibold text-muted">No attempts left</span>
-                   ) : (
-                     <Link
-                       href={`/academy/${course.slug}/quiz/${q.id}`}
-                       className="inline-block mt-4 bg-gradient-cta text-white text-sm font-semibold px-6 py-2.5 rounded-full hover:-translate-y-0.5 transition-all"
-                     >
-                       {q.attempted_at ? 'Retake test' : 'Take test'} →
-                     </Link>
-                   )}
+                    <span className="inline-block mt-4 text-sm font-semibold text-muted">No attempts left</span>
+                  ) : (
+                    <Link
+                      href={`/academy/${course.slug}/quiz/${q.id}`}
+                      className="inline-block mt-4 bg-gradient-cta text-white text-sm font-semibold px-6 py-2.5 rounded-full hover:-translate-y-0.5 transition-all"
+                    >
+                      {q.attempted_at ? 'Retake test' : 'Take test'} →
+                    </Link>
+                  )}
                 </div>
               ))}
             </div>
@@ -257,7 +278,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
         </div>
 
         <aside className="lg:col-span-1">
-          <div className="rounded-3xl bg-card ring-1 ring-line shadow-card p-5 sticky top-24">
+          <div className="rounded-3xl bg-card ring-1 shadow-card p-5 sticky top-24">
             <div className="flex items-center justify-between mb-3">
               <p className="text-xs font-black uppercase tracking-widest text-accent">Curriculum</p>
               <p className="text-xs text-muted">{doneSet.size}/{flat.length}</p>
@@ -299,4 +320,13 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
       </div>
     </div>
   );
+
+  const studentNavItems = [
+    { href: '/dashboard', label: 'Dashboard', icon: '🏠' },
+    { href: '/student/assignments', label: 'Assignments', icon: '📝' },
+    { href: '/academy', label: 'Academy', icon: '📚' },
+    { href: '/profile', label: 'Profile', icon: '👤' }
+  ];
+
+  return <AppShell navItems={studentNavItems}>{content}</AppShell>;
 }

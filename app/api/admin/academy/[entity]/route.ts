@@ -8,9 +8,9 @@ export const runtime = 'nodejs';
 const FIELDS: Record<string, string[]> = {
   courses: ['title', 'slug', 'description', 'price', 'status', 'delivery', 'level', 'duration', 'image_url', 'link', 'order_index', 'is_own_product', 'animation_text', 'text_animation', 'animation_speed'],
   modules: ['course_id', 'title', 'order_index'],
-  lessons: ['course_id', 'module_id', 'title', 'content', 'video_url', 'material_url', 'material_name', 'order_index', 'is_free_preview'],
+  lessons: ['course_id', 'module_id', 'title', 'content', 'video_url', 'material_url', 'material_name', 'order_index', 'is_free_preview', 'attachment_url', 'attachment_name'],
   assignments: ['course_id', 'lesson_id', 'title', 'instructions', 'due_at', 'max_score', 'is_scored', 'max_submissions', 'required_for_next_lesson'],
-  quizzes: ['course_id', 'lesson_id', 'title', 'pass_pct', 'is_final_exam', 'is_scored', 'max_attempts'],
+  quizzes: ['course_id', 'lesson_id', 'title', 'pass_pct', 'is_final_exam', 'is_scored', 'max_attempts', 'time_limit'],
   questions: ['quiz_id', 'question', 'options', 'correct_index', 'order_index'],
   sessions: ['course_id', 'title', 'starts_at', 'join_url', 'recording_url'],
   certificates: ['student_id', 'course_id', 'code']

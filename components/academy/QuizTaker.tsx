@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import LatexText from '@/components/academy/LatexText';
 
@@ -10,23 +10,54 @@ interface Q {
   options: string[];
 }
 
-export default function QuizTaker({
-  quizId, questions, passPct, scored = true, attemptsLeft = null
-}: {
+interface QuizTakerProps {
   quizId: number;
   questions: Q[];
   passPct: number;
   scored?: boolean;
   attemptsLeft?: number | null;
-}) {
+  timeLimit?: number | null;
+}
+
+export default function QuizTaker({
+  quizId, questions, passPct, scored = true, attemptsLeft = null, timeLimit = null
+}: QuizTakerProps) {
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ score: number; total: number; passed: boolean; certificate: string | null; left: number | null } | null>(null);
+  const [timeLeft, setTimeLeft] = useState<number | null>(timeLimit != null ? timeLimit * 60 : null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const answeredCount = questions.filter((q) => answers[q.id] !== undefined).length;
 
+  useEffect(() => {
+    if (!timeLeft || timeLeft <= 0) return;
+    timerRef.current = setInterval(() => {
+      setTimeLeft((t) => {
+        if (t === null || t <= 1) {
+          if (timerRef.current) clearInterval(timerRef.current);
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (timeLeft === 0) {
+      submit();
+    }
+  }, [timeLeft]);
+
+  const minutes = timeLeft === null ? '--' : Math.floor(timeLeft / 60).toString().padStart(2, '0');
+  const seconds = timeLeft === null ? '--' : (timeLeft % 60).toString().padStart(2, '0');
+
   async function submit() {
+    if (timerRef.current) clearInterval(timerRef.current);
     setLoading(true);
     setError('');
     try {
@@ -101,18 +132,44 @@ export default function QuizTaker({
     );
   }
 
+  const timeExpired = timeLeft === 0;
+
   return (
     <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-black uppercase tracking-widest text-amber-700 bg-amber-500/10 px-3 py-1 rounded-full">
+            ⏱️ Time left
+          </span>
+          <span className={`text-2xl font-mono font-bold ${timeExpired ? 'text-danger' : 'text-accent'}`}>
+            {minutes}:{seconds}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <span>{answeredCount}/{questions.length} answered</span>
+          {timeLimit && <span>· {timeLimit} min limit</span>}
+        </div>
+      </div>
+
+      {timeExpired && (
+        <div className="rounded-xl bg-amber-500/10 ring-1 ring-amber-500/20 p-4">
+          <p className="text-sm font-bold text-amber-800">Time is up — your answers have been submitted automatically.</p>
+        </div>
+      )}
+
       {questions.map((q, qi) => (
         <div key={q.id} className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6">
-          <p className="text-xs font-black uppercase tracking-widest text-accent mb-2">Question {qi + 1} of {questions.length}</p>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <p className="text-xs font-black uppercase tracking-widest text-accent">Question {qi + 1} of {questions.length}</p>
+          </div>
           <p className="font-semibold whitespace-pre-wrap break-words"><LatexText text={q.question} /></p>
           <div className="grid sm:grid-cols-2 gap-2 mt-4">
             {q.options.map((opt, oi) => (
               <button
                 key={oi}
+                disabled={timeExpired}
                 onClick={() => setAnswers((a) => ({ ...a, [q.id]: oi }))}
-                className={`text-left rounded-xl px-4 py-3 text-sm ring-1 transition-all ${
+                className={`text-left rounded-xl px-4 py-3 text-sm ring-1 transition-all disabled:opacity-50 ${
                   answers[q.id] === oi ? 'bg-accent text-white ring-accent' : 'bg-paper ring-line hover:ring-accent/40'
                 }`}
               >
@@ -126,10 +183,10 @@ export default function QuizTaker({
       {error && <p className="text-sm text-danger">{error}</p>}
       <button
         onClick={submit}
-        disabled={loading || answeredCount < questions.length}
+        disabled={loading || timeExpired || answeredCount < questions.length}
         className="w-full sm:w-auto bg-gradient-cta text-white font-semibold px-8 py-3.5 rounded-full shadow-[0_8px_24px_rgba(79,70,229,0.35)] hover:-translate-y-0.5 transition-all disabled:opacity-50"
       >
-        {loading ? 'Submitting…' : `${scored ? 'Submit test' : 'Complete test'} (${answeredCount}/${questions.length} answered)`}
+        {loading ? 'Submitting…' : timeExpired ? 'Time expired' : `${scored ? 'Submit test' : 'Complete test'} (${answeredCount}/${questions.length} answered)`}
       </button>
     </div>
   );

@@ -40,7 +40,9 @@ CREATE TABLE IF NOT EXISTS lessons (
   material_url TEXT NOT NULL DEFAULT '',
   material_name TEXT NOT NULL DEFAULT '',
   order_index INT NOT NULL DEFAULT 0,
-  is_free_preview BOOLEAN NOT NULL DEFAULT false
+  is_free_preview BOOLEAN NOT NULL DEFAULT false,
+  attachment_url TEXT NOT NULL DEFAULT '',
+  attachment_name TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS enrollments (
@@ -111,6 +113,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
   title TEXT NOT NULL,
   pass_pct INT NOT NULL DEFAULT 60,
   is_final_exam BOOLEAN NOT NULL DEFAULT false,
+  time_limit INT NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -118,6 +121,7 @@ ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS lesson_id INT REFERENCES lessons(id
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS is_final_exam BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS is_scored BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS max_attempts INT NOT NULL DEFAULT 0;
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS time_limit INT NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS quiz_questions (
   id SERIAL PRIMARY KEY,

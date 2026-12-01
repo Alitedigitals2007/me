@@ -23,7 +23,7 @@ const FX_LABELS: Record<string, string> = {
 };
 interface Lesson {
   id: number; title: string; content: string; video_url: string; material_url: string;
-  material_name: string; order_index: number; is_free_preview: boolean; module_id: number | null;
+  material_name: string; order_index: number; is_free_preview: boolean; module_id: number | null; attachment_url: string; attachment_name: string;
 }
 interface Mod { id: number; title: string; order_index: number; lessons: Lesson[] }
 interface Assignment {
@@ -33,7 +33,7 @@ interface Assignment {
 interface Question { id: number; question: string; options: string[]; correct_index: number }
 interface Quiz {
   id: number; lesson_id: number | null; is_final_exam: boolean; title: string; pass_pct: number;
-  is_scored: boolean; max_attempts: number; questions: Question[];
+  is_scored: boolean; max_attempts: number; questions: Question[]; time_limit: number;
 }
 interface ClassSession { id: number; title: string; starts_at: string; join_url: string; recording_url: string }
 
@@ -90,13 +90,13 @@ export default function CourseStudio({
 
   // --- New item forms ---
   const [newModule, setNewModule] = useState('');
-  const [lessonForm, setLessonForm] = useState({ module_id: 0, title: '', content: '', video_url: '', material_url: '', material_name: '', order_index: 0, is_free_preview: false });
+  const [lessonForm, setLessonForm] = useState({ module_id: 0, title: '', content: '', video_url: '', material_url: '', material_name: '', order_index: 0, is_free_preview: false, attachment_url: '', attachment_name: '' });
   const [assignForm, setAssignForm] = useState({
     title: '', instructions: '', due_at: '', max_score: 100, lesson_id: 0,
     is_scored: true, max_submissions: 0, required_for_next_lesson: false
   });
   const [quizForm, setQuizForm] = useState({
-    title: '', pass_pct: 60, lesson_id: 0, is_final_exam: false, is_scored: true, max_attempts: 0
+    title: '', pass_pct: 60, lesson_id: 0, is_final_exam: false, is_scored: true, max_attempts: 0, time_limit: 0
   });
   const [qForm, setQForm] = useState({ question: '', o1: '', o2: '', o3: '', o4: '', correct: 0 });
   const [classForm, setClassForm] = useState({ title: '', starts_at: '', join_url: '', recording_url: '' });
@@ -277,7 +277,7 @@ export default function CourseStudio({
             onSubmit={async () => {
               const { module_id, ...rest } = lessonForm;
               if (await call('lessons', 'POST', { ...rest, course_id: course.id, module_id: module_id || null })) {
-                setLessonForm({ module_id: lessonForm.module_id, title: '', content: '', video_url: '', material_url: '', material_name: '', order_index: 0, is_free_preview: false });
+                setLessonForm({ module_id: lessonForm.module_id, title: '', content: '', video_url: '', material_url: '', material_name: '', order_index: 0, is_free_preview: false, attachment_url: '', attachment_name: '' });
               }
             }}
           />
@@ -444,7 +444,7 @@ export default function CourseStudio({
                 is_scored: quizForm.is_scored,
                 max_attempts: Number(quizForm.max_attempts) || 0
               })) {
-                setQuizForm({ title: '', pass_pct: 60, lesson_id: 0, is_final_exam: false, is_scored: true, max_attempts: 0 });
+                setQuizForm({ title: '', pass_pct: 60, lesson_id: 0, is_final_exam: false, is_scored: true, max_attempts: 0, time_limit: 0 });
               }
             }}
             className="rounded-2xl bg-card ring-1 ring-line p-5 space-y-3"
@@ -461,6 +461,9 @@ export default function CourseStudio({
               )}
               <label className="text-xs text-muted">Attempts allowed (0 = unlimited)
                 <input className={`${input} mt-1`} type="number" min={0} value={quizForm.max_attempts} onChange={(e) => setQuizForm({ ...quizForm, max_attempts: Number(e.target.value) || 0 })} />
+              </label>
+              <label className="text-xs text-muted">Time limit (minutes, 0 = no timer)
+                <input className={`${input} mt-1`} type="number" min={0} value={quizForm.time_limit} onChange={(e) => setQuizForm({ ...quizForm, time_limit: Number(e.target.value) || 0 })} />
               </label>
             </div>
             <select className={input} value={quizForm.lesson_id} onChange={(e) => setQuizForm({ ...quizForm, lesson_id: Number(e.target.value) })}>
@@ -703,6 +706,7 @@ function QuizSettings({ quiz, busy, onSave }: {
   const [passPct, setPassPct] = useState(quiz.pass_pct);
   const [maxAttempts, setMaxAttempts] = useState(quiz.max_attempts);
   const [isFinal, setIsFinal] = useState(quiz.is_final_exam);
+  const [timeLimit, setTimeLimit] = useState(quiz.time_limit);
 
   return (
     <div className="mt-4 rounded-xl bg-paper ring-1 ring-line p-4 space-y-3">
@@ -715,6 +719,9 @@ function QuizSettings({ quiz, busy, onSave }: {
         )}
         <label className="text-xs text-muted">Attempts allowed (0 = unlimited)
           <input className={`${input} mt-1`} type="number" min={0} value={maxAttempts} onChange={(e) => setMaxAttempts(Number(e.target.value) || 0)} />
+        </label>
+        <label className="text-xs text-muted">Time limit (minutes, 0 = no timer)
+          <input className={`${input} mt-1`} type="number" min={0} value={timeLimit} onChange={(e) => setTimeLimit(Number(e.target.value) || 0)} />
         </label>
       </div>
       <div className="space-y-2">
@@ -729,7 +736,7 @@ function QuizSettings({ quiz, busy, onSave }: {
       </div>
       <button
         disabled={busy}
-        onClick={() => onSave({ is_scored: isScored, pass_pct: isScored ? Number(passPct) || 60 : quiz.pass_pct, max_attempts: Number(maxAttempts) || 0, is_final_exam: isFinal })}
+        onClick={() => onSave({ is_scored: isScored, pass_pct: isScored ? Number(passPct) || 60 : quiz.pass_pct, max_attempts: Number(maxAttempts) || 0, is_final_exam: isFinal, time_limit: Number(timeLimit) || 0 })}
         className="px-4 py-2 rounded-full text-xs font-semibold bg-accent text-white disabled:opacity-60"
       >
         {busy ? 'Saving…' : 'Save test settings'}
@@ -741,10 +748,10 @@ function QuizSettings({ quiz, busy, onSave }: {
 function LessonForm({
   form, setForm, modules, onSubmit, busy, compact = false, submitLabel = 'Add lesson'
 }: {
-  form: { module_id: number; title: string; content: string; video_url: string; material_url: string; material_name: string; order_index: number; is_free_preview: boolean };
-  setForm: (f: typeof form) => void;
+  form: { module_id: number; title: string; content: string; video_url: string; material_url: string; material_name: string; order_index: number; is_free_preview: boolean; attachment_url: string; attachment_name: string; };
+  setForm: (f: { module_id: number; title: string; content: string; video_url: string; material_url: string; material_name: string; order_index: number; is_free_preview: boolean; attachment_url: string; attachment_name: string; }) => void;
   modules: Mod[];
-  onSubmit: (f: typeof form) => void | Promise<void>;
+  onSubmit: (f: { module_id: number; title: string; content: string; video_url: string; material_url: string; material_name: string; order_index: number; is_free_preview: boolean; attachment_url: string; attachment_name: string; }) => void | Promise<void>;
   busy: boolean;
   compact?: boolean;
   submitLabel?: string;
@@ -774,6 +781,42 @@ function LessonForm({
               <div className="grid sm:grid-cols-2 gap-2 mt-1">
                 <input className={input} value={form.material_name} onChange={(e) => setForm({ ...form, material_name: e.target.value })} placeholder="Label (e.g. Class notes)" />
                 <input className={input} value={form.material_url} onChange={(e) => setForm({ ...form, material_url: e.target.value })} placeholder="https://…" />
+              </div>
+            </label>
+            <label className="text-xs text-muted">Attachment file (PDF, DOC, ZIP — students download)
+              <div className="flex flex-col gap-2 mt-1">
+                <input
+                  type="file"
+                  accept=".pdf,.doc,.docx,.zip,.txt"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const fd = new FormData();
+                    fd.append('file', file);
+                    fd.append('folder', 'lessons');
+                    try {
+                      const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
+                      const data = await res.json();
+                      if (!res.ok) throw new Error(data.error || 'Upload failed');
+                      setForm({ ...form, attachment_url: data.url, attachment_name: file.name });
+                    } catch (err) {
+                      window.alert(err instanceof Error ? err.message : 'Upload failed');
+                    }
+                    e.target.value = '';
+                  }}
+                  className="block w-full text-sm text-ink-soft file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-accent file:text-white hover:file:bg-accent/90"
+                />
+                {form.attachment_url && (
+                  <div className="flex items-center gap-2 bg-paper ring-1 ring-line rounded-xl p-2">
+                    <span className="text-xs text-muted truncate">{form.attachment_name}</span>
+                    <button
+                      onClick={() => setForm({ ...form, attachment_url: '', attachment_name: '' })}
+                      className="text-xs text-danger hover:text-danger"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
               </div>
             </label>
           </div>
@@ -815,7 +858,7 @@ function InlineLessonEdit({
   lesson: Lesson;
   modules: Mod[];
   busy: boolean;
-  onSave: (f: { module_id: number; title: string; content: string; video_url: string; material_url: string; material_name: string; order_index: number; is_free_preview: boolean }) => void | Promise<void>;
+  onSave: (f: { module_id: number; title: string; content: string; video_url: string; material_url: string; material_name: string; order_index: number; is_free_preview: boolean; attachment_url: string; attachment_name: string; }) => void | Promise<void>;
 }) {
   const [form, setForm] = useState({
     module_id: lesson.module_id || 0,
@@ -825,7 +868,9 @@ function InlineLessonEdit({
     material_url: lesson.material_url,
     material_name: lesson.material_name,
     order_index: lesson.order_index,
-    is_free_preview: lesson.is_free_preview
+    is_free_preview: lesson.is_free_preview,
+    attachment_url: lesson.attachment_url || '',
+    attachment_name: lesson.attachment_name || ''
   });
   return (
     <div className="mt-3">

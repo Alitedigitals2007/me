@@ -31,6 +31,8 @@ export interface Lesson {
   material_name: string;
   order_index: number;
   is_free_preview: boolean;
+  attachment_url: string;
+  attachment_name: string;
 }
 
 export async function getPublishedCourses(): Promise<AcademyCourse[]> {
