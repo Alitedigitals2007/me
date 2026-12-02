@@ -111,6 +111,8 @@ function wrapLatexDocument(source: string): string {
 
   const hasListings = /\\begin\s*\{\s*lstlisting\b/.test(result);
   const hasTable = /\\begin\s*\{\s*tabular\b/.test(result) || /\\hline/.test(result);
+  const hasLongtable = /\\begin\s*\{\s*longtable\b/.test(result);
+  const hasEnumitem = /\\begin\s*\{\s*enumerate\b[^\n]*\[/.test(result);
   const hasFancy = /\\pagestyle|\\fancyhf|\\lhead|\\rhead|\\cfoot/.test(result);
 
   if (!/\\documentclass\s*\[?[^\]]*\]?\s*\{/.test(result)) {
@@ -124,6 +126,8 @@ function wrapLatexDocument(source: string): string {
     if (/\\newtcolorbox/.test(result)) packages.push('\\usepackage[most]{tcolorbox}');
     if (hasListings) packages.push('\\usepackage{listings}');
     if (hasTable) packages.push('\\usepackage{array}');
+    if (hasLongtable) packages.push('\\usepackage{longtable}');
+    if (hasEnumitem) packages.push('\\usepackage{enumitem}');
     result = '\\documentclass{article}\n' + packages.join('\n') + '\n' + result;
   }
 
