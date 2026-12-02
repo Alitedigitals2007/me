@@ -164,38 +164,6 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                             {state && state.requiredItems.length > 0 && <Badge tone="cyan">Prereqs</Badge>}
                           </div>
 
-                          {state && state.items.length > 0 && (
-                            <div className="mt-3 space-y-2">
-                              {state.items.map((item) => {
-                                const href = item.kind === 'quiz'
-                                  ? `/academy/${course.slug}/quiz/${item.id}`
-                                  : `/student/assignments#assignment-${item.id}`;
-                                const ready = item.satisfied || moduleLessonsDone;
-                                return ready ? (
-                                  <Link
-                                    key={`${item.kind}-${item.id}`}
-                                    href={href}
-                                    className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl ring-1 px-4 py-3 transition-all ${
-                                      item.satisfied
-                                        ? 'bg-emerald-500/5 ring-emerald-500/25 hover:ring-emerald-500/50'
-                                        : 'bg-card ring-line hover:ring-accent/50'
-                                    }`}
-                                  >
-                                    <span className="text-sm font-semibold">{item.kind === 'quiz' ? '🧪' : '📝'} {item.title}</span>
-                                    {item.required && <Badge tone="warning">Required</Badge>}
-                                    <span className="ml-auto text-xs text-muted">{item.detail}</span>
-                                  </Link>
-                                ) : (
-                                  <div key={`${item.kind}-${item.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card/60 ring-1 ring-line px-4 py-3 opacity-70">
-                                    <span className="text-sm font-semibold text-muted">{item.kind === 'quiz' ? '🧪' : '📝'} {item.title}</span>
-                                    {item.required && <Badge tone="warning">Required</Badge>}
-                                    <span className="ml-auto text-xs text-muted">Complete all lessons in this module first</span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-
                           <div className="mt-3 space-y-2">
                             {m.lessons.map((l) => {
                               const unlocked = lessonUnlocked(l, enrolled) && !gateInfo.blocked.has(l.id) && !moduleLocked;
@@ -227,6 +195,38 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                             })}
                             {m.lessons.length === 0 && <p className="text-xs text-muted">No lessons in this module yet.</p>}
                           </div>
+
+                          {state && state.items.length > 0 && (
+                            <div className="mt-4 pt-3 border-t border-line/40 space-y-2">
+                              {state.items.map((item) => {
+                                const href = item.kind === 'quiz'
+                                  ? `/academy/${course.slug}/quiz/${item.id}`
+                                  : `/student/assignments#assignment-${item.id}`;
+                                const ready = item.satisfied || moduleLessonsDone;
+                                return ready ? (
+                                  <Link
+                                    key={`${item.kind}-${item.id}`}
+                                    href={href}
+                                    className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl ring-1 px-4 py-3 transition-all ${
+                                      item.satisfied
+                                        ? 'bg-emerald-500/5 ring-emerald-500/25 hover:ring-emerald-500/50'
+                                        : 'bg-card ring-line hover:ring-accent/50'
+                                    }`}
+                                  >
+                                    <span className="text-sm font-semibold">{item.kind === 'quiz' ? '🧪' : '📝'} {item.title}</span>
+                                    {item.required && <Badge tone="warning">Required</Badge>}
+                                    <span className="ml-auto text-xs text-muted">{item.detail}</span>
+                                  </Link>
+                                ) : (
+                                  <div key={`${item.kind}-${item.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card/60 ring-1 ring-line px-4 py-3 opacity-70">
+                                    <span className="text-sm font-semibold text-muted">{item.kind === 'quiz' ? '🧪' : '📝'} {item.title}</span>
+                                    {item.required && <Badge tone="warning">Required</Badge>}
+                                    <span className="ml-auto text-xs text-muted">Complete all lessons in this module first</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
 
                         {enrolled && nextModule && (
