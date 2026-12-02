@@ -16,10 +16,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: 'LaTeX source is required' }, { status: 400 });
     }
 
+    const cleaned = sanitizeLatex(source);
+
     const texCmd = process.env.LATEX_COMMAND || 'pdflatex';
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'latex-'));
     const texFile = path.join(workDir, 'document.tex');
-    fs.writeFileSync(texFile, source);
+    fs.writeFileSync(texFile, cleaned);
 
     let stdout = '';
     let stderr = '';
@@ -75,4 +77,47 @@ export async function POST(req: NextRequest) {
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : 'Compilation failed' }, { status: 500 });
   }
+}
+
+const JUNK_PATTERNS = [
+  /ALITE\s*logo/gi,
+  /ALITE_T/gi,
+  /Log\s*out/gi,
+  /Academy\/[^\n\\%]*/gi,
+  /Lesson\s+\d+\s+of\s+\d+/gi,
+  /\d+\s*completed\s*·\s*keep\s+going/gi,
+  /Mobile Phone Coding Mastery/gi,
+];
+
+function sanitizeLatex(source: string): string {
+  let cleaned = closeDanglingBrackets(source);
+  for (const re of JUNK_PATTERNS) {
+    cleaned = cleaned.replace(re, '');
+  }
+  const firstLatex = cleaned.search(/[%\\]/);
+  if (firstLatex > 0) {
+    cleaned = cleaned.slice(firstLatex);
+  }
+  return cleaned.replace(/[ \t]+$/gm, '').trim();
+}
+
+function closeDanglingBrackets(source: string): string {
+  return source
+    .split('\n')
+    .map((line) => {
+      const commentIdx = line.indexOf('%');
+      const code = commentIdx === -1 ? line : line.slice(0, commentIdx);
+      const rest = commentIdx === -1 ? '' : line.slice(commentIdx);
+      let open = 0;
+      let close = 0;
+      for (const ch of code) {
+        if (ch === '[') open++;
+        if (ch === ']') close++;
+      }
+      if (open > close) {
+        return code + ']' + rest;
+      }
+      return line;
+    })
+    .join('\n');
 }
