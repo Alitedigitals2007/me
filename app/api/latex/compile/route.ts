@@ -109,22 +109,29 @@ function wrapLatexDocument(source: string): string {
 
   let result = source;
 
+  const hasListings = /\\begin\s*\{\s*lstlisting\b/.test(result);
+  const hasTable = /\\begin\s*\{\s*tabular\b/.test(result) || /\\hline/.test(result);
+  const hasFancy = /\\pagestyle|\\fancyhf|\\lhead|\\rhead|\\cfoot/.test(result);
+
   if (!/\\documentclass\s*\[?[^\]]*\]?\s*\{/.test(result)) {
     const packages: string[] = [];
     if (/\\geometry/.test(result)) packages.push('\\usepackage{geometry}');
     if (/\\setstretch/.test(result)) packages.push('\\usepackage{setspace}');
     if (/\\definecolor/.test(result)) packages.push('\\usepackage{xcolor}');
     if (/\\hypersetup/.test(result)) packages.push('\\usepackage{hyperref}');
-    if (/\\pagestyle|\\fancyhf|\\lhead|\\rhead|\\cfoot/.test(result)) packages.push('\\usepackage{fancyhdr}');
+    if (hasFancy) packages.push('\\usepackage{fancyhdr}');
     if (/\\titleformat/.test(result)) packages.push('\\usepackage{titlesec}');
     if (/\\newtcolorbox/.test(result)) packages.push('\\usepackage[most]{tcolorbox}');
+    if (hasListings) packages.push('\\usepackage{listings}');
+    if (hasTable) packages.push('\\usepackage{array}');
     result = '\\documentclass{article}\n' + packages.join('\n') + '\n' + result;
   }
 
+  const bodyStartRe = /\\(begin\{(titlepage|lstlisting|enumerate|itemize|description|tabular|center|flushleft|flushright|verbatim)|tableofcontents|section\{|subsection\{|subsubsection\{|chapter\{|part\{|hline)/;
   if (!/\\begin\s*\{\s*document\s*\}/.test(result)) {
-    const bodyMatch = result.match(/\\(begin\{titlepage\}|tableofcontents|section\{|subsection\{|chapter\{|part\{)/);
-    if (bodyMatch) {
-      const idx = bodyMatch.index!;
+    const m = result.match(bodyStartRe);
+    if (m) {
+      const idx = m.index!;
       result = result.slice(0, idx) + '\\begin{document}\n' + result.slice(idx) + '\n\\end{document}';
     } else {
       result += '\n\\begin{document}\n\\end{document}';
