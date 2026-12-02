@@ -7,6 +7,7 @@ import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import { ensureAcademySchema } from '@/lib/academy-schema';
+import { getModuleUnlockState } from '@/lib/academy';
 import { formatDateTime } from '@/lib/utils';
 import { PageHeader, Panel, StatCard, Badge, EmptyState } from '@/components/app/UiKit';
 
@@ -26,25 +27,29 @@ async function fetchStudentData(studentId: number) {
   const [assignmentsRes, quizzesRes, questionsRes] = courseIds.length
     ? await Promise.all([
         getPool().query(
-          `SELECT a.id, a.title, a.instructions, a.due_at, a.max_score, a.is_scored, a.max_submissions, a.lesson_id,
-                  a.required_for_next_lesson,
+          `SELECT a.id, a.course_id, a.title, a.instructions, a.due_at, a.max_score, a.is_scored, a.max_submissions, a.lesson_id,
+                  a.required_for_next_lesson, a.required_for_next_module, a.module_id,
+                  m.title AS module_title,
                   c.title AS course_title, c.slug AS course_slug,
                   s.content AS sub_content, s.file_url AS sub_file, s.status AS sub_status, s.score, s.feedback, s.submitted_at,
                   (SELECT COUNT(*)::int FROM submission_history h WHERE h.submission_id=s.id) AS submissions_used
            FROM assignments a
            JOIN courses c ON c.id=a.course_id
+           LEFT JOIN modules m ON m.id=a.module_id
            LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=$1
            WHERE a.course_id = ANY($2::int[])
            ORDER BY a.due_at ASC NULLS LAST, a.id ASC`,
           [studentId, courseIds]
         ),
         getPool().query(
-          `SELECT q.id, q.title, q.pass_pct, q.is_final_exam, q.is_scored, q.max_attempts, q.lesson_id,
+          `SELECT q.id, q.course_id, q.title, q.pass_pct, q.is_final_exam, q.is_scored, q.max_attempts, q.lesson_id,
+                  q.module_id, q.required_for_next_module, m.title AS module_title,
                   c.title AS course_title, c.slug AS course_slug,
                   a.score, a.total, a.passed, a.attempted_at,
                   (SELECT COUNT(*)::int FROM quiz_attempts qa WHERE qa.quiz_id=q.id AND qa.student_id=$1) AS attempts_used
            FROM quizzes q
            JOIN courses c ON c.id=q.course_id
+           LEFT JOIN modules m ON m.id=q.module_id
            LEFT JOIN LATERAL (
              SELECT score, total, passed, attempted_at FROM quiz_attempts
              WHERE quiz_id=q.id AND student_id=$1 ORDER BY id DESC LIMIT 1
@@ -71,10 +76,17 @@ async function fetchStudentData(studentId: number) {
     questionsByQuiz.set(row.quiz_id, list);
   }
 
+  const lockedModules = new Map<number, Set<number>>();
+  for (const e of enrollments) {
+    const state = await getModuleUnlockState(studentId, e.course_id);
+    lockedModules.set(e.course_id, state.blocked);
+  }
+
   return {
     enrollments,
     assignments: assignmentsRes.rows,
-    quizzes: quizzesRes.rows.map((q: any) => ({ ...q, questions: questionsByQuiz.get(q.id) || [] }))
+    quizzes: quizzesRes.rows.map((q: any) => ({ ...q, questions: questionsByQuiz.get(q.id) || [] })),
+    lockedModules
   };
 }
 
@@ -85,12 +97,14 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
   if (!student) redirect('/login?role=student&mode=login&next=%2Fstudent%2Fassignments');
   await ensureAcademySchema();
 
-  const { enrollments, assignments, quizzes } = await fetchStudentData(student.id);
+  const { enrollments, assignments, quizzes, lockedModules } = await fetchStudentData(student.id);
 
-  const toSubmit = assignments.filter((a) => !a.sub_status);
+  const isLocked = (item: any) => !!item.module_id && !!lockedModules.get(item.course_id)?.has(Number(item.module_id));
+
+  const toSubmit = assignments.filter((a) => !a.sub_status && !isLocked(a));
   const underReview = assignments.filter((a) => a.sub_status === 'pending' && a.submitted_at);
   const graded = assignments.filter((a) => a.sub_status === 'graded');
-  const testsToTake = quizzes.filter((q) => !q.passed && (!q.max_attempts || (q.attempts_used || 0) < q.max_attempts));
+  const testsToTake = quizzes.filter((q) => !q.passed && !isLocked(q) && (!q.max_attempts || (q.attempts_used || 0) < q.max_attempts));
   const completedTests = quizzes.filter((q) => q.passed);
 
   return (
@@ -158,6 +172,9 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
                       {a.sub_status === 'pending' && <Badge tone="warning">Submitted</Badge>}
                       {a.sub_status === 'graded' && <Badge tone="success">Graded</Badge>}
                       {a.required_for_next_lesson && <Badge tone="cyan">Gates next</Badge>}
+                      {a.required_for_next_module && <Badge tone="warning">Gates next module</Badge>}
+                      {a.module_title && <Badge tone="neutral">{a.module_title}</Badge>}
+                      {isLocked(a) && <Badge tone="warning">🔒 Locked</Badge>}
                     </div>
                     <div className="ml-auto text-right">
                       {a.due_at && (
@@ -176,7 +193,15 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
                     </div>
                   )}
 
-                  {!a.sub_status && <AssignmentSubmit assignmentId={a.id} />}
+                  {!a.sub_status && !isLocked(a) && <AssignmentSubmit assignmentId={a.id} />}
+
+                  {!a.sub_status && isLocked(a) && (
+                    <div className="rounded-xl bg-ink/5 ring-1 ring-line p-4">
+                      <p className="text-[11px] text-muted">
+                        🔒 Locked — this assignment belongs to a module you have not unlocked yet. Finish the previous module first.
+                      </p>
+                    </div>
+                  )}
 
                   {a.sub_status === 'pending' && (
                     <div className="rounded-2xl bg-amber-500/5 ring-1 ring-amber-500/25 p-4 mt-4">
@@ -237,6 +262,9 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
                         {q.is_final_exam && <Badge tone="success">Final exam</Badge>}
                         {q.passed && <Badge tone="success">Passed</Badge>}
                         {!q.passed && q.attempted_at && <Badge tone="warning">Attempted</Badge>}
+                        {q.required_for_next_module && <Badge tone="warning">Gates next module</Badge>}
+                        {q.module_title && <Badge tone="neutral">{q.module_title}</Badge>}
+                        {isLocked(q) && <Badge tone="warning">🔒 Locked</Badge>}
                       </div>
                       <div className="ml-auto text-right">
                         <p className="text-[11px] text-muted">
@@ -276,7 +304,7 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
                       </div>
                     )}
 
-                    {canTake && !alreadyTaken && q.questions?.length > 0 && (
+                    {canTake && !alreadyTaken && q.questions?.length > 0 && !isLocked(q) && (
                       <QuizTaker
                         quizId={q.id}
                         questions={q.questions}
@@ -286,7 +314,15 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
                       />
                     )}
 
-                    {!canTake && !alreadyTaken && (
+                    {isLocked(q) && (
+                      <div className="rounded-xl bg-ink/5 ring-1 ring-line p-4">
+                        <p className="text-[11px] text-muted">
+                          🔒 Locked — this test belongs to a module you have not unlocked yet. Finish the previous module first.
+                        </p>
+                      </div>
+                    )}
+
+                    {!canTake && !alreadyTaken && !isLocked(q) && (
                       <div className="rounded-xl bg-ink/5 ring-1 ring-line p-4">
                         <p className="text-[11px] text-muted">Complete the previous lessons to unlock this test.</p>
                       </div>

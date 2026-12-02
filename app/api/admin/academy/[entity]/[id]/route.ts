@@ -10,8 +10,8 @@ const PATCHABLE: Record<string, string[]> = {
   courses: ['title', 'slug', 'description', 'price', 'status', 'delivery', 'level', 'duration', 'image_url', 'link', 'order_index', 'is_own_product', 'animation_text', 'text_animation', 'animation_speed'],
   modules: ['title', 'order_index'],
   lessons: ['title', 'content', 'video_url', 'material_url', 'material_name', 'order_index', 'is_free_preview', 'module_id'],
-  assignments: ['title', 'instructions', 'due_at', 'max_score', 'lesson_id', 'is_scored', 'max_submissions', 'required_for_next_lesson'],
-  quizzes: ['title', 'pass_pct', 'lesson_id', 'is_final_exam', 'is_scored', 'max_attempts'],
+  assignments: ['title', 'instructions', 'due_at', 'max_score', 'lesson_id', 'module_id', 'is_scored', 'max_submissions', 'required_for_next_lesson', 'required_for_next_module'],
+  quizzes: ['title', 'pass_pct', 'lesson_id', 'module_id', 'is_final_exam', 'is_scored', 'max_attempts', 'time_limit', 'required_for_next_module'],
   questions: ['question', 'options', 'correct_index', 'order_index'],
   sessions: ['title', 'starts_at', 'join_url', 'recording_url'],
   students: ['status', 'name'],
@@ -47,7 +47,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ en
 
     const data: Record<string, unknown> = {};
     for (const col of cols) {
-      if (body[col] !== undefined) data[col] = body[col] === '' && (col.endsWith('_at') || col === 'lesson_id') ? null : body[col];
+      if (body[col] !== undefined) {
+        data[col] = body[col] === '' && (col.endsWith('_at') || col === 'lesson_id' || col === 'module_id') ? null : body[col];
+      }
     }
     if (!Object.keys(data).length) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
 

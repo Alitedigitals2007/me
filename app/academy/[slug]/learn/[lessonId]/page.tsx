@@ -6,7 +6,7 @@ import AssignmentSubmit from '@/components/academy/AssignmentSubmit';
 import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
-import { getCourseBySlug, getLesson, getAllLessons, getCurriculum, getEnrollment, isEnrollmentActive, lessonUnlocked, embedVideoUrl, getLessonGates } from '@/lib/academy';
+import { getCourseBySlug, getLesson, getAllLessons, getCurriculum, getEnrollment, isEnrollmentActive, lessonUnlocked, embedVideoUrl, getLessonGates, getModuleUnlockState } from '@/lib/academy';
 import AppShell from '@/components/app/AppShell';
 import { PageHeader, Panel, Badge, EmptyState, ui } from '@/components/app/UiKit';
 
@@ -70,12 +70,16 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
   ]);
   const gateInfo = enrolled ? await getLessonGates(student.id, course.id) : { blocked: new Set<number>(), gates: [] };
   if (gateInfo.blocked.has(lesson.id)) redirect(`/academy/${course.slug}`);
+  const moduleState = enrolled ? await getModuleUnlockState(student.id, course.id) : { modules: [], blocked: new Set<number>(), gates: [] };
+  if (lesson.module_id && moduleState.blocked.has(Number(lesson.module_id))) {
+    redirect(`/academy/${course.slug}#module-${lesson.module_id}`);
+  }
 
   const doneSet = new Set(doneRows.map((r) => r.lesson_id));
   const idx = flat.findIndex((l) => l.id === lesson.id);
   const prev = idx > 0 ? flat[idx - 1] : null;
   const nextCandidate = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null;
-  const next = nextCandidate && !gateInfo.blocked.has(nextCandidate.id) ? nextCandidate : null;
+  const next = nextCandidate && !gateInfo.blocked.has(nextCandidate.id) && !(nextCandidate.module_id && moduleState.blocked.has(Number(nextCandidate.module_id))) ? nextCandidate : null;
   const openGates = gateInfo.gates.filter((g) => !g.satisfied);
 
   const video = embedVideoUrl(lesson.video_url);
@@ -291,7 +295,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                         {m.lessons.map((l) => {
                            const current = l.id === lesson.id;
                            const isDone = doneSet.has(l.id);
-                           const isLocked = gateInfo.blocked.has(l.id);
+                           const isLocked = gateInfo.blocked.has(l.id) || !!(l.module_id && moduleState.blocked.has(Number(l.module_id)));
                           return (
                             <Link
                               key={l.id}

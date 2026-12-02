@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
-import { getEnrollment, isEnrollmentActive, getCourseProgress, checkAndIssueCertificate } from '@/lib/academy';
+import { getEnrollment, isEnrollmentActive, getCourseProgress, checkAndIssueCertificate, getModuleUnlockState } from '@/lib/academy';
 import { ensureAcademySchema } from '@/lib/academy-schema';
 import { sendTelegram, siteUrl } from '@/lib/telegram';
 import { rateLimit, clientIp } from '@/lib/rate-limit';
@@ -27,6 +27,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const enrollment = await getEnrollment(student.id, quiz.course_id);
     if (!isEnrollmentActive(enrollment)) return NextResponse.json({ error: 'Enroll in this course first.' }, { status: 403 });
+
+    if (quiz.module_id) {
+      const moduleState = await getModuleUnlockState(student.id, quiz.course_id);
+      if (moduleState.blocked.has(Number(quiz.module_id))) {
+        return NextResponse.json({ error: 'This test is locked. Finish the previous module first.' }, { status: 403 });
+      }
+    }
 
     const maxAttempts = Number(quiz.max_attempts || 0);
     if (maxAttempts > 0) {

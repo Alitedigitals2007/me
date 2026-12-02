@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import QuizTaker from '@/components/academy/QuizTaker';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
-import { getCourseBySlug, getEnrollment, isEnrollmentActive, getCourseProgress } from '@/lib/academy';
+import { getCourseBySlug, getEnrollment, isEnrollmentActive, getCourseProgress, getModuleUnlockState } from '@/lib/academy';
 import AppShell from '@/components/app/AppShell';
 import { PageHeader, Panel, Badge, EmptyState, ui } from '@/components/app/UiKit';
 
@@ -38,6 +38,8 @@ export default async function QuizPage({ params }: { params: Promise<{ slug: str
 
   const progress = quiz.is_final_exam ? await getCourseProgress(student.id, course.id) : null;
   const locked = !!progress && (progress.total === 0 || progress.done < progress.total);
+  const moduleState = await getModuleUnlockState(student.id, course.id);
+  const moduleLocked = !!quiz.module_id && moduleState.blocked.has(Number(quiz.module_id));
   const { rows: attemptRows } = await getPool().query(
     'SELECT COUNT(*)::int AS n FROM quiz_attempts WHERE quiz_id=$1 AND student_id=$2',
     [quiz.id, student.id]
@@ -83,6 +85,19 @@ export default async function QuizPage({ params }: { params: Promise<{ slug: str
               icon="🔒"
               title="Finish all lessons first"
               hint={`You have completed ${progress?.done}/${progress?.total} lessons. The final exam unlocks when the whole curriculum is complete.`}
+              action={
+                <Link href={`/academy/${course.slug}`} className={ui.btn}>
+                  Back to course
+                </Link>
+              }
+            />
+          </Panel>
+        ) : moduleLocked ? (
+          <Panel>
+            <EmptyState
+              icon="🔒"
+              title="This test is locked"
+              hint="Its module has not been unlocked yet. Finish the previous module's test and assignment first."
               action={
                 <Link href={`/academy/${course.slug}`} className={ui.btn}>
                   Back to course

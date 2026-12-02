@@ -5,13 +5,20 @@ import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import { ensureAcademySchema } from '@/lib/academy-schema';
-import { getCourseProgress, getNextLesson, getLessonGates } from '@/lib/academy';
+import { getCourseProgress, getNextLesson, getLessonGates, getModuleUnlockState } from '@/lib/academy';
 import { formatDateTime } from '@/lib/utils';
 import AppShell from '@/components/app/AppShell';
 import { PageHeader, Panel, StatCard, Badge, EmptyState, ui } from '@/components/app/UiKit';
 
 export const metadata: Metadata = { title: 'Dashboard · ALITE Academy' };
 export const dynamic = 'force-dynamic';
+
+interface ModuleInfo {
+  id: number;
+  title: string;
+  locked: boolean;
+  requirements: { key: string; title: string; kind: string; satisfied: boolean; detail: string }[];
+}
 
 interface DashboardData {
   student: { id: number; name: string; email: string };
@@ -20,7 +27,7 @@ interface DashboardData {
   quizzes: any[];
   certs: any[];
   classes: any[];
-  courseInfo: Record<number, { progress: { done: number; total: number; pct: number }; next: any; gates: any[] }>;
+  courseInfo: Record<number, { progress: { done: number; total: number; pct: number }; next: any; gates: any[]; modules: ModuleInfo[] }>;
 }
 
 async function fetchStudentData(studentId: number): Promise<DashboardData> {
@@ -82,14 +89,31 @@ async function fetchStudentData(studentId: number): Promise<DashboardData> {
       ])
     : [{ rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }];
 
-  const courseInfo: Record<number, { progress: { done: number; total: number; pct: number }; next: any; gates: any[] }> = {};
+  const courseInfo: Record<number, { progress: { done: number; total: number; pct: number }; next: any; gates: any[]; modules: ModuleInfo[] }> = {};
   for (const e of enrollments) {
-    const [progress, next, gates] = await Promise.all([
+    const [progress, next, gates, moduleState] = await Promise.all([
       getCourseProgress(studentId, e.course_id),
       getNextLesson(studentId, e.course_id),
-      getLessonGates(studentId, e.course_id)
+      getLessonGates(studentId, e.course_id),
+      getModuleUnlockState(studentId, e.course_id)
     ]);
-    courseInfo[e.course_id] = { progress, next, gates: gates.gates.filter((g: any) => !g.satisfied) };
+    courseInfo[e.course_id] = {
+      progress,
+      next,
+      gates: gates.gates.filter((g: any) => !g.satisfied),
+      modules: moduleState.modules.map((m) => ({
+        id: m.id,
+        title: m.title,
+        locked: m.locked,
+        requirements: m.requiredItems.map((r) => ({
+          key: `${r.kind}-${r.id}`,
+          title: r.title,
+          kind: r.kind,
+          satisfied: r.satisfied,
+          detail: r.detail
+        }))
+      }))
+    };
   }
 
   return {
@@ -279,6 +303,55 @@ export default async function DashboardPage() {
                   </div>
                 </div>
               )}
+            </div>
+          )}
+        </Panel>
+
+        {/* Module unlocks */}
+        <Panel title="Module unlocks" subtitle="Pass a module's test and submit its assignment to open the next module">
+          {enrollments.length === 0 || enrollments.every((e) => !(courseInfo[e.course_id]?.modules || []).length) ? (
+            <EmptyState icon="🔓" title="No modules yet" hint="Modules show up here once your course is split into sections." />
+          ) : (
+            <div className="space-y-5">
+              {enrollments.map((e) => {
+                const mods = courseInfo[e.course_id]?.modules || [];
+                if (!mods.length) return null;
+                return (
+                  <div key={e.course_id}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-black uppercase tracking-widest text-accent">{e.title}</p>
+                      <Link href={`/academy/${e.slug}#module-${mods[0].id}`} className="text-[11px] font-semibold text-accent hover:underline">
+                        Open course →
+                      </Link>
+                    </div>
+                    <div className="mt-2 space-y-2">
+                      {mods.map((m, i) => (
+                        <div key={m.id} className="rounded-xl bg-paper ring-1 ring-line px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold">{m.title}</span>
+                            <Badge tone={m.locked ? 'warning' : 'success'} className="ml-auto">
+                              {m.locked ? '🔒 Locked' : 'Open'}
+                            </Badge>
+                          </div>
+                          {m.requirements.length > 0 ? (
+                            <ul className="mt-1.5 space-y-0.5 text-xs text-muted">
+                              {m.requirements.map((r) => (
+                                <li key={r.key} className={r.satisfied ? 'text-emerald-600' : ''}>
+                                  {r.satisfied ? '✓' : '•'} {r.kind === 'quiz' ? 'Pass' : 'Submit'} “{r.title}” — {r.detail}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-xs text-muted mt-1">
+                              {i === mods.length - 1 ? 'Last module — nothing to unlock after it.' : 'No prerequisites — always open.'}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </Panel>

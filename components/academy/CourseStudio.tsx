@@ -28,13 +28,14 @@ interface Lesson {
 }
 interface Mod { id: number; title: string; order_index: number; lessons: Lesson[] }
 interface Assignment {
-  id: number; lesson_id: number | null; title: string; instructions: string; due_at: string | null;
+  id: number; lesson_id: number | null; module_id: number | null; title: string; instructions: string; due_at: string | null;
   max_score: number; is_scored: boolean; max_submissions: number; required_for_next_lesson: boolean;
+  required_for_next_module: boolean;
 }
 interface Question { id: number; question: string; options: string[]; correct_index: number }
 interface Quiz {
-  id: number; lesson_id: number | null; is_final_exam: boolean; title: string; pass_pct: number;
-  is_scored: boolean; max_attempts: number; questions: Question[]; time_limit: number;
+  id: number; lesson_id: number | null; module_id: number | null; is_final_exam: boolean; title: string; pass_pct: number;
+  is_scored: boolean; max_attempts: number; questions: Question[]; time_limit: number; required_for_next_module: boolean;
 }
 interface ClassSession { id: number; title: string; starts_at: string; join_url: string; recording_url: string }
 
@@ -98,17 +99,19 @@ export default function CourseStudio({
   const [newModule, setNewModule] = useState('');
   const [lessonForm, setLessonForm] = useState({ module_id: 0, title: '', content: '', video_url: '', material_url: '', material_name: '', order_index: 0, is_free_preview: false, attachment_url: '', attachment_name: '' });
   const [assignForm, setAssignForm] = useState({
-    title: '', instructions: '', due_at: '', max_score: 100, lesson_id: 0,
-    is_scored: true, max_submissions: 0, required_for_next_lesson: false
+    title: '', instructions: '', due_at: '', max_score: 100, lesson_id: 0, module_id: 0,
+    is_scored: true, max_submissions: 0, required_for_next_lesson: false, required_for_next_module: false
   });
   const [quizForm, setQuizForm] = useState({
-    title: '', pass_pct: 60, lesson_id: 0, is_final_exam: false, is_scored: true, max_attempts: 0, time_limit: 0
+    title: '', pass_pct: 60, lesson_id: 0, module_id: 0, is_final_exam: false, is_scored: true,
+    max_attempts: 0, time_limit: 0, required_for_next_module: false
   });
   const [qForm, setQForm] = useState({ question: '', o1: '', o2: '', o3: '', o4: '', correct: 0 });
   const [classForm, setClassForm] = useState({ title: '', starts_at: '', join_url: '', recording_url: '' });
 
   const allLessons = modules.flatMap((m) => m.lessons);
   const lessonTitle = (id: number | null) => (id ? allLessons.find((l) => l.id === id)?.title : null);
+  const moduleTitle = (id: number | null) => (id ? modules.find((m) => m.id === id)?.title : null);
 
   const TABS: [typeof tab, string][] = [
     ['curriculum', 'Curriculum'],
@@ -293,7 +296,14 @@ export default function CourseStudio({
             <p className="text-sm text-muted rounded-2xl bg-card ring-1 ring-line p-6">No content yet — add a module and lessons above.</p>
           )}
 
-          {modules.map((m) => (
+          {modules.map((m) => {
+            const moduleQuizzes = quizzes.filter((q) => q.module_id === m.id);
+            const moduleAssignments = assignments.filter((a) => a.module_id === m.id);
+            const prerequisites = [
+              ...moduleQuizzes.filter((q) => q.required_for_next_module).map((q) => `pass “${q.title}”`),
+              ...moduleAssignments.filter((a) => a.required_for_next_module).map((a) => `submit “${a.title}”`)
+            ];
+            return (
             <div key={m.id} className="rounded-2xl bg-card ring-1 ring-line p-5">
               <div className="flex items-center justify-between gap-3">
                 <p className="font-display font-bold uppercase text-sm text-accent">{m.title}</p>
@@ -352,8 +362,75 @@ export default function CourseStudio({
                 ))}
                 {m.lessons.length === 0 && <p className="text-xs text-muted">No lessons in this module yet.</p>}
               </div>
+
+              {m.id > 0 && (
+                <div className="mt-4 rounded-xl bg-paper ring-1 ring-line p-3 space-y-2">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-muted">Module test & assignment</p>
+                  <p className="text-[11px] text-muted">
+                    A module can end with its own test and assignment. Mark either one as a prerequisite to lock the next module until students finish it.
+                  </p>
+
+                  {moduleQuizzes.length === 0 && moduleAssignments.length === 0 && (
+                    <p className="text-xs text-muted">Nothing attached to this module yet.</p>
+                  )}
+
+                  {moduleQuizzes.map((q) => (
+                    <div key={`mq-${q.id}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-card ring-1 ring-line px-3 py-2">
+                      <span className="text-xs font-semibold">🧪 {q.title}</span>
+                      <span className="text-[10px] text-muted">{q.questions.length} questions · pass {q.pass_pct}%</span>
+                      <button
+                        onClick={() => call('quizzes', 'PATCH', { required_for_next_module: !q.required_for_next_module }, q.id)}
+                        className={`ml-auto text-[10px] font-black uppercase px-2 py-1 rounded-full ${
+                          q.required_for_next_module
+                            ? 'bg-amber-500/15 text-amber-700 ring-1 ring-amber-500/30'
+                            : 'bg-ink/5 text-muted ring-1 ring-line'
+                        }`}
+                      >
+                        {q.required_for_next_module ? '✓ Prerequisite' : 'Make prerequisite'}
+                      </button>
+                    </div>
+                  ))}
+
+                  {moduleAssignments.map((a) => (
+                    <div key={`ma-${a.id}`} className="flex flex-wrap items-center gap-2 rounded-lg bg-card ring-1 ring-line px-3 py-2">
+                      <span className="text-xs font-semibold">📝 {a.title}</span>
+                      <span className="text-[10px] text-muted">{a.is_scored ? `max ${a.max_score}` : 'no score'}</span>
+                      <button
+                        onClick={() => call('assignments', 'PATCH', { required_for_next_module: !a.required_for_next_module }, a.id)}
+                        className={`ml-auto text-[10px] font-black uppercase px-2 py-1 rounded-full ${
+                          a.required_for_next_module
+                            ? 'bg-amber-500/15 text-amber-700 ring-1 ring-amber-500/30'
+                            : 'bg-ink/5 text-muted ring-1 ring-line'
+                        }`}
+                      >
+                        {a.required_for_next_module ? '✓ Prerequisite' : 'Make prerequisite'}
+                      </button>
+                    </div>
+                  ))}
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      onClick={() => { setTab('quizzes'); setQuizForm((f) => ({ ...f, module_id: m.id, lesson_id: 0 })); }}
+                      className="text-[11px] font-semibold text-cyan-700 hover:underline"
+                    >
+                      + Module test
+                    </button>
+                    <button
+                      onClick={() => { setTab('assignments'); setAssignForm((f) => ({ ...f, module_id: m.id, lesson_id: 0 })); }}
+                      className="text-[11px] font-semibold text-amber-700 hover:underline"
+                    >
+                      + Module assignment
+                    </button>
+                  </div>
+
+                  <p className="text-[11px] font-semibold text-ink-soft">
+                    Next module unlocks when: {prerequisites.length ? prerequisites.join(' + ') : 'nothing required (always open)'}
+                  </p>
+                </div>
+              )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -364,10 +441,11 @@ export default function CourseStudio({
               e.preventDefault();
               if (await call('assignments', 'POST', {
                 course_id: course.id, ...assignForm, lesson_id: assignForm.lesson_id || null,
+                module_id: assignForm.module_id || null,
                 due_at: assignForm.due_at || '', max_score: Number(assignForm.max_score) || 100,
                 max_submissions: Number(assignForm.max_submissions) || 0
               })) {
-                setAssignForm({ title: '', instructions: '', due_at: '', max_score: 100, lesson_id: 0, is_scored: true, max_submissions: 0, required_for_next_lesson: false });
+                setAssignForm({ title: '', instructions: '', due_at: '', max_score: 100, lesson_id: 0, module_id: 0, is_scored: true, max_submissions: 0, required_for_next_lesson: false, required_for_next_module: false });
               }
             }}
             className="rounded-2xl bg-card ring-1 ring-line p-5 space-y-3"
@@ -377,6 +455,10 @@ export default function CourseStudio({
             <select className={input} value={assignForm.lesson_id} onChange={(e) => setAssignForm({ ...assignForm, lesson_id: Number(e.target.value) })}>
               <option value={0}>Course-wide (not linked to a lesson)</option>
               {allLessons.map((l) => <option key={l.id} value={l.id}>Lesson: {l.title}</option>)}
+            </select>
+            <select className={input} value={assignForm.module_id} onChange={(e) => setAssignForm({ ...assignForm, module_id: Number(e.target.value) })}>
+              <option value={0}>No module (not attached to a module)</option>
+              {modules.filter((m) => m.id > 0).map((m) => <option key={m.id} value={m.id}>Module: {m.title}</option>)}
             </select>
             <textarea ref={fieldRef(assignRef)} className={`${input} h-24`} value={assignForm.instructions} onChange={(e) => setAssignForm({ ...assignForm, instructions: e.target.value })} placeholder="Instructions — what should students submit?" />
             <LatexTemplates textareaRef={assignRef} onValueChange={(v) => setAssignForm((f) => ({ ...f, instructions: v }))} />
@@ -403,6 +485,10 @@ export default function CourseStudio({
                 <input type="checkbox" checked={assignForm.required_for_next_lesson} onChange={(e) => setAssignForm({ ...assignForm, required_for_next_lesson: e.target.checked })} className="accent-accent mt-0.5" />
                 <span><b className="text-ink-soft">Required to unlock the next lesson</b> — link this assignment to a lesson above. All later lessons stay locked until it is reviewed (scored work needs at least 60%).</span>
               </label>
+              <label className="flex items-start gap-2 text-xs text-muted">
+                <input type="checkbox" checked={assignForm.required_for_next_module} onChange={(e) => setAssignForm({ ...assignForm, required_for_next_module: e.target.checked })} className="accent-accent mt-0.5" />
+                <span><b className="text-ink-soft">Required to unlock the next module</b> — link it to a module above. The next module stays locked until students submit this assignment.</span>
+              </label>
             </div>
             <button className={btn} disabled={busy}>+ Add assignment</button>
           </form>
@@ -414,12 +500,14 @@ export default function CourseStudio({
                 <div className="min-w-0">
                   <p className="font-semibold">{a.title}</p>
                   <p className="text-xs text-muted">
-                    {a.lesson_id && lessonTitle(a.lesson_id) ? `${lessonTitle(a.lesson_id)} · ` : 'Course-wide · '}
+                    {a.module_id && moduleTitle(a.module_id) ? `Module: ${moduleTitle(a.module_id)} · ` : ''}
+                    {a.lesson_id && lessonTitle(a.lesson_id) ? `${lessonTitle(a.lesson_id)} · ` : a.module_id ? '' : 'Course-wide · '}
                     {a.due_at ? `Due ${new Date(a.due_at).toLocaleString('en-GB')}` : 'No deadline'} · {a.is_scored ? `max ${a.max_score}` : 'no score'} · {a.max_submissions ? `${a.max_submissions} submission${a.max_submissions === 1 ? '' : 's'} max` : 'unlimited submissions'}
                   </p>
                   <div className="flex flex-wrap gap-1.5 mt-1.5">
                     <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${a.is_scored ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>{a.is_scored ? 'Scored' : 'Unscored'}</span>
                     {a.required_for_next_lesson && <span className="text-[10px] font-black uppercase text-amber-700 bg-amber-500/10 px-2 py-0.5 rounded-full">Gates next lesson</span>}
+                    {a.required_for_next_module && <span className="text-[10px] font-black uppercase text-amber-700 bg-amber-500/10 px-2 py-0.5 rounded-full">Gates next module</span>}
                   </div>
                 </div>
                 <div className="ml-auto">
@@ -428,8 +516,9 @@ export default function CourseStudio({
               </div>
               {a.instructions && <p className="text-sm text-muted mt-2 whitespace-pre-wrap break-words">{a.instructions}</p>}
               <AssignmentSettings
-                key={`${a.id}-${a.is_scored}-${a.max_score}-${a.max_submissions}-${a.required_for_next_lesson}`}
+                key={`${a.id}-${a.is_scored}-${a.max_score}-${a.max_submissions}-${a.required_for_next_lesson}-${a.module_id}-${a.required_for_next_module}`}
                 assignment={a}
+                modules={modules}
                 busy={busy}
                 onSave={async (patch) => { await call('assignments', 'PATCH', patch, a.id); }}
               />
@@ -448,11 +537,14 @@ export default function CourseStudio({
                 title: quizForm.title,
                 pass_pct: Number(quizForm.pass_pct) || 60,
                 lesson_id: quizForm.lesson_id || null,
+                module_id: quizForm.module_id || null,
                 is_final_exam: quizForm.is_final_exam,
                 is_scored: quizForm.is_scored,
-                max_attempts: Number(quizForm.max_attempts) || 0
+                max_attempts: Number(quizForm.max_attempts) || 0,
+                time_limit: Number(quizForm.time_limit) || 0,
+                required_for_next_module: quizForm.required_for_next_module
               })) {
-                setQuizForm({ title: '', pass_pct: 60, lesson_id: 0, is_final_exam: false, is_scored: true, max_attempts: 0, time_limit: 0 });
+                setQuizForm({ title: '', pass_pct: 60, lesson_id: 0, module_id: 0, is_final_exam: false, is_scored: true, max_attempts: 0, time_limit: 0, required_for_next_module: false });
               }
             }}
             className="rounded-2xl bg-card ring-1 ring-line p-5 space-y-3"
@@ -478,6 +570,10 @@ export default function CourseStudio({
               <option value={0}>Course-wide (not linked to a lesson)</option>
               {allLessons.map((l) => <option key={l.id} value={l.id}>Lesson: {l.title}</option>)}
             </select>
+            <select className={input} value={quizForm.module_id} onChange={(e) => setQuizForm({ ...quizForm, module_id: Number(e.target.value) })}>
+              <option value={0}>No module (not attached to a module)</option>
+              {modules.filter((m) => m.id > 0).map((m) => <option key={m.id} value={m.id}>Module: {m.title}</option>)}
+            </select>
             <div className="space-y-2 rounded-xl bg-paper ring-1 ring-line p-3">
               <label className="flex items-start gap-2 text-xs text-muted">
                 <input type="checkbox" checked={quizForm.is_scored} onChange={(e) => setQuizForm({ ...quizForm, is_scored: e.target.checked })} className="accent-accent mt-0.5" />
@@ -486,6 +582,10 @@ export default function CourseStudio({
               <label className="flex items-start gap-2 text-xs text-muted">
                 <input type="checkbox" checked={quizForm.is_final_exam} onChange={(e) => setQuizForm({ ...quizForm, is_final_exam: e.target.checked })} className="accent-accent mt-0.5" />
                 <span><b className="text-ink-soft">Make this the final exam</b> — required before a certificate is issued.</span>
+              </label>
+              <label className="flex items-start gap-2 text-xs text-muted">
+                <input type="checkbox" checked={quizForm.required_for_next_module} onChange={(e) => setQuizForm({ ...quizForm, required_for_next_module: e.target.checked })} className="accent-accent mt-0.5" />
+                <span><b className="text-ink-soft">Required to unlock the next module</b> — link it to a module above. The next module stays locked until students pass this test.</span>
               </label>
             </div>
             <button className={btn} disabled={busy}>+ Add quiz</button>
@@ -506,10 +606,12 @@ export default function CourseStudio({
                     {q.is_final_exam && <span className="text-[10px] font-black uppercase text-emerald-700 bg-emerald-500/10 px-2 py-0.5 rounded-full">Final exam</span>}
                   </div>
                   <p className="text-xs text-muted">
-                    {q.lesson_id && lessonTitle(q.lesson_id) ? `${lessonTitle(q.lesson_id)} · ` : 'Course-wide · '}
+                    {q.module_id && moduleTitle(q.module_id) ? `Module: ${moduleTitle(q.module_id)} · ` : ''}
+                    {q.lesson_id && lessonTitle(q.lesson_id) ? `${lessonTitle(q.lesson_id)} · ` : q.module_id ? '' : 'Course-wide · '}
                     {q.questions.length} questions · {q.is_scored ? `pass ${q.pass_pct}%` : 'no score'} · {q.max_attempts ? `${q.max_attempts} attempt${q.max_attempts === 1 ? '' : 's'} max` : 'unlimited attempts'}
                   </p>
                   <span className={`inline-block text-[10px] font-black uppercase mt-1 px-2 py-0.5 rounded-full ${q.is_scored ? 'bg-accent/10 text-accent' : 'bg-ink/5 text-muted'}`}>{q.is_scored ? 'Scored' : 'Unscored'}</span>
+                  {q.required_for_next_module && <span className="inline-block text-[10px] font-black uppercase mt-1 ml-1 px-2 py-0.5 rounded-full text-amber-700 bg-amber-500/10">Gates next module</span>}
                 </div>
                 <div className="ml-auto flex flex-wrap justify-end gap-2">
                   <button onClick={() => setExpandedQuiz(expandedQuiz === q.id ? null : q.id)} className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-paper ring-1 ring-line">
@@ -520,8 +622,9 @@ export default function CourseStudio({
               </div>
 
               <QuizSettings
-                key={`${q.id}-${q.is_scored}-${q.pass_pct}-${q.max_attempts}-${q.is_final_exam}`}
+                key={`${q.id}-${q.is_scored}-${q.pass_pct}-${q.max_attempts}-${q.is_final_exam}-${q.module_id}-${q.required_for_next_module}`}
                 quiz={q}
+                modules={modules}
                 busy={busy}
                 onSave={async (patch) => { await call('quizzes', 'PATCH', patch, q.id); }}
               />
@@ -662,8 +765,9 @@ function AdminApiButtonMini({ url, method, body, label, confirmText, busy }: {
   );
 }
 
-function AssignmentSettings({ assignment, busy, onSave }: {
+function AssignmentSettings({ assignment, modules, busy, onSave }: {
   assignment: Assignment;
+  modules: Mod[];
   busy: boolean;
   onSave: (patch: Record<string, unknown>) => Promise<void>;
 }) {
@@ -671,6 +775,8 @@ function AssignmentSettings({ assignment, busy, onSave }: {
   const [maxScore, setMaxScore] = useState(assignment.max_score);
   const [maxSubmissions, setMaxSubmissions] = useState(assignment.max_submissions);
   const [required, setRequired] = useState(assignment.required_for_next_lesson);
+  const [moduleId, setModuleId] = useState(assignment.module_id || 0);
+  const [gatesModule, setGatesModule] = useState(assignment.required_for_next_module);
 
   return (
     <div className="mt-4 rounded-xl bg-paper ring-1 ring-line p-4 space-y-3">
@@ -684,6 +790,12 @@ function AssignmentSettings({ assignment, busy, onSave }: {
             <input className={`${input} mt-1`} type="number" min={1} value={maxScore} onChange={(e) => setMaxScore(Number(e.target.value) || 100)} />
           </label>
         )}
+        <label className="text-xs text-muted sm:col-span-2">Attach to module
+          <select className={`${input} mt-1`} value={moduleId} onChange={(e) => setModuleId(Number(e.target.value) || 0)}>
+            <option value={0}>No module</option>
+            {modules.filter((m) => m.id > 0).map((m) => <option key={m.id} value={m.id}>Module: {m.title}</option>)}
+          </select>
+        </label>
       </div>
       <div className="space-y-2">
         <label className="flex items-start gap-2 text-xs text-muted">
@@ -694,10 +806,21 @@ function AssignmentSettings({ assignment, busy, onSave }: {
           <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} className="accent-accent mt-0.5" />
           <span><b className="text-ink-soft">Required to unlock the next lesson</b> — needs a linked lesson.</span>
         </label>
+        <label className="flex items-start gap-2 text-xs text-muted">
+          <input type="checkbox" checked={gatesModule} onChange={(e) => setGatesModule(e.target.checked)} className="accent-accent mt-0.5" />
+          <span><b className="text-ink-soft">Required to unlock the next module</b> — needs a linked module. Students must submit it before the next module opens.</span>
+        </label>
       </div>
       <button
         disabled={busy}
-        onClick={() => onSave({ is_scored: isScored, max_score: isScored ? Number(maxScore) || 1 : assignment.max_score, max_submissions: Number(maxSubmissions) || 0, required_for_next_lesson: required })}
+        onClick={() => onSave({
+          is_scored: isScored,
+          max_score: isScored ? Number(maxScore) || 1 : assignment.max_score,
+          max_submissions: Number(maxSubmissions) || 0,
+          required_for_next_lesson: required,
+          module_id: moduleId || null,
+          required_for_next_module: gatesModule
+        })}
         className="px-4 py-2 rounded-full text-xs font-semibold bg-accent text-white disabled:opacity-60"
       >
         {busy ? 'Saving…' : 'Save assignment settings'}
@@ -706,8 +829,9 @@ function AssignmentSettings({ assignment, busy, onSave }: {
   );
 }
 
-function QuizSettings({ quiz, busy, onSave }: {
+function QuizSettings({ quiz, modules, busy, onSave }: {
   quiz: Quiz;
+  modules: Mod[];
   busy: boolean;
   onSave: (patch: Record<string, unknown>) => Promise<void>;
 }) {
@@ -716,6 +840,8 @@ function QuizSettings({ quiz, busy, onSave }: {
   const [maxAttempts, setMaxAttempts] = useState(quiz.max_attempts);
   const [isFinal, setIsFinal] = useState(quiz.is_final_exam);
   const [timeLimit, setTimeLimit] = useState(quiz.time_limit);
+  const [moduleId, setModuleId] = useState(quiz.module_id || 0);
+  const [gatesModule, setGatesModule] = useState(quiz.required_for_next_module);
 
   return (
     <div className="mt-4 rounded-xl bg-paper ring-1 ring-line p-4 space-y-3">
@@ -732,6 +858,12 @@ function QuizSettings({ quiz, busy, onSave }: {
         <label className="text-xs text-muted">Time limit (minutes, 0 = no timer)
           <input className={`${input} mt-1`} type="number" min={0} value={timeLimit} onChange={(e) => setTimeLimit(Number(e.target.value) || 0)} />
         </label>
+        <label className="text-xs text-muted sm:col-span-2">Attach to module
+          <select className={`${input} mt-1`} value={moduleId} onChange={(e) => setModuleId(Number(e.target.value) || 0)}>
+            <option value={0}>No module</option>
+            {modules.filter((m) => m.id > 0).map((m) => <option key={m.id} value={m.id}>Module: {m.title}</option>)}
+          </select>
+        </label>
       </div>
       <div className="space-y-2">
         <label className="flex items-start gap-2 text-xs text-muted">
@@ -742,10 +874,22 @@ function QuizSettings({ quiz, busy, onSave }: {
           <input type="checkbox" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} className="accent-accent mt-0.5" />
           <span><b className="text-ink-soft">Final exam</b> — required before a certificate is issued.</span>
         </label>
+        <label className="flex items-start gap-2 text-xs text-muted">
+          <input type="checkbox" checked={gatesModule} onChange={(e) => setGatesModule(e.target.checked)} className="accent-accent mt-0.5" />
+          <span><b className="text-ink-soft">Required to unlock the next module</b> — needs a linked module. Students must pass this test before the next module opens.</span>
+        </label>
       </div>
       <button
         disabled={busy}
-        onClick={() => onSave({ is_scored: isScored, pass_pct: isScored ? Number(passPct) || 60 : quiz.pass_pct, max_attempts: Number(maxAttempts) || 0, is_final_exam: isFinal, time_limit: Number(timeLimit) || 0 })}
+        onClick={() => onSave({
+          is_scored: isScored,
+          pass_pct: isScored ? Number(passPct) || 60 : quiz.pass_pct,
+          max_attempts: Number(maxAttempts) || 0,
+          is_final_exam: isFinal,
+          time_limit: Number(timeLimit) || 0,
+          module_id: moduleId || null,
+          required_for_next_module: gatesModule
+        })}
         className="px-4 py-2 rounded-full text-xs font-semibold bg-accent text-white disabled:opacity-60"
       >
         {busy ? 'Saving…' : 'Save test settings'}
