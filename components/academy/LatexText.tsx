@@ -38,6 +38,7 @@ function formatInline(str: string): string {
   str = str.replace(/\\pageref\{(.*?)\}/gs, '$1');
   str = str.replace(/\\cite\{(.*?)\}/gs, '$1');
   str = str.replace(/\\today/g, new Date().toLocaleDateString());
+  str = str.replace(/\\small/g, '');
   str = str.replace(/\\selectlanguage\{(.*?)\}/gs, '');
   str = str.replace(/\\foreignlanguage\{(.*?)\}\{(.*?)\}/gs, '$2');
   str = str.replace(/\\textbf\b/g, '');
@@ -92,9 +93,9 @@ function latexToHtml(text: string): string {
   processed = processed.replace(/\\begin\s*\{table\}(?:\s*\[[^\]]*\])?/g, '');
   processed = processed.replace(/\\end\s*\{table\}/g, '');
 
-  // Tabular -> HTML table blocks (protected from escaping)
+  // Tabular -> HTML table blocks (protected from escaping); handles nested p{width} specs
   processed = processed.replace(
-    /\\begin\s*\{tabular\}(?:\s*\[[^\]]*\])?\s*\{[^}]*\}((?:.|\n)*?)\\end\s*\{tabular\}/g,
+    /\\begin\s*\{tabular\}(?:\s*\[[^\]]*\])?\s*\{(?:[^{}]|\{[^}]*\})*\}((?:.|\n)*?)\\end\s*\{tabular\}/g,
     (match, body) => block(makeTable(body))
   );
 
@@ -104,10 +105,10 @@ function latexToHtml(text: string): string {
   processed = processed.replace(/\\(documentclass|usepackage)(?:\[[^\]]*\])?\{(?:[^}]*)\}/g, '');
   processed = processed.replace(/\\(begin\{document\}|end\{document\})/g, '');
 
-  // Headings (with inline formatting in title)
-  processed = processed.replace(/\\subsubsection\{(.*?)\}/gs, (_, t) => `<h4 class="font-semibold text-ink mt-3 mb-1">${formatInline(t)}</h4>`);
-  processed = processed.replace(/\\subsection\{(.*?)\}/gs, (_, t) => `<h3 class="font-semibold text-ink mt-3 mb-1">${formatInline(t)}</h3>`);
-  processed = processed.replace(/\\section\{(.*?)\}/gs, (_, t) => `<h2 class="font-semibold text-ink mt-4 mb-1 border-b border-line pb-1">${formatInline(t)}</h2>`);
+  // Headings (starred and unstarred; inline formatting in title)
+  processed = processed.replace(/\\subsubsection\*?\{(.*?)\}/gs, (_, t) => `<h4 class="font-semibold text-ink mt-3 mb-1">${formatInline(t)}</h4>`);
+  processed = processed.replace(/\\subsection\*?\{(.*?)\}/gs, (_, t) => `<h3 class="font-semibold text-ink mt-3 mb-1">${formatInline(t)}</h3>`);
+  processed = processed.replace(/\\section\*?\{(.*?)\}/gs, (_, t) => `<h2 class="font-semibold text-ink mt-4 mb-1 border-b border-line pb-1">${formatInline(t)}</h2>`);
   processed = processed.replace(/\\paragraph\{(.*?)\}/gs, (_, t) => `<p class="font-bold text-ink mt-2 mb-1">${formatInline(t)}</p>`);
 
   // Lists
@@ -123,6 +124,7 @@ function latexToHtml(text: string): string {
   });
 
   // Environments
+  processed = processed.replace(/\\begin\s*\{importantbox\}\s*((?:.|\n)*?)\\end\s*\{importantbox\}/gs, (_, b) => `<div class="important-box my-2 p-3 border border-accent bg-accent/5 rounded text-sm">${formatInline(b)}</div>`);
   processed = processed.replace(/\\begin\s*\{center\}\s*((?:.|\n)*?)\\end\s*\{center\}/gs, (_, b) => `<div class="text-center my-2">${formatInline(b)}</div>`);
   processed = processed.replace(/\\begin\s*\{quote\}\s*((?:.|\n)*?)\\end\s*\{quote\}/gs, (_, b) => `<blockquote class="border-l-2 border-accent pl-3 italic my-2">${formatInline(b)}</blockquote>`);
   processed = processed.replace(/\\begin\s*\{abstract\}\s*((?:.|\n)*?)\\end\s*\{abstract\}/gs, (_, b) => `<div class="my-2 p-3 bg-muted/50 rounded italic text-sm">${formatInline(b)}</div>`);
