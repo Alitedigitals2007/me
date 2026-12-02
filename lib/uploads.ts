@@ -55,11 +55,6 @@ export async function saveUploadFile(file: File | null, folder = 'general'): Pro
     throw new Error('File type not allowed. Allowed: images (not SVG), PDF, ZIP, RAR, EPUB, Office documents.');
   }
 
-  // Use Cloudinary if configured (works in dev mode without multipart issues)
-  if (hasCloudinaryConfigured()) {
-    return uploadToCloudinary(buffer, folder);
-  }
-
   const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
   const mode = await resolveIdMode();
   const values = [`upload.${ext}`, file.type || 'application/octet-stream', buffer, folder, buffer.length];
@@ -96,27 +91,4 @@ export async function getImage(id: string): Promise<{ buffer: Buffer; contentTyp
   } catch {
     return null;
   }
-}
-
-export function hasCloudinaryConfigured(): boolean {
-  return !!(
-    process.env.CLOUDINARY_CLOUD_NAME &&
-    process.env.CLOUDINARY_API_KEY &&
-    process.env.CLOUDINARY_API_SECRET
-  );
-}
-
-async function uploadToCloudinary(buffer: Buffer, folder: string): Promise<string> {
-  const { v2: cloudinary } = await import('cloudinary');
-  cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-  });
-  const base64 = `data:image/png;base64,${buffer.toString('base64')}`;
-  const result = await cloudinary.uploader.upload(base64, {
-    folder,
-    resource_type: 'auto',
-  });
-  return result.secure_url;
 }
