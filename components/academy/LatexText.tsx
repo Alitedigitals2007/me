@@ -2,8 +2,6 @@ import katex from 'katex';
 
 const MATH_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^\n$]+?)\$|\\\(([\s\S]+?)\\\)/g;
 
-const DOC_CMD = /\\(section|subsection|subsubsection|paragraph|textbf|textit|emph|underline|texttt|text|begin\{(itemize|enumerate|center|quote)\}|end\{(itemize|enumerate|center|quote)\}|item|newline|documentclass|begin\{document\}|end\{document\})/;
-
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => (
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c] || c
@@ -24,6 +22,57 @@ function renderMath(tex: string, display: boolean, fallback: string): string {
   }
 }
 
+function formatInline(str: string): string {
+  str = str.replace(/\\textbf\{(.*?)\}/gs, '<strong>$1</strong>');
+  str = str.replace(/\\textit\{(.*?)\}/gs, '<em>$1</em>');
+  str = str.replace(/\\emph\{(.*?)\}/gs, '<em>$1</em>');
+  str = str.replace(/\\underline\{(.*?)\}/gs, '<u>$1</u>');
+  str = str.replace(/\\texttt\{(.*?)\}/gs, '<code class="font-mono text-xs">$1</code>');
+  str = str.replace(/\\textsl\{(.*?)\}/gs, '<span class="italic">$1</span>');
+  str = str.replace(/\\textsc\{(.*?)\}/gs, '<span class="font-semibold uppercase">$1</span>');
+  str = str.replace(/\\textsf\{(.*?)\}/gs, '<span class="font-sans">$1</span>');
+  str = str.replace(/\\textrm\{(.*?)\}/gs, '$1');
+  str = str.replace(/\\text\{(.*?)\}/gs, '$1');
+  str = str.replace(/\\label\{(.*?)\}/gs, '');
+  str = str.replace(/\\ref\{(.*?)\}/gs, '$1');
+  str = str.replace(/\\pageref\{(.*?)\}/gs, '$1');
+  str = str.replace(/\\cite\{(.*?)\}/gs, '$1');
+  str = str.replace(/\\today/g, new Date().toLocaleDateString());
+  str = str.replace(/\\selectlanguage\{(.*?)\}/gs, '');
+  str = str.replace(/\\foreignlanguage\{(.*?)\}\{(.*?)\}/gs, '$2');
+  str = str.replace(/\\textbf\b/g, '');
+  str = str.replace(/\\textit\b/g, '');
+  str = str.replace(/\\emph\b/g, '');
+  str = str.replace(/\\~/g, '&nbsp;');
+  str = str.replace(/\\ /g, '&nbsp;');
+  str = str.replace(/\\&amp;/g, '&').replace(/\\&/g, '&');
+  str = str.replace(/\\%/g, '%');
+  str = str.replace(/\\\$/g, '$');
+  str = str.replace(/\\#/g, '#');
+  str = str.replace(/\\_/g, '_');
+  str = str.replace(/\\{/g, '{').replace(/\\}/g, '}');
+  str = str.replace(/\\\^/g, '^');
+  return str;
+}
+
+function makeTable(body: string): string {
+  const rows = body.split('\\\\').map((r) => r.trim()).filter((r) => r.length > 0 && r.trim() !== '\\hline');
+  if (rows.length === 0) return '';
+  let html = '<div class="overflow-x-auto my-2"><table class="min-w-full border border-collapse border border-line text-left text-sm">';
+  for (const row of rows) {
+    const cells = row.split('&');
+    html += '<tr>';
+    for (const cell of cells) {
+      let c = escapeHtml(cell.trim());
+      c = formatInline(c);
+      html += `<td class="border border-line p-2">${c}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</table></div>';
+  return html;
+}
+
 function latexToHtml(text: string): string {
   const mathParts: string[] = [];
   let processed = text.replace(MATH_PATTERN, (match) => {
@@ -32,46 +81,68 @@ function latexToHtml(text: string): string {
     return id;
   });
 
+  const blockParts: string[] = [];
+  const block = (html: string) => {
+    const id = `\x00BLOCK_${blockParts.length}\x00`;
+    blockParts.push(html);
+    return id;
+  };
+
+  // Table environments (strip wrappers; inner tabular handled next)
+  processed = processed.replace(/\\begin\s*\{table\}(?:\s*\[[^\]]*\])?/g, '');
+  processed = processed.replace(/\\end\s*\{table\}/g, '');
+
+  // Tabular -> HTML table blocks (protected from escaping)
+  processed = processed.replace(
+    /\\begin\s*\{tabular\}(?:\s*\[[^\]]*\])?\s*\{[^}]*\}((?:.|\n)*?)\\end\s*\{tabular\}/g,
+    (match, body) => block(makeTable(body))
+  );
+
   processed = escapeHtml(processed);
 
-  processed = processed.replace(/\\subsubsection\{(.*?)\}/gs, '<h4 class="font-semibold text-ink mt-3 mb-1">$1</h4>');
-  processed = processed.replace(/\\subsection\{(.*?)\}/gs, '<h3 class="font-semibold text-ink mt-3 mb-1">$1</h3>');
-  processed = processed.replace(/\\section\{(.*?)\}/gs, '<h2 class="font-semibold text-ink mt-4 mb-1 border-b border-line pb-1">$1</h2>');
-  processed = processed.replace(/\\paragraph\{(.*?)\}/gs, '<p class="font-bold text-ink mt-2 mb-1">$1</p>');
+  // Document structure
+  processed = processed.replace(/\\(documentclass|usepackage)(?:\[[^\]]*\])?\{(?:[^}]*)\}/g, '');
+  processed = processed.replace(/\\(begin\{document\}|end\{document\})/g, '');
 
-  processed = processed.replace(/\\textbf\{(.*?)\}/gs, '<strong>$1</strong>');
-  processed = processed.replace(/\\textit\{(.*?)\}/gs, '<em>$1</em>');
-  processed = processed.replace(/\\emph\{(.*?)\}/gs, '<em>$1</em>');
-  processed = processed.replace(/\\underline\{(.*?)\}/gs, '<u>$1</u>');
-  processed = processed.replace(/\\texttt\{(.*?)\}/gs, '<code class="font-mono text-xs">$1</code>');
-  processed = processed.replace(/\\text\{(.*?)\}/gs, '$1');
+  // Headings (with inline formatting in title)
+  processed = processed.replace(/\\subsubsection\{(.*?)\}/gs, (_, t) => `<h4 class="font-semibold text-ink mt-3 mb-1">${formatInline(t)}</h4>`);
+  processed = processed.replace(/\\subsection\{(.*?)\}/gs, (_, t) => `<h3 class="font-semibold text-ink mt-3 mb-1">${formatInline(t)}</h3>`);
+  processed = processed.replace(/\\section\{(.*?)\}/gs, (_, t) => `<h2 class="font-semibold text-ink mt-4 mb-1 border-b border-line pb-1">${formatInline(t)}</h2>`);
+  processed = processed.replace(/\\paragraph\{(.*?)\}/gs, (_, t) => `<p class="font-bold text-ink mt-2 mb-1">${formatInline(t)}</p>`);
 
-  processed = processed.replace(/\\begin\{itemize\}/gs, '<ul class="list-disc pl-5 my-2">');
-  processed = processed.replace(/\\end\{itemize\}/gs, '</ul>');
-  processed = processed.replace(/\\begin\{enumerate\}/gs, '<ol class="list-decimal pl-5 my-2">');
-  processed = processed.replace(/\\end\{enumerate\}/gs, '</ol>');
-  processed = processed.replace(/\\item\b/gs, '<li>');
+  // Lists
+  processed = processed.replace(/\\begin\s*\{itemize\}\s*((?:.|\n)*?)\\end\s*\{itemize\}/gs, (_, body) => {
+    const items = body.split(/\\item\s*/).filter((s: string) => s.trim().length > 0);
+    const lis = items.map((i: string) => `<li>${formatInline(i.trim())}</li>`).join('');
+    return `<ul class="list-disc pl-5 my-2">${lis}</ul>`;
+  });
+  processed = processed.replace(/\\begin\s*\{enumerate\}\s*((?:.|\n)*?)\\end\s*\{enumerate\}/gs, (_, body) => {
+    const items = body.split(/\\item\s*/).filter((s: string) => s.trim().length > 0);
+    const lis = items.map((i: string) => `<li>${formatInline(i.trim())}</li>`).join('');
+    return `<ol class="list-decimal pl-5 my-2">${lis}</ol>`;
+  });
 
-  processed = processed.replace(/\\begin\{center\}/gs, '<div class="text-center my-2">');
-  processed = processed.replace(/\\end\{center\}/gs, '</div>');
-  processed = processed.replace(/\\begin\{quote\}/gs, '<blockquote class="border-l-2 border-accent pl-3 italic my-2">');
-  processed = processed.replace(/\\end\{quote\}/gs, '</blockquote>');
+  // Environments
+  processed = processed.replace(/\\begin\s*\{center\}\s*((?:.|\n)*?)\\end\s*\{center\}/gs, (_, b) => `<div class="text-center my-2">${formatInline(b)}</div>`);
+  processed = processed.replace(/\\begin\s*\{quote\}\s*((?:.|\n)*?)\\end\s*\{quote\}/gs, (_, b) => `<blockquote class="border-l-2 border-accent pl-3 italic my-2">${formatInline(b)}</blockquote>`);
+  processed = processed.replace(/\\begin\s*\{abstract\}\s*((?:.|\n)*?)\\end\s*\{abstract\}/gs, (_, b) => `<div class="my-2 p-3 bg-muted/50 rounded italic text-sm">${formatInline(b)}</div>`);
+  processed = processed.replace(/\\begin\s*\{figure\}\s*((?:.|\n)*?)\\end\s*\{figure\}/gs, (_, b) => `<div class="my-3 text-center">${formatInline(b)}</div>`);
+  processed = processed.replace(/\\begin\s*\{verbatim\}\s*((?:.|\n)*?)\\end\s*\{verbatim\}/gs, (_, b) => `<pre class="my-2 p-3 bg-muted rounded text-xs overflow-auto">${b}</pre>`);
 
+  // Captions & line breaks
+  processed = processed.replace(/\\caption\{(.*?)\}/gs, (_, t) => `<div class="caption text-xs text-muted text-center my-1">${formatInline(t)}</div>`);
   processed = processed.replace(/\\newline/g, '<br>');
   processed = processed.replace(/\\\\/g, '<br>');
 
-  processed = processed.replace(/\\%/g, '%');
-  processed = processed.replace(/\\\$/g, '$');
-  processed = processed.replace(/\\&/g, '&amp;');
-  processed = processed.replace(/\\#/g, '#');
-  processed = processed.replace(/\\_/g, '_');
-  processed = processed.replace(/\\{/g, '{');
-  processed = processed.replace(/\\}/g, '}');
+  // Inline formatting across everything
+  processed = formatInline(processed);
 
-  processed = processed.replace(/\n\n+/g, '</p><p>');
+  // Paragraphs / line breaks
+  processed = processed.replace(/\n\n+/g, '<br><br>');
   processed = processed.replace(/\n/g, '<br>');
-  processed = '<p>' + processed + '</p>';
 
+  // Restore blocks then math
+  processed = processed.replace(/\x00BLOCK_(\d+)\x00/g, (_, i) => blockParts[parseInt(i)]);
   processed = processed.replace(/\x00MATH_(\d+)\x00/g, (_, i) => {
     const match = mathParts[parseInt(i)];
     const display = match.startsWith('$$') || match.startsWith('\\[');
@@ -88,33 +159,6 @@ function latexToHtml(text: string): string {
 
 export default function LatexText({ text, className = '' }: { text: string; className?: string }) {
   if (!text) return null;
-  const html = DOC_CMD.test(text) ? latexToHtml(text) : null;
-  if (html) {
-    return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
-  }
-
-  const nodes: React.ReactNode[] = [];
-  let cursor = 0;
-  let key = 0;
-
-  for (const match of text.matchAll(MATH_PATTERN)) {
-    const at = match.index ?? 0;
-    const raw = match[0];
-    const tex = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').trim();
-    if (!tex) continue;
-    if (at > cursor) nodes.push(<span key={key++}>{text.slice(cursor, at)}</span>);
-
-    const display = !!(match[1] || match[2]);
-    nodes.push(
-      display ? (
-        <span key={key++} className={`katex-block block overflow-x-auto my-3 ${className}`} dangerouslySetInnerHTML={{ __html: renderMath(tex, true, raw) }} />
-      ) : (
-        <span key={key++} className={`katex-inline inline-block max-w-full overflow-x-auto align-middle ${className}`} dangerouslySetInnerHTML={{ __html: renderMath(tex, false, raw) }} />
-      )
-    );
-    cursor = at + raw.length;
-  }
-
-  if (cursor < text.length) nodes.push(<span key={key++}>{text.slice(cursor)}</span>);
-  return <>{nodes}</>;
+  const html = latexToHtml(text);
+  return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 }
