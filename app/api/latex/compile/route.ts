@@ -127,7 +127,7 @@ function wrapLatexDocument(source: string): string {
     result = '\\documentclass{article}\n' + packages.join('\n') + '\n' + result;
   }
 
-  const bodyStartRe = /\\(begin\{(titlepage|lstlisting|enumerate|itemize|description|tabular|center|flushleft|flushright|verbatim)|tableofcontents|section\{|subsection\{|subsubsection\{|chapter\{|part\{|hline)/;
+  const bodyStartRe = /\\(begin\{|end\{|hline|tableofcontents|section\{|subsection\{|subsubsection\{|chapter\{|part\{)/;
   if (!/\\begin\s*\{\s*document\s*\}/.test(result)) {
     const m = result.match(bodyStartRe);
     if (m) {
