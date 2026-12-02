@@ -82,6 +82,22 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
   const next = nextCandidate && !gateInfo.blocked.has(nextCandidate.id) && !(nextCandidate.module_id && moduleState.blocked.has(Number(nextCandidate.module_id))) ? nextCandidate : null;
   const openGates = gateInfo.gates.filter((g) => !g.satisfied);
 
+  // If this is the last lesson in its module, determine module-level next step
+  const currentModule = lesson.module_id ? curriculum.find((m) => m.id === lesson.module_id) : null;
+  const isLastInModule = currentModule && !currentModule.lessons.some((l) => l.order_index > lesson.order_index);
+  const moduleItems = currentModule ? moduleState.modules.find((s) => s.id === currentModule.id)?.items : [];
+  const moduleLessons = currentModule ? flat.filter((l) => l.module_id === currentModule.id) : [];
+  const moduleLessonsDone = moduleLessons.every((l) => doneSet.has(l.id));
+  const moduleTest = moduleItems?.find((i) => i.kind === 'quiz' && i.required);
+  const moduleAssignment = moduleItems?.find((i) => i.kind === 'assignment' && i.required);
+  const showModuleNext = isLastInModule && (moduleTest || moduleAssignment);
+  const moduleNextHref = moduleTest
+    ? `/academy/${course.slug}/quiz/${moduleTest.id}`
+    : moduleAssignment
+      ? `/student/assignments#assignment-${moduleAssignment.id}`
+      : null;
+  const moduleNextLabel = moduleTest ? 'Test' : moduleAssignment ? 'Assignment' : null;
+
   const video = embedVideoUrl(lesson.video_url);
   const directVideo = /\.(mp4|webm|m3u8)($|\?)/i.test(lesson.video_url);
   const paragraphs = lesson.content ? lesson.content.split(/\n{2,}/) : [];
@@ -258,7 +274,17 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                   ← {prev.title}
                 </Link>
               ) : <span />}
-              {next ? (
+              {showModuleNext && moduleNextHref ? (
+                moduleLessonsDone ? (
+                  <Link href={moduleNextHref} className="rounded-full bg-card ring-1 ring-line px-5 py-2.5 text-sm font-semibold hover:ring-accent/50 transition-all text-right truncate max-w-44">
+                    {moduleNextLabel} →
+                  </Link>
+                ) : (
+                  <span className="rounded-full bg-amber-500/10 ring-1 ring-amber-500/30 text-amber-800 px-5 py-2.5 text-sm font-semibold text-right">
+                    Complete all module lessons to unlock {moduleNextLabel?.toLowerCase()}
+                  </span>
+                )
+              ) : next ? (
                 <Link href={`/academy/${course.slug}/learn/${next.id}`} className="rounded-full bg-card ring-1 ring-line px-5 py-2.5 text-sm font-semibold hover:ring-accent/50 transition-all text-right truncate max-w-44">
                   {next.title} →
                 </Link>
