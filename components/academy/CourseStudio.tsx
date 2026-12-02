@@ -948,8 +948,8 @@ function LessonForm({
                     const fd = new FormData();
                     fd.append('file', file);
                     fd.append('folder', 'lessons');
-                    try {
-                      const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
+                      try {
+                        const res = await fetch('/api/upload', { method: 'POST', body: fd });
                       const data = await res.json();
                       if (!res.ok) throw new Error(data.error || 'Upload failed');
                       setForm({ ...form, attachment_url: data.url, attachment_name: file.name });
