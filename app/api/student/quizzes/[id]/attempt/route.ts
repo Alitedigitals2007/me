@@ -33,6 +33,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (moduleState.blocked.has(Number(quiz.module_id))) {
         return NextResponse.json({ error: 'This test is locked. Finish the previous module first.' }, { status: 403 });
       }
+      // Also require all lessons in this module to be completed
+      const { rows: modLessons } = await getPool().query(
+        'SELECT id FROM lessons WHERE module_id=$1 AND course_id=$2',
+        [quiz.module_id, quiz.course_id]
+      );
+      if (modLessons.length > 0) {
+        const { rows: doneRows } = await getPool().query(
+          'SELECT lesson_id FROM lesson_progress WHERE student_id=$1 AND course_id=$2 AND lesson_id = ANY($3::int[])',
+          [student.id, quiz.course_id, modLessons.map((l) => l.id)]
+        );
+        const done = new Set(doneRows.map((r) => r.lesson_id));
+        const allDone = modLessons.every((l) => done.has(l.id));
+        if (!allDone) {
+          return NextResponse.json({ error: 'Complete all lessons in this module before attempting the test.' }, { status: 403 });
+        }
+      }
     }
 
     const maxAttempts = Number(quiz.max_attempts || 0);

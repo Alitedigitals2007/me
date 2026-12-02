@@ -69,6 +69,14 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
     ? await getModuleUnlockState(student.id, course.id)
     : { modules: [], blocked: new Set<number>(), gates: [] };
 
+  const { rows: doneRows } = student && enrolled
+    ? await getPool().query(
+        'SELECT lesson_id FROM lesson_progress WHERE student_id=$1 AND course_id=$2',
+        [student.id, course.id]
+      )
+    : { rows: [] };
+  const doneSet = new Set(doneRows.map((r) => r.lesson_id));
+
   return (
     <div className="mx-auto max-w-6xl px-5 py-14 md:py-20">
       <Reveal>
@@ -141,6 +149,7 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                     const nextLocked = nextState?.locked ?? false;
                     const gate = moduleState.gates.find((g) => g.moduleId === m.id);
                     const unmet = (gate?.requirements ?? []).filter((r) => !r.satisfied);
+                    const moduleLessonsDone = m.lessons.every((l) => doneSet.has(l.id));
 
                     return (
                       <div key={m.id} className="space-y-3">
@@ -149,10 +158,10 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                             <p className="text-xs font-black uppercase tracking-widest text-accent">{m.title}</p>
                             {enrolled && (
                               <Badge tone={moduleLocked ? 'warning' : 'success'} className="ml-auto">
-                                {moduleLocked ? '🔒 Locked' : 'Open'}
+                                {moduleLocked ? '🔒' : 'Open'}
                               </Badge>
                             )}
-                            {state && state.requiredItems.length > 0 && <Badge tone="cyan">Prerequisites</Badge>}
+                            {state && state.requiredItems.length > 0 && <Badge tone="cyan">Prereqs</Badge>}
                           </div>
 
                           {state && state.items.length > 0 && (
@@ -161,7 +170,8 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                                 const href = item.kind === 'quiz'
                                   ? `/academy/${course.slug}/quiz/${item.id}`
                                   : `/student/assignments#assignment-${item.id}`;
-                                return (
+                                const ready = item.satisfied || moduleLessonsDone;
+                                return ready ? (
                                   <Link
                                     key={`${item.kind}-${item.id}`}
                                     href={href}
@@ -175,6 +185,12 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                                     {item.required && <Badge tone="warning">Required</Badge>}
                                     <span className="ml-auto text-xs text-muted">{item.detail}</span>
                                   </Link>
+                                ) : (
+                                  <div key={`${item.kind}-${item.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card/60 ring-1 ring-line px-4 py-3 opacity-70">
+                                    <span className="text-sm font-semibold text-muted">{item.kind === 'quiz' ? '🧪' : '📝'} {item.title}</span>
+                                    {item.required && <Badge tone="warning">Required</Badge>}
+                                    <span className="ml-auto text-xs text-muted">Complete all lessons in this module first</span>
+                                  </div>
                                 );
                               })}
                             </div>
@@ -215,30 +231,16 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
                         {enrolled && nextModule && (
                           nextLocked ? (
-                            <div className="rounded-2xl bg-amber-500/10 ring-1 ring-amber-500/30 p-4">
-                              <div className="flex flex-wrap items-center gap-3">
-                                <p className="text-xs font-black uppercase tracking-widest text-amber-700">🔒 {nextModule.title} is locked</p>
-                                <button
-                                  disabled
-                                  title={unmet.length ? unmet.map((u) => `${u.kind === 'quiz' ? 'Pass' : 'Submit'} “${u.title}”`).join(' · ') : 'Locked'}
-                                  className="ml-auto px-5 py-2.5 rounded-full text-sm font-semibold bg-ink/10 text-muted cursor-not-allowed"
-                                >
-                                  Unlock {nextModule.title} →
-                                </button>
-                              </div>
-                              <ul className="mt-2 space-y-1 text-sm text-amber-900">
-                                {unmet.length === 0 && <li>• Finish the requirements above to open this module.</li>}
-                                {unmet.map((u) => (
-                                  <li key={`${u.kind}-${u.id}`}>
-                                    • {u.kind === 'quiz' ? 'Pass' : 'Submit'} “{u.title}” — {u.detail}.
-                                  </li>
-                                ))}
-                              </ul>
+                            <div className="rounded-xl bg-amber-500/10 ring-1 ring-amber-500/25 px-4 py-2 flex flex-wrap items-center gap-3 text-sm">
+                              <span className="text-amber-700">🔒 {nextModule.title} locked</span>
+                              <span className="text-amber-600 ml-auto text-xs">
+                                {unmet.map((u) => `${u.kind === 'quiz' ? 'Pass' : 'Submit'} “${u.title}”`).join(' · ') || 'Finish requirements'}
+                              </span>
                             </div>
                           ) : (
-                            <div className="rounded-2xl bg-emerald-500/5 ring-1 ring-emerald-500/25 p-4 flex flex-wrap items-center gap-3">
-                              <p className="text-xs font-black uppercase tracking-widest text-emerald-700">✅ {nextModule.title} is unlocked</p>
-                              <a href={`#module-${nextModule.id}`} className="ml-auto px-5 py-2.5 rounded-full text-sm font-semibold bg-gradient-cta text-white hover:shadow-lift transition-all">
+                            <div className="rounded-xl bg-emerald-500/5 ring-1 ring-emerald-500/20 px-4 py-2 flex flex-wrap items-center gap-3 text-sm">
+                              <span className="text-emerald-700">✅ {nextModule.title} unlocked</span>
+                              <a href={`#module-${nextModule.id}`} className="ml-auto px-4 py-1.5 rounded-full text-xs font-semibold bg-gradient-cta text-white hover:shadow-lift transition-all">
                                 Open {nextModule.title} →
                               </a>
                             </div>

@@ -36,6 +36,21 @@ export default async function QuizPage({ params }: { params: Promise<{ slug: str
     [quiz.id]
   );
 
+  // Check if all lessons in this quiz's module are completed
+  let moduleLessonsDone = true;
+  if (quiz.module_id) {
+    const { rows: modLessons } = await getPool().query(
+      'SELECT id FROM lessons WHERE module_id=$1 AND course_id=$2',
+      [quiz.module_id, course.id]
+    );
+    const { rows: doneRows } = await getPool().query(
+      'SELECT lesson_id FROM lesson_progress WHERE student_id=$1 AND course_id=$2 AND lesson_id = ANY($3::int[])',
+      [student.id, course.id, modLessons.map((l) => l.id)]
+    );
+    const done = new Set(doneRows.map((r) => r.lesson_id));
+    moduleLessonsDone = modLessons.every((l) => done.has(l.id));
+  }
+
   const progress = quiz.is_final_exam ? await getCourseProgress(student.id, course.id) : null;
   const locked = !!progress && (progress.total === 0 || progress.done < progress.total);
   const moduleState = await getModuleUnlockState(student.id, course.id);
@@ -98,6 +113,19 @@ export default async function QuizPage({ params }: { params: Promise<{ slug: str
               icon="🔒"
               title="This test is locked"
               hint="Its module has not been unlocked yet. Finish the previous module's test and assignment first."
+              action={
+                <Link href={`/academy/${course.slug}`} className={ui.btn}>
+                  Back to course
+                </Link>
+              }
+            />
+          </Panel>
+        ) : !moduleLessonsDone ? (
+          <Panel>
+            <EmptyState
+              icon="🔒"
+              title="Complete module lessons first"
+              hint="Finish all lessons in this module before attempting the test."
               action={
                 <Link href={`/academy/${course.slug}`} className={ui.btn}>
                   Back to course
