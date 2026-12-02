@@ -98,7 +98,40 @@ function sanitizeLatex(source: string): string {
   if (firstLatex > 0) {
     cleaned = cleaned.slice(firstLatex);
   }
+  cleaned = wrapLatexDocument(cleaned);
   return cleaned.replace(/[ \t]+$/gm, '').trim();
+}
+
+function wrapLatexDocument(source: string): string {
+  if (/\\documentclass\s*\[?[^\]]*\]?\s*\{/.test(source) && /\\begin\s*\{\s*document\s*\}/.test(source)) {
+    return source;
+  }
+
+  let result = source;
+
+  if (!/\\documentclass\s*\[?[^\]]*\]?\s*\{/.test(result)) {
+    const packages: string[] = [];
+    if (/\\geometry/.test(result)) packages.push('\\usepackage{geometry}');
+    if (/\\setstretch/.test(result)) packages.push('\\usepackage{setspace}');
+    if (/\\definecolor/.test(result)) packages.push('\\usepackage{xcolor}');
+    if (/\\hypersetup/.test(result)) packages.push('\\usepackage{hyperref}');
+    if (/\\pagestyle|\\fancyhf|\\lhead|\\rhead|\\cfoot/.test(result)) packages.push('\\usepackage{fancyhdr}');
+    if (/\\titleformat/.test(result)) packages.push('\\usepackage{titlesec}');
+    if (/\\newtcolorbox/.test(result)) packages.push('\\usepackage[most]{tcolorbox}');
+    result = '\\documentclass{article}\n' + packages.join('\n') + '\n' + result;
+  }
+
+  if (!/\\begin\s*\{\s*document\s*\}/.test(result)) {
+    const bodyMatch = result.match(/\\(begin\{titlepage\}|tableofcontents|section\{|subsection\{|chapter\{|part\{)/);
+    if (bodyMatch) {
+      const idx = bodyMatch.index!;
+      result = result.slice(0, idx) + '\\begin{document}\n' + result.slice(idx) + '\n\\end{document}';
+    } else {
+      result += '\n\\begin{document}\n\\end{document}';
+    }
+  }
+
+  return result;
 }
 
 function closeDanglingBrackets(source: string): string {
