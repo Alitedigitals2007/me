@@ -157,9 +157,9 @@ export default function LatexTemplates({
     });
   }
 
-  async function copy(item: TexItem) {
+  async function copyRaw(item: TexItem) {
     try {
-      await navigator.clipboard.writeText(code(item));
+      await navigator.clipboard.writeText(item.tex);
       setCopied(item.tex);
       if (copyTimer.current) clearTimeout(copyTimer.current);
       copyTimer.current = setTimeout(() => setCopied(null), 1600);
@@ -185,9 +185,21 @@ export default function LatexTemplates({
       {open && (
         <div className="px-3.5 pb-3.5 space-y-3">
           <p className="text-[11px] text-muted">
-            Insert at the cursor. Wrap maths in <code className="font-mono text-accent">$…$</code> for inline or{' '}
-            <code className="font-mono text-accent">$$…$$</code> for a centred block — templates come pre-wrapped.
+            Click <span className="font-mono text-accent">insert</span> to add wrapped maths ({'$…$'} inline / {'$$…$$'} block) that renders here.{' '}
+            <span className="font-mono text-accent">⧉</span> copies the raw LaTeX source — paste it directly into Overleaf.
           </p>
+          <div className="grid grid-cols-2 gap-2 mb-2">
+            <div className="rounded bg-success/10 border border-success/20 p-1.5">
+              <p className="text-[10px] text-success font-bold mb-1">Write like this</p>
+              <p className="text-[10px] font-mono text-ink mb-0">$x^2 + y^2 = z^2$</p>
+              <p className="text-[10px] font-mono text-ink">$a \\div b$</p>
+            </div>
+            <div className="rounded bg-destructive/10 border border-destructive/20 p-1.5">
+              <p className="text-[10px] text-destructive font-bold mb-1">Not like this</p>
+              <p className="text-[10px] font-mono text-ink mb-0">x^2 + y^2 = z^2</p>
+              <p className="text-[10px] font-mono text-ink">a ÷ b</p>
+            </div>
+          </div>
           {GROUPS.map((group) => (
             <div key={group.label}>
               <p className="text-[10px] font-black uppercase tracking-widest text-muted mb-1.5">{group.label}</p>
@@ -211,14 +223,15 @@ export default function LatexTemplates({
                     </button>
                     <button
                       type="button"
-                      onClick={() => copy(item)}
-                      title={copied === item.tex ? 'Copied!' : 'Copy LaTeX'}
+                      onClick={() => copyRaw(item)}
+                      title={copied === item.tex ? 'Copied LaTeX source' : 'Copy LaTeX source (Overleaf-ready)'}
                       className={`grid place-items-center px-2 text-[11px] border-l border-line transition-colors ${
                         copied === item.tex ? 'bg-success/15 text-success' : 'text-muted hover:text-accent hover:bg-accent/5'
                       }`}
                     >
                       {copied === item.tex ? '✓' : '⧉'}
                     </button>
+                    <p className="text-[9px] font-mono text-muted leading-tight max-w-[60px] truncate">{item.tex}</p>
                   </div>
                 ))}
               </div>
