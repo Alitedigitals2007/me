@@ -352,7 +352,8 @@ export default function CourseStudio({
                           const ok = await call('lessons', 'PATCH', {
                             title: f.title, content: f.content, video_url: f.video_url, material_url: f.material_url,
                             material_name: f.material_name, order_index: Number(f.order_index) || 0,
-                            is_free_preview: f.is_free_preview, module_id: f.module_id || null
+                            is_free_preview: f.is_free_preview, module_id: f.module_id || null,
+                            attachment_url: f.attachment_url, attachment_name: f.attachment_name
                           }, l.id);
                           if (ok) setEditingLesson(null);
                         }}
