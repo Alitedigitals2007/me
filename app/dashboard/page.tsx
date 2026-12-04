@@ -1,14 +1,12 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import { ensureAcademySchema } from '@/lib/academy-schema';
 import { getCourseProgress, getNextLesson, getLessonGates, getModuleUnlockState } from '@/lib/academy';
-import { formatDateTime } from '@/lib/utils';
 import AppShell from '@/components/app/AppShell';
-import { PageHeader, Panel, StatCard, Badge, EmptyState, ui } from '@/components/app/UiKit';
+import { Panel, StatCard, Badge, EmptyState, ui } from '@/components/app/UiKit';
 
 export const metadata: Metadata = { title: 'Dashboard · ALITE Academy' };
 export const dynamic = 'force-dynamic';
@@ -89,7 +87,7 @@ async function fetchStudentData(studentId: number): Promise<DashboardData> {
       ])
     : [{ rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }];
 
-  const courseInfo: Record<number, { progress: { done: number; total: number; pct: number }; next: any; gates: any[]; modules: ModuleInfo[] }> = {};
+  const courseInfo: DashboardData['courseInfo'] = {};
   for (const e of enrollments) {
     const [progress, next, gates, moduleState] = await Promise.all([
       getCourseProgress(studentId, e.course_id),
@@ -127,6 +125,43 @@ async function fetchStudentData(studentId: number): Promise<DashboardData> {
   };
 }
 
+function ProgressRing({ pct, done, total }: { pct: number; done: number; total: number }) {
+  const r = 44;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="relative grid h-32 w-32 shrink-0 place-items-center">
+      <svg viewBox="0 0 100 100" className="h-32 w-32 -rotate-90" aria-hidden>
+        <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="8" />
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          fill="none"
+          stroke="white"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c - (c * Math.min(100, Math.max(0, pct))) / 100}
+          className="transition-all duration-700"
+        />
+      </svg>
+      <div className="absolute text-center">
+        <p className="font-display text-2xl font-extrabold tabular-nums">{pct}%</p>
+        <p className="text-[9px] font-black uppercase tracking-[0.18em] text-white/70">
+          {done}/{total} lessons
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function dueLabel(due: string | null): string {
+  if (!due) return 'No deadline';
+  const d = new Date(due);
+  const late = d < new Date();
+  return `${late ? 'Overdue · ' : 'Due '}${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}`;
+}
+
 export default async function DashboardPage() {
   const student = await getStudent();
   if (!student) redirect('/login?role=student&mode=login&next=%2Fdashboard');
@@ -139,312 +174,384 @@ export default async function DashboardPage() {
   const testsToTake = quizzes.filter((q) => !q.passed && (!q.max_attempts || (q.attempts_used || 0) < q.max_attempts));
   const lessonsDone = enrollments.reduce((n, e) => n + (courseInfo[e.course_id]?.progress.done || 0), 0);
   const totalLessons = enrollments.reduce((n, e) => n + (courseInfo[e.course_id]?.progress.total || 0), 0);
-
-  function assignmentLabel(a: any) {
-    return a.is_scored ? `max ${a.max_score}` : 'no score';
-  }
+  const overallPct = totalLessons ? Math.round((lessonsDone / totalLessons) * 100) : 0;
+  const todoCount = toSubmit.length + testsToTake.length;
 
   const firstName = student.name?.split(' ')[0] || 'Student';
-  const todoCount = toSubmit.length + testsToTake.length;
+
+  const activeEnrollment =
+    enrollments.find((e) => e.status === 'active' && courseInfo[e.course_id]?.next) ??
+    enrollments.find((e) => e.status === 'active') ??
+    enrollments[0] ??
+    null;
+  const nextUp = activeEnrollment ? courseInfo[activeEnrollment.course_id]?.next : null;
+
+  const modulesExist = enrollments.some((e) => (courseInfo[e.course_id]?.modules || []).length > 0);
+  const nextClass = classes[0] ?? null;
 
   return (
     <AppShell user={{ name: student.name }}>
-      <div className="space-y-8">
-        <PageHeader
-          eyebrow="ALITE Academy"
-          title={`Hi, ${firstName}`}
-          subtitle={`${formatDateTime(new Date().toISOString())} · ${enrollments.length} course${enrollments.length === 1 ? '' : 's'} enrolled`}
-          actions={
-            <>
-              <Link href="/academy" className={ui.btnGhost}>
-                Browse courses
-              </Link>
-              <Link href="/student/assignments" className={ui.btn}>
-                To do{todoCount > 0 ? ` (${todoCount})` : ''} →
-              </Link>
-            </>
-          }
-        />
+      <div className="space-y-6 sm:space-y-8">
+        {/* Hero */}
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-accent via-accent-2 to-[#5b21b6] p-5 text-white shadow-lift sm:p-8">
+          <span className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/15 blur-3xl" aria-hidden />
+          <span className="pointer-events-none absolute -bottom-24 -left-10 h-52 w-52 rounded-full bg-cyan-accent/25 blur-3xl" aria-hidden />
+          <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-[0.3em] text-white/70">Welcome back</p>
+              <h1 className="mt-1.5 break-words font-display text-2xl font-extrabold tracking-tight sm:text-3xl md:text-4xl">
+                Hi, {firstName} 👋
+              </h1>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/85">
+                {enrollments.length === 0
+                  ? 'Pick a course and start building real skills — lessons, assignments, tests and a certificate at the end.'
+                  : nextUp
+                    ? `You are ${overallPct}% through your lessons. Next up: ${nextUp.title}.`
+                    : 'All lessons complete — finish any outstanding work and your certificate is on the way. 🎉'}
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                {nextUp && activeEnrollment ? (
+                  <Link
+                    href={`/academy/${activeEnrollment.slug}/learn/${nextUp.id}`}
+                    className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-accent shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg"
+                  >
+                    ▶ Continue learning
+                  </Link>
+                ) : (
+                  <Link
+                    href="/academy"
+                    className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-accent shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg"
+                  >
+                    Browse courses
+                  </Link>
+                )}
+                <Link
+                  href="/student/assignments"
+                  className="rounded-full bg-white/15 px-5 py-2.5 text-sm font-semibold text-white ring-1 ring-white/25 transition-all hover:bg-white/20"
+                >
+                  My work{todoCount > 0 ? ` · ${todoCount}` : ''}
+                </Link>
+              </div>
+            </div>
+            <div className="mx-auto sm:mx-0">
+              <ProgressRing pct={overallPct} done={lessonsDone} total={totalLessons} />
+            </div>
+          </div>
+        </section>
 
-        {/* Stat cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <StatCard label="Courses enrolled" value={enrollments.length} icon="📚" href="/academy" />
+        {/* Stats */}
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <StatCard label="Enrolled courses" value={enrollments.length} icon="📚" href="/academy" />
           <StatCard label="Lessons completed" value={`${lessonsDone} / ${totalLessons}`} icon="✅" />
           <StatCard label="Assignments pending" value={toSubmit.length} icon="📝" href="/student/assignments" alert={toSubmit.length > 0} />
           <StatCard label="Tests to take" value={testsToTake.length} icon="🧪" href="/student/assignments" alert={testsToTake.length > 0} />
         </div>
 
-        {/* Quick start — continue where you left off */}
-        <Panel title="Quick start" subtitle="Pick up where you left off">
-          {enrollments.length === 0 ? (
+        {enrollments.length === 0 ? (
+          <Panel>
             <EmptyState
-              icon="📚"
-              title="Not enrolled in any course yet"
-              hint="Browse the academy and enroll to start learning."
+              icon="🧭"
+              title="Your learning journey starts here"
+              hint="Enroll in a course to see lessons, assignments and progress on this dashboard."
               action={
                 <Link href="/academy" className={ui.btn}>
-                  Browse the Academy →
+                  Explore the Academy →
                 </Link>
               }
             />
-          ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {enrollments.map((e) => {
-                const info = courseInfo[e.course_id];
-                const p = info?.progress || { done: 0, total: 0, pct: 0 };
-                return (
-                  <Link
-                    key={e.course_id}
-                    href={`/academy/${e.slug}`}
-                    className="rounded-2xl bg-paper ring-1 ring-line p-5 hover:ring-accent/40 hover:shadow-card transition-all group"
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <Badge tone={e.status === 'completed' ? 'success' : 'accent'}>
-                        {e.status === 'completed' ? 'Completed' : 'Active'}
-                      </Badge>
-                      {e.image_url && <img src={e.image_url} alt="" className="w-9 h-9 rounded-lg object-cover ring-1 ring-line shrink-0" />}
-                    </div>
-                    <h3 className="font-display font-bold text-base group-hover:text-accent transition-colors">{e.title}</h3>
-                    <div className="mt-3 h-1.5 rounded-full bg-ink/10 overflow-hidden">
-                      <div className="h-full bg-gradient-to-r from-accent to-cyan-accent transition-all" style={{ width: `${p.pct}%` }} />
-                    </div>
-                    <p className="text-[11px] text-muted mt-1.5 tabular-nums">{p.done}/{p.total} lessons · {p.pct}%</p>
-                    {info?.next && (
-                      <span className="inline-block mt-3 text-xs font-semibold text-accent">
-                        Continue: {info.next.title} →
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </Panel>
-
-        {/* To do now */}
-        <Panel title="To do now" subtitle="Assignments and tests that need your attention">
-          {toSubmit.length === 0 && testsToTake.length === 0 && underReview.length === 0 ? (
-            <EmptyState icon="🎉" title="All caught up!" hint="No assignments to submit and no tests to take right now." />
-          ) : (
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div className="rounded-2xl bg-paper ring-1 ring-line p-4">
-                <h3 className="text-xs font-black uppercase tracking-widest text-amber-700 mb-4 flex items-center gap-2">
-                  <span>📝</span> Submit assignments ({toSubmit.length})
-                </h3>
-                {toSubmit.length === 0 ? (
-                  <p className="text-sm text-muted text-center py-8">Nothing to submit — you are all caught up.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {toSubmit.map((a) => (
-                      <div key={a.id} className="rounded-xl bg-card ring-1 ring-line p-3 hover:ring-accent/50 transition-all group">
-                        <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
-                          <Badge tone="accent">{a.course_title}</Badge>
-                          <span className="text-xs text-muted">{a.due_at ? `Due ${new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}` : 'No deadline'}</span>
-                        </div>
-                        <h4 className="font-display font-bold text-sm group-hover:text-accent transition-colors">{a.title}</h4>
-                        {a.instructions && <p className="text-[11px] text-muted mt-1 whitespace-pre-wrap break-words line-clamp-2"><LatexText text={a.instructions} /></p>}
-                        <p className="text-[11px] text-muted mt-2">{a.max_submissions ? `${a.max_submissions} submission${a.max_submissions === 1 ? '' : 's'} allowed` : 'Unlimited'} · {assignmentLabel(a)}</p>
-                        <Link href={`/student/assignments#assignment-${a.id}`} className="inline-block mt-3 bg-gradient-cta text-white text-[11px] font-bold px-4 py-2 rounded-full hover:-translate-y-0.5 transition-all">
-                          Submit →
-                        </Link>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-2xl bg-paper ring-1 ring-line p-4">
-                <h3 className="text-xs font-black uppercase tracking-widest text-cyan-700 mb-4 flex items-center gap-2">
-                  <span>🧪</span> Tests to take ({testsToTake.length})
-                </h3>
-                {testsToTake.length === 0 ? (
-                  <p className="text-sm text-muted text-center py-8">No tests left to take right now.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {testsToTake.map((q) => (
-                      <div key={q.id} className="rounded-xl bg-card ring-1 ring-line p-3 hover:ring-accent/50 transition-all group">
-                        <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
-                          <Badge tone="accent">{q.course_title}</Badge>
-                          {q.is_final_exam && <Badge tone="success">Final exam</Badge>}
-                        </div>
-                        <h4 className="font-display font-bold text-sm group-hover:text-accent transition-colors">{q.title}</h4>
-                        <p className="text-xs text-muted mt-1">
-                          {q.is_scored ? `Pass mark ${q.pass_pct}%` : 'No score — complete it'}
-                          {q.attempted_at && ` · last ${q.score}/${q.total}`}
-                          {q.max_attempts ? ` · ${q.max_attempts - (q.attempts_used || 0)} left` : ''}
-                        </p>
-                        <Link href={`/academy/${q.course_slug}/quiz/${q.id}`} className="inline-block mt-3 bg-gradient-cta text-white text-[11px] font-bold px-4 py-2 rounded-full hover:-translate-y-0.5 transition-all">
-                          {q.attempted_at ? 'Try again' : 'Take test'} →
-                        </Link>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {underReview.length > 0 && (
-                <div className="sm:col-span-2 rounded-2xl bg-amber-500/5 ring-1 ring-amber-500/25 p-5">
-                  <h3 className="text-xs font-black uppercase tracking-widest text-amber-700 mb-3">Waiting for review ({underReview.length})</h3>
-                  <div className="space-y-3">
-                    {underReview.map((a) => (
-                      <div key={a.id} className="rounded-xl bg-card ring-1 ring-line p-4">
-                        <div className="flex flex-wrap items-start justify-between gap-2 mb-1.5">
-                          <Badge tone="accent">{a.course_title}</Badge>
-                          <Badge tone="warning">Submitted</Badge>
-                          <span className="text-xs text-muted ml-auto">{new Date(a.submitted_at).toLocaleDateString('en-GB')}</span>
-                        </div>
-                        <h4 className="font-display font-bold text-sm">{a.title}</h4>
-                        {a.sub_content && <p className="text-[11px] text-muted mt-1 whitespace-pre-wrap break-words line-clamp-2">{a.sub_content}</p>}
-                        {a.sub_file && (
-                          <a href={a.sub_file} target="_blank" rel="noopener noreferrer" className="text-[11px] text-accent font-semibold underline mt-1 inline-block">📎 Attached file</a>
+          </Panel>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-3">
+            {/* Main column */}
+            <div className="space-y-6 lg:col-span-2">
+              <Panel title="Continue learning" subtitle="Pick up where you left off">
+                <div className="space-y-3">
+                  {enrollments.map((e) => {
+                    const info = courseInfo[e.course_id];
+                    const p = info?.progress || { done: 0, total: 0, pct: 0 };
+                    const next = info?.next;
+                    const href = next
+                      ? `/academy/${e.slug}/learn/${next.id}`
+                      : `/academy/${e.slug}`;
+                    return (
+                      <div
+                        key={e.course_id}
+                        className="flex flex-col gap-3 rounded-2xl bg-paper p-3.5 ring-1 ring-line transition-all hover:ring-accent/40 sm:flex-row sm:items-center"
+                      >
+                        {e.image_url ? (
+                          <img
+                            src={e.image_url}
+                            alt=""
+                            className="h-24 w-full rounded-xl object-cover ring-1 ring-line sm:h-14 sm:w-20"
+                          />
+                        ) : (
+                          <span className="hidden h-14 w-20 shrink-0 place-items-center rounded-xl bg-accent/10 text-xl sm:grid">
+                            📘
+                          </span>
                         )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </Panel>
-
-        {/* Module unlocks */}
-        <Panel title="Module unlocks" subtitle="Pass a module's test and submit its assignment to open the next module">
-          {enrollments.length === 0 || enrollments.every((e) => !(courseInfo[e.course_id]?.modules || []).length) ? (
-            <EmptyState icon="🔓" title="No modules yet" hint="Modules show up here once your course is split into sections." />
-          ) : (
-            <div className="space-y-5">
-              {enrollments.map((e) => {
-                const mods = courseInfo[e.course_id]?.modules || [];
-                if (!mods.length) return null;
-                return (
-                  <div key={e.course_id}>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-xs font-black uppercase tracking-widest text-accent">{e.title}</p>
-                      <Link href={`/academy/${e.slug}#module-${mods[0].id}`} className="text-[11px] font-semibold text-accent hover:underline">
-                        Open course →
-                      </Link>
-                    </div>
-                    <div className="mt-2 space-y-2">
-                      {mods.map((m, i) => (
-                        <div key={m.id} className="rounded-xl bg-paper ring-1 ring-line px-4 py-3">
+                        <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold">{m.title}</span>
-                            <Badge tone={m.locked ? 'warning' : 'success'} className="ml-auto">
-                              {m.locked ? '🔒 Locked' : 'Open'}
+                            <p className="min-w-0 truncate font-display text-sm font-bold sm:text-base">{e.title}</p>
+                            <Badge tone={e.status === 'completed' ? 'success' : 'accent'}>
+                              {e.status === 'completed' ? 'Completed' : 'Active'}
                             </Badge>
                           </div>
-                          {m.requirements.length > 0 ? (
-                            <ul className="mt-1.5 space-y-0.5 text-xs text-muted">
-                              {m.requirements.map((r) => (
-                                <li key={r.key} className={r.satisfied ? 'text-emerald-600' : ''}>
-                                  {r.satisfied ? '✓' : '•'} {r.kind === 'quiz' ? 'Pass' : 'Submit'} “{r.title}” — {r.detail}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="text-xs text-muted mt-1">
-                              {i === mods.length - 1 ? 'Last module — nothing to unlock after it.' : 'No prerequisites — always open.'}
-                            </p>
-                          )}
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/10">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-accent to-cyan-accent transition-all"
+                              style={{ width: `${p.pct}%` }}
+                            />
+                          </div>
+                          <p className="mt-1.5 text-[11px] text-muted tabular-nums">
+                            {p.done}/{p.total} lessons · {p.pct}%
+                            {next ? ` · Next: ${next.title}` : ' · Curriculum complete'}
+                          </p>
                         </div>
+                        <Link
+                          href={href}
+                          className="shrink-0 rounded-full bg-card px-4 py-2 text-center text-xs font-bold text-accent ring-1 ring-line transition-all hover:bg-accent hover:text-white hover:ring-accent"
+                        >
+                          {next ? 'Continue' : 'Review'} →
+                        </Link>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Panel>
+
+              <Panel
+                title="To do now"
+                subtitle="Assignments and tests that need your attention"
+                actions={
+                  todoCount > 0 ? (
+                    <Link href="/student/assignments" className={ui.btnSoft}>
+                      Open my work
+                    </Link>
+                  ) : undefined
+                }
+              >
+                {todoCount === 0 && underReview.length === 0 ? (
+                  <EmptyState icon="🎉" title="All caught up!" hint="No assignments to submit and no tests to take right now." />
+                ) : (
+                  <div className="space-y-5">
+                    <div>
+                      <p className="mb-1 text-[10px] font-black uppercase tracking-[0.18em] text-amber-700">
+                        📝 Assignments to submit ({toSubmit.length})
+                      </p>
+                      {toSubmit.length === 0 ? (
+                        <p className="py-3 text-sm text-muted">Nothing to submit.</p>
+                      ) : (
+                        <div className="divide-y divide-line/70">
+                          {toSubmit.map((a) => (
+                            <Link
+                              key={a.id}
+                              href={`/student/assignments#assignment-${a.id}`}
+                              className="group flex items-start gap-3 py-3"
+                            >
+                              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-500/10 text-base">📝</span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold transition-colors group-hover:text-accent">{a.title}</p>
+                                <p className="mt-0.5 truncate text-[11px] text-muted">
+                                  {a.course_title} · {dueLabel(a.due_at)}
+                                  {a.max_score ? ` · max ${a.max_score}` : ''}
+                                </p>
+                              </div>
+                              <span className="shrink-0 pt-0.5 text-[11px] font-bold text-accent">Submit →</span>
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <p className="mb-1 text-[10px] font-black uppercase tracking-[0.18em] text-cyan-700">
+                        🧪 Tests to take ({testsToTake.length})
+                      </p>
+                      {testsToTake.length === 0 ? (
+                        <p className="py-3 text-sm text-muted">No tests waiting.</p>
+                      ) : (
+                        <div className="divide-y divide-line/70">
+                          {testsToTake.map((q) => (
+                            <Link
+                              key={q.id}
+                              href={`/academy/${q.course_slug}/quiz/${q.id}`}
+                              className="group flex items-start gap-3 py-3"
+                            >
+                              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-cyan-500/10 text-base">🧪</span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold transition-colors group-hover:text-accent">
+                                  {q.title}
+                                  {q.is_final_exam ? ' · Final exam' : ''}
+                                </p>
+                                <p className="mt-0.5 truncate text-[11px] text-muted">
+                                  {q.course_title} · {q.is_scored ? `pass mark ${q.pass_pct}%` : 'no score'}
+                                  {q.max_attempts ? ` · ${q.max_attempts - (q.attempts_used || 0)} left` : ''}
+                                </p>
+                              </div>
+                              <span className="shrink-0 pt-0.5 text-[11px] font-bold text-accent">
+                                {q.attempted_at ? 'Retry →' : 'Take →'}
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {underReview.length > 0 && (
+                      <div className="rounded-xl bg-amber-500/5 p-3 ring-1 ring-amber-500/20">
+                        <p className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-700">
+                          ⏳ Waiting for review ({underReview.length})
+                        </p>
+                        <div className="mt-1 space-y-1">
+                          {underReview.map((a) => (
+                            <div key={a.id} className="flex flex-wrap items-center gap-x-2 text-xs">
+                              <span className="min-w-0 truncate font-semibold">{a.title}</span>
+                              <span className="text-muted">· {a.course_title}</span>
+                              {a.sub_file && (
+                                <a
+                                  href={a.sub_file}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-semibold text-accent underline"
+                                >
+                                  📎 file
+                                </a>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </Panel>
+            </div>
+
+            {/* Side column */}
+            <div className="space-y-6">
+              <Panel title="Next live class" subtitle="Join from anywhere">
+                {nextClass ? (
+                  <div className="space-y-3">
+                    <div className="flex items-start gap-3">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cyan-500/10 text-lg">🎥</span>
+                      <div className="min-w-0">
+                        <p className="break-words text-sm font-bold">{nextClass.title}</p>
+                        <p className="mt-0.5 text-xs text-muted">
+                          {nextClass.course_title}
+                          <br />
+                          {new Date(nextClass.starts_at).toLocaleString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {nextClass.join_url && (
+                        <a href={nextClass.join_url} target="_blank" rel="noopener noreferrer" className={ui.btnSoft}>
+                          Join class
+                        </a>
+                      )}
+                      {nextClass.recording_url && (
+                        <a href={nextClass.recording_url} target="_blank" rel="noopener noreferrer" className={ui.iconBtn}>
+                          Recording
+                        </a>
+                      )}
+                    </div>
+                    {classes.length > 1 && (
+                      <p className="text-[11px] text-muted">+{classes.length - 1} more upcoming</p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="py-2 text-sm text-muted">No live classes scheduled.</p>
+                )}
+              </Panel>
+
+              <div id="certificates" className="scroll-mt-24">
+                <Panel title="Certificates" subtitle="Your achievements">
+                  {certs.length === 0 ? (
+                    <div className="py-2">
+                      <p className="text-sm text-muted">No certificates yet.</p>
+                      <p className="mt-1 text-[11px] text-muted">
+                        Complete all lessons and pass the final exam to earn one.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {certs.map((c) => (
+                        <a
+                          key={c.code}
+                          href={`/certificates/${c.code}`}
+                          target="_blank"
+                          className="group flex items-center gap-3 rounded-xl bg-gradient-to-br from-accent/[0.08] via-paper to-cyan-accent/[0.06] p-3 ring-1 ring-line transition-all hover:ring-accent/40"
+                        >
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-lg ring-1 ring-line">🏅</span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold group-hover:text-accent">{c.title}</p>
+                            <p className="text-[10px] text-muted">
+                              {new Date(c.issued_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                            </p>
+                          </div>
+                          <span className="text-xs text-accent">→</span>
+                        </a>
                       ))}
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Panel>
+                  )}
+                </Panel>
+              </div>
 
-        {/* My courses */}
-        <Panel title="My courses" subtitle="Your enrolled courses">
-          {enrollments.length === 0 ? (
-            <EmptyState
-              icon="📚"
-              title="No courses yet"
-              hint="Enroll in a course and it appears here with your progress."
-              action={
-                <Link href="/academy" className={ui.btn}>
-                  Browse the Academy →
-                </Link>
-              }
-            />
-          ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {enrollments.map((e) => {
-                const p = courseInfo[e.course_id]?.progress || { done: 0, total: 0, pct: 0 };
-                return (
-                  <Link key={e.course_id} href={`/academy/${e.slug}`} className="group rounded-2xl bg-card ring-1 shadow-card overflow-hidden hover:shadow-lift transition-all block">
-                    {e.image_url && (
-                      <div className="aspect-video bg-paper overflow-hidden">
-                        <img src={e.image_url} alt={e.title} className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500" />
-                      </div>
-                    )}
-                    <div className="p-5">
-                      <Badge tone={e.status === 'completed' ? 'success' : 'accent'}>
-                        {e.status === 'completed' ? 'Completed' : 'Enrolled'}
-                      </Badge>
-                      <h3 className="font-display font-bold mt-2.5 group-hover:text-accent transition-colors">{e.title}</h3>
-                      <div className="mt-3 h-2 rounded-full bg-ink/10 overflow-hidden">
-                        <div className="h-full bg-gradient-to-r from-accent to-cyan-accent transition-all" style={{ width: `${p.pct}%` }} />
-                      </div>
-                      <p className="text-xs text-muted mt-1.5 tabular-nums">{p.done}/{p.total} lessons · {p.pct}%</p>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </Panel>
-
-        {/* Certificates */}
-        <Panel title="Certificates" subtitle="Your issued certificates">
-          {certs.length === 0 ? (
-            <EmptyState icon="🏅" title="No certificates yet" hint="Finish all lessons, complete your assignments, and pass the final exam — then your certificate appears here." />
-          ) : (
-            <div className="grid sm:grid-cols-2 gap-5">
-              {certs.map((c) => (
-                <a key={c.code} href={`/certificates/${c.code}`} target="_blank" className="group rounded-2xl bg-gradient-to-br from-accent/[0.08] via-card to-cyan-accent/[0.06] ring-1 ring-line p-6 hover:ring-accent/40 hover:shadow-lift transition-all block">
-                  <p className="text-xs font-black uppercase tracking-widest text-accent">Certificate of completion</p>
-                  <h3 className="font-display font-bold text-lg mt-1 group-hover:text-accent transition-colors">{c.title}</h3>
-                  <p className="text-xs text-muted mt-2">Issued {new Date(c.issued_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })} · {c.code}</p>
-                  <span className="inline-block text-sm font-semibold text-accent mt-3">View & print →</span>
-                </a>
-              ))}
-            </div>
-          )}
-        </Panel>
-
-        {/* Live classes */}
-        <Panel title="Upcoming live classes" subtitle="Join scheduled sessions">
-          {classes.length === 0 ? (
-            <EmptyState icon="🎥" title="No live classes scheduled" hint="Sessions for your courses will show up here with join links." />
-          ) : (
-            <div className="space-y-3">
-              {classes.map((s) => (
-                <div key={s.id} className="rounded-2xl bg-paper ring-1 ring-line p-4 flex flex-wrap items-center gap-4 hover:ring-accent/40 transition-all">
-                  <span className="grid place-items-center w-10 h-10 rounded-xl bg-card ring-1 ring-line text-lg shrink-0">🎥</span>
-                  <div className="min-w-0">
-                    <p className="font-display font-bold text-sm">{s.title}</p>
-                    <p className="text-xs text-muted mt-0.5">{s.course_title} · {new Date(s.starts_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+              {modulesExist && (
+                <Panel title="Module unlocks" subtitle="What opens the next section">
+                  <div className="space-y-4">
+                    {enrollments.map((e) => {
+                      const mods = courseInfo[e.course_id]?.modules || [];
+                      if (!mods.length) return null;
+                      return (
+                        <div key={e.course_id}>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="min-w-0 truncate text-[10px] font-black uppercase tracking-[0.16em] text-accent">
+                              {e.title}
+                            </p>
+                            <Link href={`/academy/${e.slug}#module-${mods[0].id}`} className="shrink-0 text-[11px] font-semibold text-accent hover:underline">
+                              Open →
+                            </Link>
+                          </div>
+                          <div className="mt-1.5 space-y-1.5">
+                            {mods.map((m) => (
+                              <div key={m.id} className="rounded-lg bg-paper px-3 py-2 ring-1 ring-line">
+                                <div className="flex items-center gap-2">
+                                  <span className="min-w-0 truncate text-xs font-semibold">{m.title}</span>
+                                  <span
+                                    className={`ml-auto shrink-0 text-[10px] font-black uppercase tracking-wider ${
+                                      m.locked ? 'text-amber-600' : 'text-emerald-600'
+                                    }`}
+                                  >
+                                    {m.locked ? '🔒 Locked' : '✓ Open'}
+                                  </span>
+                                </div>
+                                {m.requirements.length > 0 && (
+                                  <ul className="mt-1 space-y-0.5 text-[11px] text-muted">
+                                    {m.requirements.map((r) => (
+                                      <li key={r.key} className={r.satisfied ? 'text-emerald-600' : ''}>
+                                        {r.satisfied ? '✓' : '•'} {r.kind === 'quiz' ? 'Pass' : 'Submit'} “{r.title}”
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div className="ml-auto flex gap-2">
-                    {s.join_url && (
-                      <a href={s.join_url} target="_blank" rel="noopener noreferrer" className={ui.btn}>
-                        Join class
-                      </a>
-                    )}
-                    {s.recording_url && (
-                      <a href={s.recording_url} target="_blank" rel="noopener noreferrer" className={ui.btnGhost}>
-                        Recording
-                      </a>
-                    )}
-                  </div>
-                </div>
-              ))}
+                </Panel>
+              )}
             </div>
-          )}
-        </Panel>
+          </div>
+        )}
       </div>
     </AppShell>
   );

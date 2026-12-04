@@ -128,7 +128,7 @@ export function PageHeader({ eyebrow, title, subtitle, actions }: PageHeaderProp
         {eyebrow && (
           <p className="text-[11px] font-black uppercase tracking-[0.25em] text-accent mb-1.5">{eyebrow}</p>
         )}
-        <h1 className="font-display font-extrabold text-2xl md:text-4xl tracking-tight text-ink break-words">
+        <h1 className="font-display font-extrabold text-2xl sm:text-3xl md:text-4xl tracking-tight text-ink break-words">
           {title}
         </h1>
         {subtitle && <p className="text-sm text-muted mt-1.5 max-w-2xl">{subtitle}</p>}
@@ -151,7 +151,7 @@ export function Panel({ title, subtitle, actions, children, className = '', body
   return (
     <section className={`${ui.panel} overflow-hidden ${className}`}>
       {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5 pb-4 border-b border-line/70">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 border-b border-line/70 sm:px-6 sm:pt-5 sm:pb-4">
           <div className="min-w-0">
             {title && <h2 className="font-display font-bold text-base text-ink truncate">{title}</h2>}
             {subtitle && <p className="text-xs text-muted mt-0.5">{subtitle}</p>}
@@ -159,7 +159,7 @@ export function Panel({ title, subtitle, actions, children, className = '', body
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      <div className={`p-6 ${bodyClassName}`}>{children}</div>
+      <div className={`p-4 sm:p-6 ${bodyClassName}`}>{children}</div>
     </section>
   );
 }
@@ -184,7 +184,7 @@ export function StatCard({ label, value, icon, hint, href, alert, bar }: StatCar
         <span className="text-[10px] font-black uppercase tracking-widest text-muted leading-snug">{label}</span>
         {icon && <span className="text-lg leading-none opacity-80">{icon}</span>}
       </div>
-      <p className={`font-display font-extrabold text-2xl md:text-3xl mt-2 tabular-nums ${alert ? 'text-danger' : 'text-ink'}`}>
+      <p className={`font-display font-extrabold text-xl sm:text-2xl md:text-3xl mt-2 tabular-nums ${alert ? 'text-danger' : 'text-ink'}`}>
         {value}
       </p>
       {alert ? (
@@ -194,7 +194,7 @@ export function StatCard({ label, value, icon, hint, href, alert, bar }: StatCar
       ) : null}
     </>
   );
-  const cls = `relative overflow-hidden rounded-2xl bg-card ring-1 shadow-card p-5 transition-all ${
+  const cls = `relative overflow-hidden rounded-2xl bg-card ring-1 shadow-card p-4 sm:p-5 transition-all ${
     href ? 'hover:-translate-y-0.5 hover:shadow-lift group ' : ''
   }${alert ? 'ring-danger/40' : 'ring-line'}`;
   return href ? (
@@ -216,7 +216,7 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon = '📭', title, hint, action, className = '' }: EmptyStateProps) {
   return (
-    <div className={`flex flex-col items-center justify-center text-center rounded-2xl bg-paper ring-1 ring-dashed ring-line px-6 py-14 ${className}`}>
+    <div className={`flex flex-col items-center justify-center text-center rounded-2xl bg-paper ring-1 ring-dashed ring-line px-4 py-10 sm:px-6 sm:py-14 ${className}`}>
       <span className="text-3xl mb-3 opacity-70" aria-hidden>{icon}</span>
       <p className="font-display font-bold text-ink">{title}</p>
       {hint && <p className="text-sm text-muted mt-1 max-w-sm">{hint}</p>}

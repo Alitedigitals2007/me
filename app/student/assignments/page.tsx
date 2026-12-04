@@ -8,7 +8,7 @@ import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import { ensureAcademySchema } from '@/lib/academy-schema';
 import { getModuleUnlockState } from '@/lib/academy';
-import { formatDateTime } from '@/lib/utils';
+import AppShell from '@/components/app/AppShell';
 import { PageHeader, Panel, StatCard, Badge, EmptyState } from '@/components/app/UiKit';
 
 export const metadata: Metadata = { title: 'Assignments & Tests · Student Dashboard' };
@@ -108,84 +108,85 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
   const completedTests = quizzes.filter((q) => q.passed);
 
   return (
-    <div className="space-y-8">
-      <PageHeader
-        eyebrow="ALITE Academy"
-        title="My work"
-        subtitle={`${formatDateTime(new Date().toISOString())} · ${toSubmit.length} to submit · ${testsToTake.length} to take`}
-        actions={
-          <Link href="/dashboard" className="rounded-full ring-1 ring-line px-5 py-2.5 text-xs font-semibold text-muted hover:text-ink hover:ring-accent/50 transition-all">
-            ← Dashboard
+    <AppShell user={{ name: student.name }}>
+      <div className="space-y-6 sm:space-y-8">
+        <PageHeader
+          eyebrow="ALITE Academy"
+          title="My work"
+          subtitle={`${toSubmit.length} to submit · ${testsToTake.length} to take · ${underReview.length} waiting for review`}
+          actions={
+            <Link href="/dashboard" className="rounded-full ring-1 ring-line px-4 py-2 text-xs font-semibold text-muted hover:text-ink hover:ring-accent/50 transition-all">
+              ← Dashboard
+            </Link>
+          }
+        />
+
+        {/* Summary cards */}
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <StatCard label="To submit" value={toSubmit.length} icon="📝" hint="Awaiting your answer" alert={toSubmit.length > 0} />
+          <StatCard label="Waiting review" value={underReview.length} icon="⏳" hint="Submitted, being graded" />
+          <StatCard label="Graded" value={graded.length} icon="✅" hint="Assignments with scores" />
+          <StatCard label="Tests done" value={completedTests.length} icon="🧪" hint="Quizzes completed" />
+        </div>
+
+        {/* Tabs */}
+        <div className="flex gap-1 overflow-x-auto rounded-xl bg-paper ring-1 ring-line p-1">
+          <Link
+            href="/student/assignments"
+            className={`shrink-0 px-4 sm:px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
+              activeTab === 'all' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink'
+            }`}
+          >
+            All ({assignments.length + quizzes.length})
           </Link>
-        }
-      />
+          <Link
+            href="/student/assignments?tab=submissions"
+            className={`shrink-0 px-4 sm:px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
+              activeTab === 'submissions' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink'
+            }`}
+          >
+            Assignments ({assignments.length})
+          </Link>
+          <Link
+            href="/student/assignments?tab=tests"
+            className={`shrink-0 px-4 sm:px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
+              activeTab === 'tests' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink'
+            }`}
+          >
+            Tests ({quizzes.length})
+          </Link>
+        </div>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="To submit" value={toSubmit.length} icon="📝" hint="Awaiting your answer" alert={toSubmit.length > 0} />
-        <StatCard label="Waiting review" value={underReview.length} icon="⏳" hint="Submitted, being graded" />
-        <StatCard label="Graded" value={graded.length} icon="✅" hint="Assignments with scores" />
-        <StatCard label="Tests done" value={completedTests.length} icon="🧪" hint="Quizzes completed" />
-      </div>
-
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-1 rounded-xl bg-paper ring-1 ring-line p-1">
-        <Link
-          href="/student/assignments"
-          className={`px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
-            activeTab === 'all' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink'
-          }`}
-        >
-          All ({assignments.length + quizzes.length})
-        </Link>
-        <Link
-          href="/student/assignments?tab=submissions"
-          className={`px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
-            activeTab === 'submissions' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink'
-          }`}
-        >
-          Assignments ({assignments.length})
-        </Link>
-        <Link
-          href="/student/assignments?tab=tests"
-          className={`px-5 py-2.5 rounded-full text-xs font-semibold transition-all ${
-            activeTab === 'tests' ? 'bg-card shadow-sm text-ink' : 'text-muted hover:text-ink'
-          }`}
-        >
-          Tests ({quizzes.length})
-        </Link>
-      </div>
-
-      {/* Assignments section */}
-      {activeTab !== 'tests' && (
-        <Panel title="Assignments" subtitle="Submit your answers and attach files">
-          {assignments.length === 0 ? (
-            <EmptyState icon="📝" title="No assignments yet" hint="Enroll in a course to see assignments here." />
-          ) : (
-            <div className="space-y-4">
-              {assignments.map((a) => (
-                <div key={a.id} id={`assignment-${a.id}`} className="rounded-2xl bg-paper ring-1 ring-line p-5 hover:ring-accent/40 transition-all scroll-mt-24">
-                  <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone="accent">{a.course_title}</Badge>
-                      {!a.sub_status && <Badge tone="warning">To submit</Badge>}
-                      {a.sub_status === 'pending' && <Badge tone="warning">Submitted</Badge>}
-                      {a.sub_status === 'graded' && <Badge tone="success">Graded</Badge>}
-                      {a.required_for_next_lesson && <Badge tone="cyan">Gates next</Badge>}
-                      {a.required_for_next_module && <Badge tone="warning">Gates next module</Badge>}
-                      {a.module_title && <Badge tone="neutral">{a.module_title}</Badge>}
-                      {isLocked(a) && <Badge tone="warning">🔒 Locked</Badge>}
+        {/* Assignments section */}
+        {activeTab !== 'tests' && (
+          <Panel title="Assignments" subtitle="Submit your answers and attach files">
+            {assignments.length === 0 ? (
+              <EmptyState icon="📝" title="No assignments yet" hint="Enroll in a course to see assignments here." />
+            ) : (
+              <div className="space-y-4">
+                {assignments.map((a) => (
+                  <div key={a.id} id={`assignment-${a.id}`} className="rounded-2xl bg-paper ring-1 ring-line p-4 sm:p-5 hover:ring-accent/40 transition-all scroll-mt-24">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-y-2 mb-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="accent">{a.course_title}</Badge>
+                        {!a.sub_status && <Badge tone="warning">To submit</Badge>}
+                        {a.sub_status === 'pending' && <Badge tone="warning">Submitted</Badge>}
+                        {a.sub_status === 'graded' && <Badge tone="success">Graded</Badge>}
+                        {a.required_for_next_lesson && <Badge tone="cyan">Gates next</Badge>}
+                        {a.required_for_next_module && <Badge tone="warning">Gates next module</Badge>}
+                        {a.module_title && <Badge tone="neutral">{a.module_title}</Badge>}
+                        {isLocked(a) && <Badge tone="warning">🔒 Locked</Badge>}
+                      </div>
+                      <div className="text-left sm:ml-auto sm:text-right">
+                        {a.due_at && (
+                          <p className={`text-xs font-bold ${new Date(a.due_at) < new Date() ? 'text-danger' : 'text-muted'}`}>
+                            {new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-muted">{a.is_scored ? `max ${a.max_score}` : 'no score'} · {a.max_submissions ? `${a.max_submissions} max` : 'unlimited'} submissions</p>
+                      </div>
                     </div>
-                    <div className="ml-auto text-right">
-                      {a.due_at && (
-                        <p className={`text-xs font-bold ${new Date(a.due_at) < new Date() ? 'text-danger' : 'text-muted'}`}>
-                          {new Date(a.due_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
-                        </p>
-                      )}
-                      <p className="text-[11px] text-muted">{a.is_scored ? `max ${a.max_score}` : 'no score'} · {a.max_submissions ? `${a.max_submissions} max` : 'unlimited'} submissions</p>
-                    </div>
-                  </div>
-                  <h3 className="font-display font-bold text-lg mb-2">{a.title}</h3>
+                    <h3 className="font-display font-bold text-base sm:text-lg mb-2 break-words">{a.title}</h3>
                   {a.instructions && (
                     <div className="rounded-xl bg-card ring-1 ring-line p-4 mb-4">
                       <p className="text-xs font-black uppercase tracking-widest text-accent mb-2">Instructions</p>
@@ -255,8 +256,8 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
                 const alreadyTaken = q.passed || q.attempted_at;
                 const canTake = testsToTake.some((t) => t.id === q.id);
                 return (
-                  <div key={q.id} className="rounded-2xl bg-paper ring-1 ring-line p-5 hover:ring-accent/40 transition-all">
-                    <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+                  <div key={q.id} className="rounded-2xl bg-paper ring-1 ring-line p-4 sm:p-5 hover:ring-accent/40 transition-all">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-y-2 mb-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge tone="accent">{q.course_title}</Badge>
                         {q.is_final_exam && <Badge tone="success">Final exam</Badge>}
@@ -266,14 +267,14 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
                         {q.module_title && <Badge tone="neutral">{q.module_title}</Badge>}
                         {isLocked(q) && <Badge tone="warning">🔒 Locked</Badge>}
                       </div>
-                      <div className="ml-auto text-right">
+                      <div className="text-left sm:ml-auto sm:text-right">
                         <p className="text-[11px] text-muted">
                           {q.is_scored ? `Pass mark ${q.pass_pct}%` : 'No score'}
                           {q.max_attempts ? ` · ${q.max_attempts - (q.attempts_used || 0)} attempt${q.max_attempts - (q.attempts_used || 0) === 1 ? '' : 's'} left` : ''}
                         </p>
                       </div>
                     </div>
-                    <h3 className="font-display font-bold text-lg mb-1">{q.title}</h3>
+                    <h3 className="font-display font-bold text-base sm:text-lg mb-1 break-words">{q.title}</h3>
                     <p className="text-sm text-muted mb-4">
                       {q.questions?.length ? `${q.questions.length} questions` : 'No questions yet'} ·
                       {q.lesson_id ? `Lesson: ${q.lesson_id}` : 'Course-wide'}
@@ -340,6 +341,7 @@ export default async function StudentAssignmentsPage({ searchParams }: { searchP
           )}
         </Panel>
       )}
-    </div>
+      </div>
+    </AppShell>
   );
 }

@@ -7,8 +7,81 @@ import LatexText from '@/components/academy/LatexText';
 import getPool from '@/lib/db';
 import { getStudent } from '@/lib/student-session';
 import { getCourseBySlug, getLesson, getAllLessons, getCurriculum, getEnrollment, isEnrollmentActive, lessonUnlocked, embedVideoUrl, getLessonGates, getModuleUnlockState } from '@/lib/academy';
+import type { Lesson, ModuleUnlockState } from '@/lib/academy';
 import AppShell from '@/components/app/AppShell';
 import { PageHeader, Panel, Badge, EmptyState, ui } from '@/components/app/UiKit';
+
+function CurriculumList({
+  courseSlug,
+  curriculum,
+  moduleState,
+  blockedLessons,
+  doneSet,
+  currentLessonId
+}: {
+  courseSlug: string;
+  curriculum: { id: number; title: string; lessons: Lesson[] }[];
+  moduleState: ModuleUnlockState;
+  blockedLessons: Set<number>;
+  doneSet: Set<number>;
+  currentLessonId: number;
+}) {
+  return (
+    <div className="space-y-4">
+      {curriculum.map((m) => {
+        const state = moduleState.modules.find((s) => s.id === m.id);
+        const moduleLessonsDone = m.lessons.every((l) => doneSet.has(l.id));
+        return (
+          <div key={m.id}>
+            <p className="mb-1.5 px-1 text-[11px] font-black uppercase tracking-wider text-muted">{m.title}</p>
+            <div className="space-y-1">
+              {m.lessons.map((l) => {
+                const current = l.id === currentLessonId;
+                const isDone = doneSet.has(l.id);
+                const isLocked = blockedLessons.has(l.id) || !!(l.module_id && moduleState.blocked.has(Number(l.module_id)));
+                return (
+                  <Link
+                    key={l.id}
+                    href={`/academy/${courseSlug}/learn/${l.id}`}
+                    className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                      current ? 'bg-accent text-white' : isDone ? 'text-emerald-600 hover:bg-ink/5' : 'text-ink-soft hover:bg-ink/5'
+                    }`}
+                  >
+                    <span className="shrink-0">{isDone ? '✓' : isLocked ? '🔒' : current ? '▶' : '○'}</span>
+                    <span className="truncate">{l.title}</span>
+                  </Link>
+                );
+              })}
+              {state && state.items.length > 0 && (
+                <>
+                  {state.items.map((item) => {
+                    const itemLocked = !moduleLessonsDone;
+                    const href = item.kind === 'quiz'
+                      ? `/academy/${courseSlug}/quiz/${item.id}`
+                      : `/student/assignments#assignment-${item.id}`;
+                    return itemLocked ? (
+                      <div key={`${item.kind}-${item.id}`} className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-muted opacity-70">
+                        <span className="shrink-0">{item.kind === 'quiz' ? '🧪' : '📝'}</span>
+                        <span className="truncate">{item.title}</span>
+                        <span className="ml-auto shrink-0 text-[10px]">Locked</span>
+                      </div>
+                    ) : (
+                      <Link key={`${item.kind}-${item.id}`} href={href} className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-ink-soft hover:bg-ink/5 transition-colors">
+                        <span className="shrink-0">{item.kind === 'quiz' ? '🧪' : '📝'}</span>
+                        <span className="truncate">{item.title}</span>
+                        {item.satisfied && <span className="ml-auto shrink-0 text-[10px] text-emerald-600">✓</span>}
+                      </Link>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function materialHref(url: string): string {
   if (/\.pdf($|\?)/i.test(url) && !url.includes('docs.google.com')) {
@@ -97,6 +170,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
       ? `/student/assignments#assignment-${moduleAssignment.id}`
       : null;
   const moduleNextLabel = moduleTest ? 'Test' : moduleAssignment ? 'Assignment' : null;
+  const moduleNextTitle = moduleTest?.title || moduleAssignment?.title || moduleNextLabel;
 
   const video = embedVideoUrl(lesson.video_url);
   const directVideo = /\.(mp4|webm|m3u8)($|\?)/i.test(lesson.video_url);
@@ -105,10 +179,10 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
   return (
     <AppShell user={{ name: student.name }}>
       <div className="space-y-8">
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted sm:text-sm">
           <Link href="/academy" className="hover:text-accent transition-colors">Academy</Link>
           <span className="text-muted/60">/</span>
-          <Link href={`/academy/${course.slug}`} className="hover:text-accent transition-colors truncate max-w-48">{course.title}</Link>
+          <Link href={`/academy/${course.slug}`} className="hover:text-accent transition-colors truncate max-w-32 sm:max-w-48">{course.title}</Link>
           <span className="text-muted/60">/</span>
           <span className="text-ink font-semibold">Lesson {idx + 1}</span>
         </div>
@@ -119,7 +193,27 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
           subtitle={`${doneSet.size} completed · ${doneSet.size === flat.length && flat.length > 0 ? 'curriculum complete 🎉' : 'keep going'}`}
         />
 
-        <div className="grid lg:grid-cols-3 gap-6">
+        <details className="group rounded-2xl bg-card ring-1 ring-line lg:hidden">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-paper text-base ring-1 ring-line" aria-hidden>📚</span>
+            <span className="text-sm font-bold">Course lessons</span>
+            <span className="ml-auto text-[11px] font-semibold text-muted tabular-nums">{doneSet.size}/{flat.length}</span>
+            <span className="text-xs font-bold text-accent group-open:hidden">Open</span>
+            <span className="hidden text-xs font-bold text-accent group-open:inline">Close</span>
+          </summary>
+          <div className="max-h-[60vh] overflow-y-auto border-t border-line px-3 py-3">
+            <CurriculumList
+              courseSlug={course.slug}
+              curriculum={curriculum}
+              moduleState={moduleState}
+              blockedLessons={gateInfo.blocked}
+              doneSet={doneSet}
+              currentLessonId={lesson.id}
+            />
+          </div>
+        </details>
+
+        <div className="grid lg:grid-cols-3 gap-5 lg:gap-6">
           <div className="lg:col-span-2 space-y-6">
             <Panel bodyClassName="p-0!">
               {video && (
@@ -138,7 +232,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                   )}
                 </div>
               )}
-              <div className="p-6 md:p-8">
+              <div className="p-4 sm:p-6 md:p-8">
                 {paragraphs.length > 0 ? (
                   <div className="space-y-4 text-ink-soft leading-relaxed">
                     {paragraphs.map((p, i) => (
@@ -152,27 +246,29 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                 )}
 
                 {lesson.material_url && (
-                  <div className="mt-6 rounded-xl bg-paper ring-1 ring-line p-4">
+                  <div className="mt-6 rounded-xl bg-paper ring-1 ring-line p-3 sm:p-4">
                     <a
                       href={materialHref(lesson.material_url)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-2 rounded-full bg-card ring-1 ring-line px-5 py-3 text-sm font-semibold hover:ring-accent/50 transition-all"
+                      className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-full bg-card ring-1 ring-line px-4 py-2.5 text-xs font-semibold hover:ring-accent/50 transition-all sm:px-5 sm:py-3 sm:text-sm"
                     >
-                      📄 {lesson.material_name || 'Open course material'} <span className="text-muted font-normal">(opens in browser)</span>
+                      <span>📄 {lesson.material_name || 'Open course material'}</span>
+                      <span className="text-muted font-normal">(opens in browser)</span>
                     </a>
                   </div>
                 )}
 
                 {lesson.attachment_url && (
-                  <div className="mt-4 rounded-xl bg-paper ring-1 ring-line p-4">
+                  <div className="mt-4 rounded-xl bg-paper ring-1 ring-line p-3 sm:p-4">
                     <a
                       href={lesson.attachment_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-2 rounded-full bg-card ring-1 ring-line px-5 py-3 text-sm font-semibold hover:ring-accent/50 transition-all"
+                      className="flex min-w-0 items-center gap-2 rounded-full bg-card ring-1 ring-line px-4 py-2.5 text-xs font-semibold hover:ring-accent/50 transition-all sm:px-5 sm:py-3 sm:text-sm"
                     >
-                      📎 {lesson.attachment_name || 'Download attachment'}
+                      <span className="shrink-0">📎</span>
+                      <span className="min-w-0 break-words">{lesson.attachment_name || 'Download attachment'}</span>
                     </a>
                   </div>
                 )}
@@ -268,39 +364,68 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="grid gap-2 sm:grid-cols-2">
               {prev ? (
-                <Link href={`/academy/${course.slug}/learn/${prev.id}`} className="rounded-full bg-card ring-1 ring-line px-5 py-2.5 text-sm font-semibold hover:ring-accent/50 transition-all truncate max-w-44">
-                  ← {prev.title}
+                <Link
+                  href={`/academy/${course.slug}/learn/${prev.id}`}
+                  className="flex min-w-0 items-center gap-3 rounded-2xl bg-card px-4 py-3 ring-1 ring-line transition-all hover:ring-accent/50"
+                >
+                  <span className="shrink-0 text-muted" aria-hidden>←</span>
+                  <span className="min-w-0">
+                    <span className="block text-[10px] font-black uppercase tracking-widest text-muted">Previous lesson</span>
+                    <span className="block truncate text-xs font-semibold sm:text-sm">{prev.title}</span>
+                  </span>
                 </Link>
-              ) : <span />}
+              ) : (
+                <span className="hidden sm:block" />
+              )}
+
               {showModuleNext && moduleNextHref ? (
                 moduleLessonsDone ? (
-                  <Link href={moduleNextHref} className="rounded-full bg-card ring-1 ring-line px-5 py-2.5 text-sm font-semibold hover:ring-accent/50 transition-all text-right truncate max-w-44">
-                    {moduleNextLabel} →
+                  <Link
+                    href={moduleNextHref}
+                    className="flex min-w-0 items-center justify-end gap-3 rounded-2xl bg-gradient-cta px-4 py-3 text-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lift"
+                  >
+                    <span className="min-w-0 text-right">
+                      <span className="block text-[10px] font-black uppercase tracking-widest text-white/75">
+                        Up next · {moduleNextLabel}
+                      </span>
+                      <span className="block truncate text-xs font-semibold sm:text-sm">{moduleNextTitle}</span>
+                    </span>
+                    <span className="shrink-0" aria-hidden>→</span>
                   </Link>
                 ) : (
-                  <span className="rounded-full bg-amber-500/10 ring-1 ring-amber-500/30 text-amber-800 px-5 py-2.5 text-sm font-semibold text-right">
-                    Complete all module lessons to unlock {moduleNextLabel?.toLowerCase()}
+                  <span className="flex items-center rounded-2xl bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 ring-1 ring-amber-500/30">
+                    Complete all module lessons to unlock the {moduleNextLabel?.toLowerCase()}
                   </span>
                 )
               ) : next ? (
-                <Link href={`/academy/${course.slug}/learn/${next.id}`} className="rounded-full bg-card ring-1 ring-line px-5 py-2.5 text-sm font-semibold hover:ring-accent/50 transition-all text-right truncate max-w-44">
-                  {next.title} →
+                <Link
+                  href={`/academy/${course.slug}/learn/${next.id}`}
+                  className="flex min-w-0 items-center justify-end gap-3 rounded-2xl bg-card px-4 py-3 ring-1 ring-line transition-all hover:ring-accent/50"
+                >
+                  <span className="min-w-0 text-right">
+                    <span className="block text-[10px] font-black uppercase tracking-widest text-muted">Next lesson</span>
+                    <span className="block truncate text-xs font-semibold sm:text-sm">{next.title}</span>
+                  </span>
+                  <span className="shrink-0 text-accent" aria-hidden>→</span>
                 </Link>
               ) : nextCandidate ? (
-                <span className="rounded-full bg-amber-500/10 ring-1 ring-amber-500/30 text-amber-800 px-5 py-2.5 text-sm font-semibold text-right">
-                  {nextCandidate.title} — locked until the required assignment is done
+                <span className="flex items-center rounded-2xl bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 ring-1 ring-amber-500/30">
+                  {nextCandidate.title} — locked until the required work is done
                 </span>
               ) : (
-                <Link href="/dashboard" className={ui.btn}>
-                  Back to dashboard
+                <Link
+                  href="/dashboard"
+                  className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-cta px-4 py-3 text-xs font-bold text-white shadow-sm transition-all hover:-translate-y-0.5 sm:text-sm"
+                >
+                  Back to dashboard →
                 </Link>
               )}
             </div>
           </div>
 
-          <aside className="lg:col-span-1">
+          <aside className="hidden lg:col-span-1 lg:block">
             <div className="lg:sticky lg:top-24">
               <Panel title="Curriculum" bodyClassName="p-4!">
                 <div className="flex items-center justify-between mb-2 px-1">
@@ -313,56 +438,15 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
                     style={{ width: `${flat.length ? Math.round((doneSet.size / flat.length) * 100) : 0}%` }}
                   />
                 </div>
-                <div className="space-y-4 max-h-[55vh] overflow-y-auto pr-1">
-                  {curriculum.map((m) => {
-                    const state = moduleState.modules.find((s) => s.id === m.id);
-                    return (
-                      <div key={m.id}>
-                        <p className="text-[11px] font-black uppercase tracking-wider text-muted mb-1.5 px-1">{m.title}</p>
-                        <div className="space-y-1">
-                          {m.lessons.map((l) => {
-                            const current = l.id === lesson.id;
-                            const isDone = doneSet.has(l.id);
-                            const isLocked = gateInfo.blocked.has(l.id) || !!(l.module_id && moduleState.blocked.has(Number(l.module_id)));
-                            return (
-                              <Link
-                                key={l.id}
-                                href={`/academy/${course.slug}/learn/${l.id}`}
-                                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                                  current ? 'bg-accent text-white' : isDone ? 'text-emerald-600 hover:bg-ink/5' : 'text-ink-soft hover:bg-ink/5'
-                                }`}
-                              >
-                                <span>{isDone ? '✓' : isLocked ? '🔒' : current ? '▶' : '○'}</span>
-                                <span className="truncate">{l.title}</span>
-                              </Link>
-                            );
-                          })}
-                          {state && state.items.length > 0 && (
-                            <>
-                              {state.items.map((item) => {
-                                const itemLocked = !moduleLessonsDone || !item.satisfied;
-                                const href = item.kind === 'quiz'
-                                  ? `/academy/${course.slug}/quiz/${item.id}`
-                                  : `/student/assignments#assignment-${item.id}`;
-                                return itemLocked ? (
-                                  <div key={`${item.kind}-${item.id}`} className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-muted opacity-70">
-                                    <span>{item.kind === 'quiz' ? '🧪' : '📝'}</span>
-                                    <span className="truncate">{item.title}</span>
-                                    <span className="ml-auto text-[10px]">Complete lessons first</span>
-                                  </div>
-                                ) : (
-                                  <Link key={`${item.kind}-${item.id}`} href={href} className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-ink-soft hover:bg-ink/5 transition-colors">
-                                    <span>{item.kind === 'quiz' ? '🧪' : '📝'}</span>
-                                    <span className="truncate">{item.title}</span>
-                                  </Link>
-                                );
-                              })}
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="max-h-[55vh] overflow-y-auto pr-1">
+                  <CurriculumList
+                    courseSlug={course.slug}
+                    curriculum={curriculum}
+                    moduleState={moduleState}
+                    blockedLessons={gateInfo.blocked}
+                    doneSet={doneSet}
+                    currentLessonId={lesson.id}
+                  />
                 </div>
               </Panel>
             </div>
