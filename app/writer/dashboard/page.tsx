@@ -4,7 +4,9 @@ import { getWriter } from '@/lib/writer-session';
 import { ensureWriterSchema } from '@/lib/writer-schema';
 import { redirect } from 'next/navigation';
 import { formatDate } from '@/lib/utils';
+import { getSettings } from '@/lib/settings';
 import DeleteStoryButton from '@/components/writer/DeleteStoryButton';
+import PageShell from '@/components/site/PageShell';
 import { PageHeader, Panel, StatCard, Badge, EmptyState, ui } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Writer Dashboard · ALITE' };
@@ -52,7 +54,7 @@ async function fetchWriterData(writerId: number, filter: string): Promise<Writer
 }
 
 export default async function WriterDashboard({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
-  const writer = await getWriter();
+  const [writer, settings] = await Promise.all([getWriter(), getSettings()]);
   if (!writer) return redirect('/login?next=/writer/dashboard');
 
   const { filter } = await searchParams;
@@ -69,7 +71,7 @@ export default async function WriterDashboard({ searchParams }: { searchParams: 
   const firstName = writer.name?.split(' ')[0] || 'Writer';
 
   return (
-    <div className="space-y-8">
+    <PageShell settings={settings} title="Writer Dashboard">
       <PageHeader
         eyebrow="Story desk"
         title={`Hi, ${firstName}`}
@@ -169,6 +171,6 @@ export default async function WriterDashboard({ searchParams }: { searchParams: 
           />
         )}
       </Panel>
-    </div>
+    </PageShell>
   );
 }

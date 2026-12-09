@@ -12,6 +12,7 @@
     "start": "next start",
     "lint": "next lint",
     "seed": "node db/seed.js",
+    "seed:bulk": "node scripts/bulk-import.cjs",
     "tg:dev": "node scripts/telegram-poll.cjs",
     "tg:setup": "node scripts/telegram-setup.cjs"
   },

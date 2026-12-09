@@ -6,28 +6,23 @@ import OrbitSystem from '@/components/site/OrbitSystem';
 import { getEducation, getRoles } from '@/lib/data';
 import { loadAds } from '@/lib/ads';
 import { getSettings } from '@/lib/settings';
+import { getCerts } from '@/lib/certs';
 
 export const metadata: Metadata = { title: 'About' };
 
 export const dynamic = 'force-dynamic';
 
-const VALUES = [
-  ['Growth', 'Improvement is non-negotiable'],
-  ['Discipline', 'Execution over excuses'],
-  ['Innovation', 'Building smarter solutions'],
-  ['Accountability', 'Measurable action'],
-  ['Excellence', 'Quality at every level']
-];
-
 export default async function AboutPage() {
-  const [education, roles, ads, settings] = await Promise.all([
+  const [education, roles, ads, settings, certs] = await Promise.all([
     getEducation(),
     getRoles(),
     loadAds(),
-    getSettings()
+    getSettings(),
+    getCerts()
   ]);
   const schools = education.filter((e) => e.type !== 'certification');
-  const certifications = education.filter((e) => e.type === 'certification');
+  const certifications = certs.filter((c) => c.type === 'certification');
+  const awards = certs.filter((c) => c.type === 'award');
 
   const byYear: Map<string, (typeof roles)[number][]> = new Map();
   for (const r of [...roles].sort((a, b) => a.order_index - b.order_index)) {
@@ -40,7 +35,7 @@ export default async function AboutPage() {
   const isNow = (end?: string | null) => (end || '').trim().toLowerCase() === 'present';
 
   return (
-    <div className="mx-auto max-w-6xl px-5 py-14 md:py-20">
+    <div className="mx-auto max-w-6xl px-5 py-14 md:py-20 text-ink">
       <div className="grid lg:grid-cols-[1.05fr_0.95fr] gap-12 lg:gap-14 items-center">
         <Reveal>
           <p className="text-xs font-bold uppercase tracking-[0.3em] text-accent">Who is Alite</p>
@@ -79,23 +74,23 @@ export default async function AboutPage() {
                 </div>
               </Reveal>
             ))}
-          </div>
-          {certifications.length > 0 && (
-            <div className="mt-8">
-              <Reveal>
-                <h3 className="font-display font-bold uppercase text-lg mb-4">Certifications</h3>
-              </Reveal>
-              <div className="flex flex-wrap gap-3">
-                {certifications.map((c, i) => (
-                  <Reveal key={c.id} delay={i * 0.04}>
-                    <div className="px-5 py-3 rounded-xl bg-gradient-to-br from-card to-paper ring-1 ring-line border-l-4 border-accent text-xs md:text-sm font-bold uppercase tracking-widest">
-                      {c.program}
-                    </div>
-                  </Reveal>
-                ))}
+            {certifications.length > 0 && (
+              <div className="mt-8">
+                <Reveal>
+                  <h3 className="font-display font-bold uppercase text-lg mb-4">Certifications</h3>
+                </Reveal>
+                <div className="flex flex-wrap gap-3">
+                  {certifications.map((c, i) => (
+                    <Reveal key={c.id} delay={i * 0.04}>
+                      <div className="px-5 py-3 rounded-xl bg-gradient-to-br from-card to-paper ring-1 ring-line border-l-4 border-accent text-xs md:text-sm font-bold uppercase tracking-widest">
+                        {c.title}
+                      </div>
+                    </Reveal>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <div>
@@ -115,9 +110,7 @@ export default async function AboutPage() {
                   <Reveal key={year} delay={Math.min(gi * 0.06, 0.3)}>
                     <div className="relative pl-10">
                       <span
-                        className={`absolute left-[15px] top-1.5 h-3 w-3 -translate-x-1/2 rounded-full ring-4 ${
-                          active ? 'bg-cyan-accent ring-cyan-accent/20' : 'bg-accent ring-accent/15'
-                        }`}
+                        className={`absolute left-[15px] top-1.5 h-3 w-3 -translate-x-1/2 rounded-full ring-4 ${active ? 'bg-cyan-accent ring-cyan-accent/20' : 'bg-accent ring-accent/15'}`}
                         aria-hidden
                       />
                       <div className="flex items-center gap-3 mb-3">
@@ -134,10 +127,7 @@ export default async function AboutPage() {
                       </div>
                       <div className="space-y-1.5">
                         {items.map((r) => (
-                          <div
-                            key={r.id}
-                            className="group/role rounded-xl px-4 py-2.5 ring-1 ring-transparent hover:ring-accent/30 hover:bg-card transition-all"
-                          >
+                          <div key={r.id} className="group/role rounded-xl px-4 py-2.5 ring-1 ring-transparent hover:ring-accent/30 hover:bg-card transition-all">
                             <div className="flex flex-wrap items-baseline gap-x-2">
                               <p className="text-sm font-semibold text-ink group-hover/role:text-accent transition-colors">
                                 {r.title}
@@ -162,21 +152,37 @@ export default async function AboutPage() {
         </div>
       </div>
 
-      <div className="mt-16">
-        <Reveal>
-          <h2 className="font-display font-bold uppercase text-2xl mb-6">Core values</h2>
-        </Reveal>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          {VALUES.map(([k, v], i) => (
-            <Reveal key={k} delay={i * 0.06}>
-              <div className="rounded-2xl bg-gradient-to-br from-card to-paper ring-1 ring-line p-6 text-center hover:ring-accent/50 transition-all">
-                <p className="font-display font-bold uppercase">{k}</p>
-                <p className="text-[11px] text-muted mt-1 uppercase tracking-wide">{v}</p>
+      {(certifications.length > 0 || awards.length > 0) && (
+        <section className="mt-16">
+          <h2 className="font-display font-bold uppercase text-2xl mb-6">Certifications &amp; Awards</h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {certifications.map((c) => (
+              <div
+                key={c.id}
+                className="rounded-2xl bg-card ring-1 ring-line p-5 text-center hover:shadow-lift transition-shadow"
+              >
+                {c.image_url && (
+                  <img src={c.image_url} alt={c.title} className="mx-auto h-10 w-10 object-contain mb-3" />
+                )}
+                <p className="font-display font-bold text-sm uppercase truncate">{c.title}</p>
+                <p className="text-[10px] text-muted uppercase mt-1">{c.issuer}</p>
               </div>
-            </Reveal>
-          ))}
-        </div>
-      </div>
+            ))}
+            {awards.map((c) => (
+              <div
+                key={c.id}
+                className="rounded-2xl bg-card ring-1 ring-line p-5 text-center hover:shadow-lift transition-shadow border-accent"
+              >
+                {c.image_url && (
+                  <img src={c.image_url} alt={c.title} className="mx-auto h-10 w-10 object-contain mb-3" />
+                )}
+                <p className="font-display font-bold text-sm uppercase truncate text-accent">{c.title}</p>
+                <p className="text-[10px] text-muted uppercase mt-1">{c.issuer}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="mt-16">
         <AdSlot ads={ads} position="sidebar" />

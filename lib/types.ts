@@ -271,3 +271,14 @@ export interface EventRegistration {
   attended_at: string | null;
   reminder_sent: boolean;
 }
+
+export interface CertItem {
+  id: number;
+  title: string;
+  issuer: string;
+  date: string;
+  credential_id: string | null;
+  image_url: string | null;
+  type: 'certification' | 'award';
+  order_index: number;
+}

@@ -3,7 +3,9 @@ import { redirect } from 'next/navigation';
 import getPool from '@/lib/db';
 import { formatDateTime } from '@/lib/utils';
 import { getAdmin } from '@/lib/admin-auth';
+import { getSettings } from '@/lib/settings';
 import { ensureAcademySchema } from '@/lib/academy-schema';
+import PageShell from '@/components/site/PageShell';
 import { PageHeader, Panel, StatCard, EmptyState, Badge, ui } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Admin · ALITE' };
@@ -79,7 +81,7 @@ async function fetchAdminData(): Promise<AdminDashboardData> {
 }
 
 export default async function AdminDashboard() {
-  const admin = await getAdmin();
+  const [admin, settings] = await Promise.all([getAdmin(), getSettings()]);
   if (!admin) return redirect('/login');
 
   const data = await fetchAdminData();
@@ -87,7 +89,7 @@ export default async function AdminDashboard() {
   const attention = data.stats.filter((s) => s.alert).length;
 
   return (
-    <div className="space-y-8">
+    <PageShell settings={settings} title="Admin Control Center">
       <PageHeader
         eyebrow="Control center"
         title={`Hi, ${firstName}`}
@@ -184,6 +186,48 @@ export default async function AdminDashboard() {
           <EmptyState icon="💬" title="No messages yet" hint="Contact form submissions will land here." />
         )}
       </Panel>
-    </div>
+
+      {/* Additions */}
+      <Panel title="Additions" subtitle="Quick-add roles, certifications, and awards">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <Link
+            href="/admin/academy"
+            className="group relative overflow-hidden rounded-2xl bg-paper ring-1 p-5 hover:shadow-lift hover:-translate-y-0.5 transition-all hover:ring-accent/40"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <span className="grid place-items-center w-10 h-10 rounded-xl bg-accent/10 text-accent text-lg">
+                🎓
+              </span>
+            </div>
+            <p className="font-display font-bold group-hover:text-accent transition-colors">Add Role</p>
+            <p className="text-xs text-muted mt-1">Leadership &amp; positions</p>
+          </Link>
+          <Link
+            href="/certifications"
+            className="group relative overflow-hidden rounded-2xl bg-paper ring-1 p-5 hover:shadow-lift hover:-translate-y-0.5 transition-all hover:ring-accent/40"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <span className="grid place-items-center w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 text-lg">
+                🏅
+              </span>
+            </div>
+            <p className="font-display font-bold group-hover:text-accent transition-colors">Certifications</p>
+            <p className="text-xs text-muted mt-1">View all certifications</p>
+          </Link>
+          <Link
+            href="/"
+            className="group relative overflow-hidden rounded-2xl bg-paper ring-1 p-5 hover:shadow-lift hover:-translate-y-0.5 transition-all hover:ring-accent/40"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <span className="grid place-items-center w-10 h-10 rounded-xl bg-rose-100 text-rose-700 text-lg">
+                🏆
+              </span>
+            </div>
+            <p className="font-display font-bold group-hover:text-accent transition-colors">Awards</p>
+            <p className="text-xs text-muted mt-1">Honors &amp; recognition</p>
+          </Link>
+        </div>
+      </Panel>
+    </PageShell>
   );
 }

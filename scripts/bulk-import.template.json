@@ -1,0 +1,60 @@
+{
+  "roles": [
+    {
+      "title": "Head of Product",
+      "org": "TechCo Ltd",
+      "start_date": "2022",
+      "end_date": "Present",
+      "description": "Led product strategy and delivery for mobile and web platforms.",
+      "order_index": 1
+    },
+    {
+      "title": "Engineering Lead",
+      "org": "DevStudio",
+      "start_date": "2019",
+      "end_date": "2022",
+      "description": "Managed a team of 8 engineers building SaaS tools.",
+      "order_index": 2
+    }
+  ],
+  "certifications": [
+    {
+      "title": "AWS Certified Solutions Architect",
+      "issuer": "Amazon Web Services",
+      "date": "2023",
+      "credential_id": "AWS-SA-12345",
+      "image_url": "/img/certs/aws.png",
+      "type": "certification",
+      "order_index": 1
+    },
+    {
+      "title": "Google Analytics 4",
+      "issuer": "Google",
+      "date": "2022",
+      "credential_id": "GA4-67890",
+      "image_url": null,
+      "type": "certification",
+      "order_index": 2
+    }
+  ],
+  "awards": [
+    {
+      "title": "Best Student Project",
+      "issuer": "National Tech Summit",
+      "date": "2021",
+      "credential_id": null,
+      "image_url": "/img/awards/best-project.png",
+      "type": "award",
+      "order_index": 1
+    },
+    {
+      "title": "Leadership Excellence Award",
+      "issuer": "University Senate",
+      "date": "2020",
+      "credential_id": null,
+      "image_url": null,
+      "type": "award",
+      "order_index": 2
+    }
+  ]
+}
