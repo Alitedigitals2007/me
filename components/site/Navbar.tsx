@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
-import SessionNav from '@/components/site/SessionNav';
 
 const LINKS = [
   { href: '/', label: 'Home' },
@@ -18,10 +17,14 @@ const LINKS = [
   { href: '/contact', label: 'Contact' }
 ];
 
+type Session = { kind: 'student' | 'admin' | 'writer'; name: string } | null;
+
 export default function Navbar() {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const [session, setSession] = useState<Session>(null);
+  const [busy, setBusy] = useState(false);
   const { scrollYProgress } = useScroll();
   const progress = useSpring(scrollYProgress, { stiffness: 140, damping: 30, mass: 0.3 });
 
@@ -34,14 +37,53 @@ export default function Navbar() {
 
   useEffect(() => setOpen(false), [pathname]);
 
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const [s, a, w] = await Promise.all([
+          fetch('/api/student/me').then((r) => r.json()),
+          fetch('/api/admin/me').then((r) => r.json()),
+          fetch('/api/writer/me').then((r) => r.json())
+        ]);
+        if (!alive) return;
+        if (a?.admin) setSession({ kind: 'admin', name: a.admin.username });
+        else if (s?.student) setSession({ kind: 'student', name: s.student.name });
+        else if (w?.writer) setSession({ kind: 'writer', name: w.writer.name });
+        else setSession(null);
+      } catch {
+        if (alive) setSession(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [pathname]);
+
+  async function logout() {
+    if (busy || !session) return;
+    setBusy(true);
+    try {
+      if (session.kind === 'admin') await fetch('/api/admin/logout', { method: 'POST' });
+      else if (session.kind === 'student') await fetch('/api/student/logout', { method: 'POST' });
+      else if (session.kind === 'writer') await fetch('/api/writer/logout', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+    setSession(null);
+    setBusy(false);
+    window.location.href = '/';
+  }
+
+  const isHome = pathname === '/';
   const isActive = (href: string) =>
     href === '/' ? pathname === '/' : pathname.startsWith(href);
 
+  const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+
   return (
     <header
-      className={`sticky top-0 z-50 transition-all duration-300 ${
-        scrolled ? 'glass shadow-[0_1px_0_0_var(--color-line)]' : 'bg-transparent'
-      }`}
+      className={`sticky top-0 z-50 transition-all duration-300 ${scrolled ? 'glass shadow-[0_1px_0_0_var(--color-line)]' : 'bg-transparent'}`}
     >
       <nav className="mx-auto max-w-6xl px-5 flex items-center justify-between h-16">
         <Link href="/" className="flex items-center gap-2.5 group">
@@ -60,11 +102,7 @@ export default function Navbar() {
             <Link
               key={l.href}
               href={l.href}
-              className={`relative px-3.5 py-2 text-sm font-medium rounded-full transition-colors ${
-                isActive(l.href)
-                  ? 'text-accent bg-accent/8'
-                  : 'text-ink-soft hover:text-ink hover:bg-ink/5'
-              }`}
+              className={`relative px-3.5 py-2 text-sm font-medium rounded-full transition-colors ${isActive(l.href) ? 'text-accent bg-accent/8' : 'text-ink-soft hover:text-ink hover:bg-ink/5'}`}
             >
               {isActive(l.href) && (
                 <motion.span
@@ -76,10 +114,29 @@ export default function Navbar() {
               <span className="relative">{l.label}</span>
             </Link>
           ))}
+          {isHome && (
+            <div className="flex items-center gap-2 ml-3">
+              {session ? (
+                <button
+                  onClick={logout}
+                  disabled={busy}
+                  className="rounded-full px-3 py-1.5 text-xs font-bold text-ink-soft bg-white/60 ring-1 ring-white/40 hover:bg-white/80 hover:text-danger transition-all disabled:opacity-60"
+                >
+                  {busy ? '…' : 'Log out'}
+                </button>
+              ) : (
+                <Link
+                  href="/login"
+                  className="rounded-full px-3.5 py-1.5 text-xs font-bold text-white bg-accent ring-1 ring-accent/30 hover:bg-accent/90 shadow-[0_4px_12px_rgba(79,70,229,0.25)] transition-all"
+                >
+                  🔑 Log in
+                </Link>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
-          <SessionNav />
           <Link
             href="/contact"
             className="hidden sm:inline-flex bg-gradient-cta text-white text-sm font-semibold px-5 py-2.5 rounded-full shadow-[0_8px_24px_rgba(79,70,229,0.35)] hover:shadow-[0_10px_32px_rgba(79,70,229,0.45)] hover:-translate-y-0.5 transition-all"
@@ -112,13 +169,31 @@ export default function Navbar() {
                 <Link
                   key={l.href}
                   href={l.href}
-                  className={`px-4 py-3 rounded-xl text-sm font-semibold transition-colors ${
-                    isActive(l.href) ? 'bg-accent/10 text-accent' : 'text-ink-soft hover:bg-ink/5'
-                  }`}
+                  className={`px-4 py-3 rounded-xl text-sm font-semibold transition-colors ${isActive(l.href) ? 'bg-accent/10 text-accent' : 'text-ink-soft hover:bg-ink/5'}`}
                 >
                   {l.label}
                 </Link>
               ))}
+              {isHome && (
+                <div className="mt-3 flex items-center justify-center gap-2">
+                  {session ? (
+                    <button
+                      onClick={logout}
+                      disabled={busy}
+                      className="w-full rounded-xl px-4 py-2 text-xs font-bold text-ink-soft bg-white/60 ring-1 ring-white/40 hover:bg-white/80 hover:text-danger transition-all disabled:opacity-60"
+                    >
+                      {busy ? '…' : 'Log out'}
+                    </button>
+                  ) : (
+                    <Link
+                      href="/login"
+                      className="w-full rounded-xl px-4 py-2 text-xs font-bold text-white bg-accent ring-1 ring-accent/30 hover:bg-accent/90 shadow-[0_4px_12px_rgba(79,70,229,0.25)] transition-all text-center"
+                    >
+                      🔑 Log in
+                    </Link>
+                  )}
+                </div>
+              )}
             </div>
           </motion.div>
         )}

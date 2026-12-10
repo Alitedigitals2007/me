@@ -10,7 +10,7 @@ export default function SiteChrome({
   intro,
   children
 }: {
-  nav: React.ReactNode;
+  nav?: React.ReactNode;
   footer: React.ReactNode;
   intro: React.ReactNode;
   children: React.ReactNode;
@@ -23,7 +23,7 @@ export default function SiteChrome({
   return (
     <>
       {intro}
-      {nav}
+      {nav && <>{nav}</>}
       <div className="min-h-screen flex flex-col">
         <main className="flex-1">{children}</main>
         {footer}

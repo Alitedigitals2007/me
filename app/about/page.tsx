@@ -166,6 +166,9 @@ export default async function AboutPage() {
                 )}
                 <p className="font-display font-bold text-sm uppercase truncate">{c.title}</p>
                 <p className="text-[10px] text-muted uppercase mt-1">{c.issuer}</p>
+                {c.credential_id && (
+                  <p className="text-[9px] text-accent mt-1">ID: {c.credential_id}</p>
+                )}
               </div>
             ))}
             {awards.map((c) => (
@@ -178,6 +181,9 @@ export default async function AboutPage() {
                 )}
                 <p className="font-display font-bold text-sm uppercase truncate text-accent">{c.title}</p>
                 <p className="text-[10px] text-muted uppercase mt-1">{c.issuer}</p>
+                {c.credential_id && (
+                  <p className="text-[9px] text-accent mt-1">ID: {c.credential_id}</p>
+                )}
               </div>
             ))}
           </div>

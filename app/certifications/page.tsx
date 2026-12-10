@@ -71,7 +71,10 @@ export default async function CertificationsPage() {
                 )}
                 <h3 className="font-display font-bold text-xl mb-1">{c.title}</h3>
                 <p className="text-xs font-semibold text-accent mb-2">{c.issuer}</p>
-                <p className="text-[11px] text-white/60 mb-3">{c.date}</p>
+                <p className="text-[11px] text-white/60 mb-3">
+                  {c.date}
+                  {c.credential_id && ` • ID: ${c.credential_id}`}
+                </p>
               </div>
             ))}
           </div>

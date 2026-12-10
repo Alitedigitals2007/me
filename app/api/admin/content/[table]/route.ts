@@ -7,7 +7,9 @@ export const runtime = 'nodejs';
 const TABLES: Record<string, string[]> = {
   education: ['institution', 'program', 'start_date', 'end_date', 'description'],
   roles: ['title', 'org', 'start_date', 'end_date', 'description'],
-  courses: ['title', 'description', 'link', 'price', 'is_own_product']
+  courses: ['title', 'description', 'link', 'price', 'is_own_product'],
+  certs: ['title', 'issuer', 'date', 'credential_id', 'image_url', 'type'],
+  blog_posts: ['title', 'slug', 'excerpt', 'content', 'cover_image', 'tags', 'status']
 };
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ table: string }> }) {

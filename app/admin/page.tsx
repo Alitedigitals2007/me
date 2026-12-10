@@ -226,6 +226,18 @@ export default async function AdminDashboard() {
             <p className="font-display font-bold group-hover:text-accent transition-colors">Awards</p>
             <p className="text-xs text-muted mt-1">Honors &amp; recognition</p>
           </Link>
+          <Link
+            href="/admin/content"
+            className="group relative overflow-hidden rounded-2xl bg-paper ring-1 p-5 hover:shadow-lift hover:-translate-y-0.5 transition-all hover:ring-accent/40"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <span className="grid place-items-center w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 text-lg">
+                ⚙️
+              </span>
+            </div>
+            <p className="font-display font-bold group-hover:text-accent transition-colors">Bulk Manager</p>
+            <p className="text-xs text-muted mt-1">Add/delete posts, roles, certs, awards</p>
+          </Link>
         </div>
       </Panel>
     </PageShell>
