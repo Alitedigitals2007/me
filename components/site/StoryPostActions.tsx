@@ -25,6 +25,14 @@ export default function StoryPostActions({ slug, title, initialLikes }: StoryPos
   const [name, setName] = useState('');
   const [comment, setComment] = useState('');
   const [shareOpen, setShareOpen] = useState(false);
+  const [likeBusy, setLikeBusy] = useState(false);
+
+  useEffect(() => {
+    if (!shareOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShareOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [shareOpen]);
 
   useEffect(() => {
     fetch(`/api/stories/like/${slug}`)
@@ -47,16 +55,19 @@ export default function StoryPostActions({ slug, title, initialLikes }: StoryPos
   }, [showComments, slug]);
 
   async function handleLike() {
-    if (loading) return;
+    if (loading || likeBusy) return;
+    setLikeBusy(true);
     try {
       const res = await fetch(`/api/stories/like/${slug}`, { method: 'POST' });
       const data = await res.json();
       if (data.liked !== undefined) {
         setLiked(data.liked);
-        setLikes((prev) => (data.liked ? prev + 1 : Math.max(prev - 1, 0)));
+        setLikes((prev) => (data.like_count !== undefined ? data.like_count : data.liked ? prev + 1 : Math.max(prev - 1, 0)));
       }
     } catch {
       /* ignore */
+    } finally {
+      setLikeBusy(false);
     }
   }
 
@@ -99,8 +110,12 @@ export default function StoryPostActions({ slug, title, initialLikes }: StoryPos
     } else if (platform === 'facebook') {
       window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}&quote=${encodeURIComponent(text)}`, '_blank', 'width=600,height=400');
     } else if (platform === 'copy') {
-      await navigator.clipboard.writeText(url);
-      alert('Link copied to clipboard!');
+      try {
+        await navigator.clipboard.writeText(url);
+        alert('Link copied to clipboard!');
+      } catch {
+        alert(`Copy this link: ${url}`);
+      }
     }
     setShareOpen(false);
   }
@@ -110,10 +125,12 @@ export default function StoryPostActions({ slug, title, initialLikes }: StoryPos
       <div className="flex flex-wrap items-center gap-4">
         <button
           onClick={handleLike}
+          aria-pressed={liked}
+          aria-label={liked ? 'Unlike this story' : 'Like this story'}
           className={`inline-flex items-center gap-2 px-4 py-3 rounded-full transition-colors ${
             liked ? 'bg-accent/10 text-accent ring-1 ring-accent/30' : 'bg-paper text-ink-soft ring-1 ring-line hover:ring-accent/50'
           }`}
-          disabled={loading}
+          disabled={loading || likeBusy}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill={liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={liked ? 0 : 2} strokeLinecap="round" strokeLinejoin="round" className={liked ? 'text-accent' : ''}>
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
@@ -202,7 +219,7 @@ export default function StoryPostActions({ slug, title, initialLikes }: StoryPos
       )}
 
       {shareOpen && (
-        <div className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm grid place-items-center p-4" onClick={() => setShareOpen(false)}>
+        <div className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm grid place-items-center p-4" role="dialog" aria-modal="true" aria-label="Share this story" onClick={() => setShareOpen(false)}>
           <div className="bg-card rounded-2xl shadow-lift ring-1 ring-line p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-display font-bold text-lg mb-4">Share this story</h3>
             <p className="text-sm text-muted mb-6 truncate">{title}</p>

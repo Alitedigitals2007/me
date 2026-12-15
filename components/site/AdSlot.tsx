@@ -1,4 +1,5 @@
 import type { Ad } from '@/lib/types';
+import CinematicImage from './CinematicImage';
 
 export default function AdSlot({ ads, position }: { ads: Record<string, Ad[]>; position: string }) {
   const slotAds = ads[position];
@@ -17,7 +18,9 @@ export default function AdSlot({ ads, position }: { ads: Record<string, Ad[]>; p
             <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-gradient-cta text-white text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 shadow-[0_4px_12px_rgba(79,70,229,0.35)]">
               <span aria-hidden>★</span> Promotion
             </span>
-            <img src={ad.image_url} alt="Sponsored" className="w-full max-h-44 object-cover group-hover:scale-[1.01] transition-transform" />
+            <div className="h-44 overflow-hidden">
+              <CinematicImage src={ad.image_url} alt="Sponsored" hoverScaleClass="group-hover:scale-[1.03]" />
+            </div>
           </span>
           {ad.caption && (
             <span className="block px-3.5 py-2.5 bg-card text-xs font-semibold text-ink-soft leading-snug">

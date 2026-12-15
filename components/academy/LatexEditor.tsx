@@ -64,7 +64,7 @@ Your content here. Inline math: $\\frac{a}{b}$ and display math:
   return (
     <div className="flex flex-col h-full gap-4">
       <div className="flex items-center gap-2">
-        <label className="text-sm font-semibold text-ink">LaTeX source (Overleaf-style)</label>
+        <label htmlFor="latex-source" className="text-sm font-semibold text-ink">LaTeX source (Overleaf-style)</label>
         <button
           type="button"
           onClick={() => setSource(documentTemplate)}
@@ -74,13 +74,14 @@ Your content here. Inline math: $\\frac{a}{b}$ and display math:
         </button>
       </div>
 
-      <div className="flex-1 flex gap-4 min-h-[400px]">
+      <div className="flex-1 flex flex-col lg:flex-row gap-4 min-h-[400px]">
         <div className="flex-1 flex flex-col border border-line rounded-lg bg-paper">
           <div className="flex items-center justify-between border-b border-line px-3 py-2 bg-muted/50">
             <span className="text-[10px] font-black uppercase tracking-widest text-muted">Source (.tex)</span>
             <span className="text-xs text-muted">{source.length} chars</span>
           </div>
           <textarea
+            id="latex-source"
             className="flex-1 w-full font-mono text-xs text-ink bg-transparent p-3 resize-none outline-none"
             value={source}
             onChange={(e) => setSource(e.target.value)}

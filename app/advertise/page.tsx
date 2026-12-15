@@ -33,14 +33,43 @@ export default async function AdvertisePage() {
             ['2', 'Choose 1–14 days', '3-day bundles save you money. Pay on the spot.'],
             ['3', 'I approve & publish', 'Website ads go live instantly on my site; status & channel ads get posted by me.']
           ].map(([n, t, d]) => (
-            <div key={n} className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6">
-              <span className="text-xs font-black uppercase tracking-widest text-accent">Step {n}</span>
-              <h3 className="font-display font-bold uppercase text-lg mt-1">{t}</h3>
-              <p className="text-sm text-muted mt-2">{d}</p>
+            <div key={n} className="group relative overflow-hidden rounded-3xl bg-card p-6 shadow-card ring-1 ring-line transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:ring-accent/40">
+              <span className="absolute -bottom-5 right-3 select-none font-display text-8xl font-extrabold leading-none text-accent/[0.08] transition-all duration-500 group-hover:text-accent/15" aria-hidden>
+                {n}
+              </span>
+              <span className="inline-block rounded-full bg-gradient-cta px-3 py-1 text-[10px] font-black uppercase tracking-widest text-white">Step {n}</span>
+              <h3 className="relative mt-3 font-display text-lg font-bold uppercase">{t}</h3>
+              <p className="relative mt-2 text-sm leading-relaxed text-muted">{d}</p>
             </div>
           ))}
         </div>
       </Reveal>
+
+      {slots.length > 0 && (
+        <Reveal className="mb-12">
+          <div className="rounded-3xl bg-ink p-6 text-white shadow-lift md:p-8">
+            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-cyan-accent">Open slots right now</p>
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              {slots.map((s) => (
+                <span key={s.id} className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold ring-1 ring-white/15 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white/20">
+                  <span className="h-2 w-2 rounded-full bg-success" aria-hidden />
+                  {s.name}
+                  <span className="text-xs text-white/60">₦{Number(s.price_per_day || 0).toLocaleString()}/day</span>
+                </span>
+              ))}
+            </div>
+            {slots.some((s) => s.description) && (
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                {slots.filter((s) => s.description).map((s) => (
+                  <p key={s.id} className="text-sm text-white/65">
+                    <span className="font-semibold text-white">{s.name}:</span> {s.description}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        </Reveal>
+      )}
 
       {packages.length ? (
         <Reveal>

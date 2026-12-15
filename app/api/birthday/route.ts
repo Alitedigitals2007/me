@@ -53,12 +53,13 @@ export async function GET(req: NextRequest) {
 
     // Get photos from database ordered by sort_order
     const photosRes = await getPool().query(
-      `SELECT url, alt, is_drive FROM birthday_photos ORDER BY sort_order ASC, created_at DESC`
+      `SELECT id, url, alt, is_drive FROM birthday_photos ORDER BY sort_order ASC, created_at DESC`
     );
-    let dbPhotos = photosRes.rows.map((row, i) => ({
-      id: i + 1,
+    let dbPhotos = photosRes.rows.map((row) => ({
+      id: row.id,
       url: row.url,
       alt: row.alt,
+      is_drive: row.is_drive,
       isDrive: row.is_drive
     }));
 

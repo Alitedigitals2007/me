@@ -27,12 +27,16 @@ export default function QuizTaker({
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ score: number; total: number; passed: boolean; certificate: string | null; left: number | null } | null>(null);
   const [timeLeft, setTimeLeft] = useState<number | null>(timeLimit != null ? timeLimit * 60 : null);
+  const [attempt, setAttempt] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const submittedRef = useRef(false);
 
   const answeredCount = questions.filter((q) => answers[q.id] !== undefined).length;
 
   useEffect(() => {
-    if (!timeLeft || timeLeft <= 0) return;
+    if (timeLimit == null) return;
+    setTimeLeft(timeLimit * 60);
+    submittedRef.current = false;
     timerRef.current = setInterval(() => {
       setTimeLeft((t) => {
         if (t === null || t <= 1) {
@@ -45,7 +49,8 @@ export default function QuizTaker({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]);
 
   useEffect(() => {
     if (timeLeft === 0) {
@@ -57,6 +62,8 @@ export default function QuizTaker({
   const seconds = timeLeft === null ? '--' : (timeLeft % 60).toString().padStart(2, '0');
 
   async function submit() {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
     if (timerRef.current) clearInterval(timerRef.current);
     setLoading(true);
     setError('');
@@ -76,6 +83,7 @@ export default function QuizTaker({
         left: attemptsLeft === null ? null : Math.max(0, attemptsLeft - 1)
       });
     } catch (e) {
+      submittedRef.current = false;
       setError(e instanceof Error ? e.message : 'Could not submit');
       if ((e instanceof Error && /attempt/i.test(e.message))) window.location.reload();
     } finally {
@@ -108,7 +116,12 @@ export default function QuizTaker({
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {result.left !== 0 && (
             <button
-              onClick={() => { setResult(null); setAnswers({}); }}
+              onClick={() => {
+                setResult(null);
+                setAnswers({});
+                setError('');
+                setAttempt((a) => a + 1);
+              }}
               className="rounded-full bg-card ring-1 ring-line px-6 py-3 text-sm font-semibold hover:ring-accent/50 transition-all"
             >
               Retake test
@@ -164,7 +177,7 @@ export default function QuizTaker({
           </div>
           <p className="font-semibold whitespace-pre-wrap break-words"><LatexText text={q.question} /></p>
           <div className="grid sm:grid-cols-2 gap-2 mt-4">
-            {q.options.map((opt, oi) => (
+            {(Array.isArray(q.options) ? q.options : []).map((opt, oi) => (
               <button
                 key={oi}
                 disabled={timeExpired}

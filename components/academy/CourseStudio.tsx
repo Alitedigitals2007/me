@@ -737,8 +737,10 @@ function AdminApiButtonMini({ url, method, body, label, confirmText, busy }: {
 }) {
   const router = useRouter();
   const [localBusy, setLocalBusy] = useState(false);
+  const ariaLabel = label.trim().length > 1 ? label : (confirmText || 'Delete').replace(/\?$/, '');
   return (
     <button
+      aria-label={ariaLabel}
       disabled={busy || localBusy}
       onClick={async () => {
         if (confirmText && !window.confirm(confirmText)) return;

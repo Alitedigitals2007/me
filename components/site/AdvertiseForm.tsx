@@ -20,7 +20,7 @@ export default function AdvertiseForm({ packages, slots }: { packages: AdPackage
   const [slotId, setSlotId] = useState(slots[0]?.id ?? 0);
 
   const pkg = packages.find((p) => p.id === Number(pkgId));
-  const needsSlot = pkg ? pkg.mediums.split(',').map((m) => m.trim()).includes('website') : false;
+  const needsSlot = pkg ? (pkg.mediums || '').split(',').map((m) => m.trim()).includes('website') : false;
   const total = pkg ? packageTotal(pkg, days) : 0;
 
   const mediumLabels: Record<string, string> = {
@@ -78,7 +78,7 @@ export default function AdvertiseForm({ packages, slots }: { packages: AdPackage
                 </span>
                 <span className="block text-xs text-muted mt-1">{p.description}</span>
                 <span className="flex flex-wrap gap-1.5 mt-2">
-                  {p.mediums.split(',').map((m) => m.trim()).filter(Boolean).map((m) => (
+                  {(p.mediums || '').split(',').map((m) => m.trim()).filter(Boolean).map((m) => (
                     <span key={m} className="text-[11px] font-bold uppercase tracking-widest bg-accent/8 text-accent px-2.5 py-0.5 rounded-full">
                       {mediumLabels[m] ?? m}
                     </span>

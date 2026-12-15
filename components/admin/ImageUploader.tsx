@@ -60,16 +60,16 @@ export default function ImageUploader({
       {name && <input type="hidden" name={name} value={url} />}
       <div className="mt-1 flex flex-wrap items-center gap-3">
         {url ? (
-          <img src={url} alt="Selected preview" className="w-28 h-20 rounded-lg object-cover ring-1 ring-line bg-paper" />
+          <img src={url} alt="Selected preview" className="w-28 h-20 rounded-lg object-cover ring-1 ring-line bg-paper" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
         ) : (
           <span className="w-28 h-20 rounded-lg bg-paper ring-1 ring-line grid place-items-center text-xs text-muted text-center px-2">
             no image yet
           </span>
         )}
         <div className="flex flex-col items-start gap-2">
-          <label className="px-4 py-2 rounded-lg text-sm font-semibold bg-paper ring-1 ring-line text-ink-soft hover:ring-accent/50 cursor-pointer">
+          <label className="px-4 py-2 rounded-lg text-sm font-semibold bg-paper ring-1 ring-line text-ink-soft hover:ring-accent/50 cursor-pointer focus-within:ring-2 focus-within:ring-accent">
             {busy ? 'Uploading…' : url ? 'Change image' : 'Upload image'}
-            <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={onFile} className="hidden" />
+            <input ref={inputRef} type="file" aria-label="Upload image" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={onFile} className="sr-only" />
           </label>
           <button type="button" onClick={() => setShowUrl((s) => !s)} className="text-xs font-semibold text-accent hover:underline">
             {showUrl ? 'Hide URL field' : 'Paste an image URL instead'}

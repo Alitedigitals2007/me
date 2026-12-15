@@ -29,7 +29,7 @@ export default async function AdminSubmissionsPage() {
   const [{ rows: history }, { rows: attempts }] = await Promise.all([
     submissionIds.length
       ? getPool().query(
-          `SELECT submission_id, content, file_url, submitted_at FROM submission_history
+          `SELECT id, submission_id, content, file_url, submitted_at FROM submission_history
            WHERE submission_id = ANY($1::int[]) ORDER BY submitted_at ASC`,
           [submissionIds]
         )

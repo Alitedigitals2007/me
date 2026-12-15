@@ -7,6 +7,7 @@ import { ensureAcademySchema } from '@/lib/academy-schema';
 import { getCourseProgress, getNextLesson, getLessonGates, getModuleUnlockState } from '@/lib/academy';
 import AppShell from '@/components/app/AppShell';
 import { Panel, StatCard, Badge, EmptyState, ui } from '@/components/app/UiKit';
+import CinematicImage from '@/components/site/CinematicImage';
 
 export const metadata: Metadata = { title: 'Dashboard · ALITE Academy' };
 export const dynamic = 'force-dynamic';
@@ -279,11 +280,9 @@ export default async function DashboardPage() {
                         className="flex flex-col gap-3 rounded-2xl bg-paper p-3.5 ring-1 ring-line transition-all hover:ring-accent/40 sm:flex-row sm:items-center"
                       >
                         {e.image_url ? (
-                          <img
-                            src={e.image_url}
-                            alt=""
-                            className="h-24 w-full rounded-xl object-cover ring-1 ring-line sm:h-14 sm:w-20"
-                          />
+                          <div className="group h-24 w-full shrink-0 overflow-hidden rounded-xl ring-1 ring-line sm:h-14 sm:w-20">
+                            <CinematicImage src={e.image_url} alt="" />
+                          </div>
                         ) : (
                           <span className="hidden h-14 w-20 shrink-0 place-items-center rounded-xl bg-accent/10 text-xl sm:grid">
                             📘

@@ -53,7 +53,7 @@ export default function FileUploader({
         {url ? (
           <div className="flex items-center gap-2">
             {isImage ? (
-              <img src={url} alt="" className="w-20 h-14 rounded-lg object-cover ring-1 ring-line" />
+              <img src={url} alt="" className="w-20 h-14 rounded-lg object-cover ring-1 ring-line" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
             ) : (
               <div className="w-20 h-14 rounded-lg bg-paper ring-1 ring-line grid place-items-center text-xs text-muted font-mono">
                 📄
@@ -66,9 +66,9 @@ export default function FileUploader({
             no file
           </span>
         )}
-        <label className="px-4 py-2 rounded-lg text-sm font-semibold bg-paper ring-1 ring-line text-ink-soft hover:ring-accent/50 cursor-pointer">
+        <label className="px-4 py-2 rounded-lg text-sm font-semibold bg-paper ring-1 ring-line text-ink-soft hover:ring-accent/50 cursor-pointer focus-within:ring-2 focus-within:ring-accent">
           {busy ? 'Uploading…' : url ? 'Change' : 'Upload file'}
-          <input ref={inputRef} type="file" accept={accept} onChange={onFile} className="hidden" />
+          <input ref={inputRef} type="file" aria-label="Upload file" accept={accept} onChange={onFile} className="sr-only" />
         </label>
         {url && (
           <button type="button" onClick={() => { setUrl(''); setFileName(''); }} className="text-xs font-semibold text-danger">

@@ -39,6 +39,9 @@ export default async function PortfolioPage() {
       <Reveal>
         <div className="relative mb-10 overflow-hidden rounded-3xl bg-gradient-to-br from-accent/[0.08] via-card to-cyan-accent/[0.06] p-7 ring-1 ring-line md:p-9">
           <span className="absolute -top-20 -right-16 h-48 w-48 rounded-full bg-accent/15 blur-3xl" aria-hidden />
+          <span aria-hidden className="pointer-events-none absolute -bottom-6 right-4 select-none font-display text-[7rem] font-extrabold uppercase leading-none text-ink/[0.04]">
+            Work
+          </span>
           <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent via-accent-2 to-cyan-accent" aria-hidden />
           <div className="relative">
             <h1 className="font-display text-4xl font-bold uppercase leading-[1.02] tracking-tight md:text-[2.75rem]">
@@ -71,6 +74,22 @@ export default async function PortfolioPage() {
       </Reveal>
 
       <PortfolioExplorer projects={summaries} />
+
+      {(() => {
+        const tools = [...new Set(summaries.flatMap((p) => p.tags))];
+        return tools.length > 2 ? (
+          <div className="relative mt-14 overflow-hidden border-y border-line py-3.5" aria-label="Tools and technologies used">
+            <div className="flex w-max animate-marquee items-center gap-8 whitespace-nowrap">
+              {[...tools, ...tools].map((t, i) => (
+                <span key={i} className="inline-flex items-center gap-8 text-xs font-bold uppercase tracking-[0.2em] text-muted">
+                  {t}
+                  <span className="text-gradient">◆</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null;
+      })()}
 
       {ads && (
         <div className="mt-16">

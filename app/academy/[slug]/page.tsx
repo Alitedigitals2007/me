@@ -19,8 +19,18 @@ import {
   getModuleUnlockState
 } from '@/lib/academy';
 import { Badge, Panel, EmptyState, ui } from '@/components/app/UiKit';
+import CinematicImage from '@/components/site/CinematicImage';
 
 export const dynamic = 'force-dynamic';
+
+async function safeRows(sql: string, params?: any[]) {
+  try {
+    const { rows } = await getPool().query(sql, params);
+    return rows;
+  } catch {
+    return [];
+  }
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -30,7 +40,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function CoursePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const course = await getCourseBySlug(slug);
+  let course: Awaited<ReturnType<typeof getCourseBySlug>> = null;
+  try {
+    course = await getCourseBySlug(slug);
+  } catch {
+    course = null;
+  }
   if (!course) notFound();
 
   const student = await getStudent();
@@ -45,20 +60,20 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   const textAnimation = course.text_animation || 'none';
   const animateTitle = !fxText && textAnimation !== 'none';
 
-  const [{ rows: assignments }, { rows: quizzes }, { rows: sessions }] = await Promise.all([
-    getPool().query(
+  const [assignments, quizzes, sessions] = await Promise.all([
+    safeRows(
       `SELECT a.id, a.title, a.due_at, a.max_score, a.is_scored, a.max_submissions, l.title AS lesson_title
        FROM assignments a LEFT JOIN lessons l ON l.id=a.lesson_id
        WHERE a.course_id=$1 ORDER BY a.id ASC`,
       [course.id]
     ),
-    getPool().query(
+    safeRows(
        `SELECT q.id, q.title, q.pass_pct, q.is_final_exam, q.is_scored, q.max_attempts, l.title AS lesson_title
        FROM quizzes q LEFT JOIN lessons l ON l.id=q.lesson_id
        WHERE q.course_id=$1 ORDER BY q.is_final_exam DESC, q.id ASC`,
       [course.id]
     ),
-    getPool().query('SELECT id, title, starts_at FROM class_sessions WHERE course_id=$1 AND starts_at >= now() ORDER BY starts_at ASC LIMIT 5', [course.id])
+    safeRows('SELECT id, title, starts_at FROM class_sessions WHERE course_id=$1 AND starts_at >= now() ORDER BY starts_at ASC LIMIT 5', [course.id])
   ]);
 
   const lessonCount = curriculum.reduce((n, m) => n + m.lessons.length, 0);
@@ -69,12 +84,12 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
     ? await getModuleUnlockState(student.id, course.id)
     : { modules: [], blocked: new Set<number>(), gates: [] };
 
-  const { rows: doneRows } = student && enrolled
-    ? await getPool().query(
+  const doneRows = student && enrolled
+    ? await safeRows(
         'SELECT lesson_id FROM lesson_progress WHERE student_id=$1 AND course_id=$2',
         [student.id, course.id]
       )
-    : { rows: [] };
+    : [];
   const doneSet = new Set(doneRows.map((r) => r.lesson_id));
 
   return (
@@ -85,7 +100,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
           <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent via-accent-2 to-cyan-accent" aria-hidden />
           <div className="relative">
             {course.image_url && (
-              <img src={course.image_url} alt={course.title} className="w-full h-48 md:h-64 object-cover rounded-2xl ring-1 ring-line mb-5 bg-paper" />
+              <div className="group relative mb-5 h-48 overflow-hidden rounded-2xl bg-paper ring-1 ring-line md:h-64">
+                <CinematicImage src={course.image_url} alt={course.title} parallax eager />
+              </div>
             )}
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={price > 0 ? 'accent' : 'success'}>{price > 0 ? `₦${price.toLocaleString()}` : 'Free'}</Badge>
@@ -108,9 +125,15 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
             <p className="text-muted mt-3 max-w-2xl whitespace-pre-wrap break-words"><LatexText text={course.description} /></p>
             <div className="mt-6">
               {external ? (
-                <a href={course.link || '#'} target="_blank" rel="noopener noreferrer" className="inline-block bg-gradient-cta text-white font-semibold px-7 py-3.5 rounded-full shadow-[0_8px_24px_rgba(79,70,229,0.35)] hover:-translate-y-0.5 transition-all">
-                  Take this course →
-                </a>
+                course.link ? (
+                  <a href={course.link} target="_blank" rel="noopener noreferrer" className="inline-block bg-gradient-cta text-white font-semibold px-7 py-3.5 rounded-full shadow-[0_8px_24px_rgba(79,70,229,0.35)] hover:-translate-y-0.5 transition-all">
+                    Take this course →
+                  </a>
+                ) : (
+                  <span className="inline-block rounded-full bg-paper px-7 py-3.5 font-semibold text-muted ring-1 ring-line">
+                    Link coming soon
+                  </span>
+                )
               ) : enrolled ? (
                 <div className="flex flex-wrap items-center gap-4">
                   <Link href="/dashboard" className="bg-gradient-cta text-white font-semibold px-7 py-3.5 rounded-full shadow-[0_8px_24px_rgba(79,70,229,0.35)] hover:-translate-y-0.5 transition-all">
@@ -155,6 +178,9 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
                       <div key={m.id} className="space-y-3">
                         <div id={`module-${m.id}`} className="rounded-2xl bg-paper ring-1 ring-line p-4 scroll-mt-24">
                           <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-display text-2xl font-extrabold leading-none tabular-nums text-line" aria-hidden>
+                              {String(mi + 1).padStart(2, '0')}
+                            </span>
                             <p className="text-xs font-black uppercase tracking-widest text-accent">{m.title}</p>
                             {enrolled && (
                               <Badge tone={moduleLocked ? 'warning' : 'success'} className="ml-auto">

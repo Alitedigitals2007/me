@@ -30,9 +30,6 @@ export default function TimelineForm({
         e.preventDefault();
         setBusy(true);
         const fd = new FormData(e.currentTarget);
-        if (item) {
-          fd.set('order_index', String((item as unknown as { order_index?: number }).order_index ?? 0));
-        }
         try {
           const res = await fetch(
             item

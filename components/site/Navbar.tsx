@@ -75,24 +75,27 @@ export default function Navbar() {
     window.location.href = '/';
   }
 
-  const isHome = pathname === '/';
+  const path = pathname || '/';
+  const isHome = path === '/';
   const isActive = (href: string) =>
-    href === '/' ? pathname === '/' : pathname.startsWith(href);
+    href === '/' ? path === '/' : path.startsWith(href);
 
-  const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+  // Over the homepage's dark cinematic hero the header sits transparent —
+  // switch to light text until the user scrolls onto the light glass bar.
+  const onDark = isHome && !scrolled;
 
   return (
     <header
       className={`sticky top-0 z-50 transition-all duration-300 ${scrolled ? 'glass shadow-[0_1px_0_0_var(--color-line)]' : 'bg-transparent'}`}
     >
-      <nav className="mx-auto max-w-6xl px-5 flex items-center justify-between h-16">
+      <nav className={`mx-auto max-w-6xl px-5 flex items-center justify-between h-16 ${onDark ? 'text-white' : 'text-ink'}`}>
         <Link href="/" className="flex items-center gap-2.5 group">
           <img
             src="/img/logo.png"
             alt="ALITE logo"
             className="w-9 h-9 rounded-xl object-cover ring-1 ring-line transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110"
           />
-          <span className="font-display font-800 tracking-tight text-xl font-bold">
+          <span className="font-display tracking-tight text-xl font-bold">
             ALITE<span className="text-gradient">_</span>
           </span>
         </Link>
@@ -102,12 +105,12 @@ export default function Navbar() {
             <Link
               key={l.href}
               href={l.href}
-              className={`relative px-3.5 py-2 text-sm font-medium rounded-full transition-colors ${isActive(l.href) ? 'text-accent bg-accent/8' : 'text-ink-soft hover:text-ink hover:bg-ink/5'}`}
+              className={`relative px-3.5 py-2 text-sm font-medium rounded-full transition-colors ${isActive(l.href) ? (onDark ? 'text-white bg-white/15' : 'text-accent bg-accent/8') : onDark ? 'text-white/80 hover:text-white hover:bg-white/10' : 'text-ink-soft hover:text-ink hover:bg-ink/5'}`}
             >
               {isActive(l.href) && (
                 <motion.span
                   layoutId="nav-pill"
-                  className="absolute inset-0 rounded-full bg-accent/10"
+                  className={`absolute inset-0 rounded-full ${onDark ? 'bg-white/15' : 'bg-accent/10'}`}
                   transition={{ type: 'spring', stiffness: 380, damping: 30 }}
                 />
               )}
@@ -120,7 +123,7 @@ export default function Navbar() {
                 <button
                   onClick={logout}
                   disabled={busy}
-                  className="rounded-full px-3 py-1.5 text-xs font-bold text-ink-soft bg-white/60 ring-1 ring-white/40 hover:bg-white/80 hover:text-danger transition-all disabled:opacity-60"
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold ring-1 transition-all disabled:opacity-60 ${onDark ? 'text-white bg-white/15 ring-white/30 hover:bg-white/25' : 'text-ink-soft bg-white/60 ring-white/40 hover:bg-white/80 hover:text-danger'}`}
                 >
                   {busy ? '…' : 'Log out'}
                 </button>
@@ -146,7 +149,9 @@ export default function Navbar() {
           <button
             onClick={() => setOpen((v) => !v)}
             aria-label="Menu"
-            className="lg:hidden w-11 h-11 grid place-items-center rounded-full bg-ink/5 text-ink"
+            aria-expanded={open}
+            aria-controls="mobile-menu"
+            className={`lg:hidden w-11 h-11 grid place-items-center rounded-full transition-colors ${onDark ? 'bg-white/10 text-white hover:bg-white/20' : 'bg-ink/5 text-ink'}`}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h10" />}
@@ -158,6 +163,7 @@ export default function Navbar() {
       <AnimatePresence>
         {open && (
           <motion.div
+            id="mobile-menu"
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}

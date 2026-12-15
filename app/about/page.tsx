@@ -56,6 +56,41 @@ export default async function AboutPage() {
         </Reveal>
       </div>
 
+      {(roles.length > 0 || certifications.length > 0) && (
+        <Reveal className="mt-14">
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              { value: roles.length, label: 'Leadership roles' },
+              { value: years.length, label: 'Years active' },
+              { value: certifications.length, label: 'Certifications' },
+              { value: schools.length, label: 'Schools attended' }
+            ].map((s) => (
+              <div
+                key={s.label}
+                className="group relative overflow-hidden rounded-2xl bg-card p-5 shadow-card ring-1 ring-line transition-all duration-300 hover:-translate-y-1 hover:shadow-lift"
+              >
+                <span className="absolute inset-x-0 top-0 h-1 origin-left scale-x-0 bg-gradient-to-r from-accent via-accent-2 to-cyan-accent transition-transform duration-500 group-hover:scale-x-100" aria-hidden />
+                <dd className="font-display text-3xl font-extrabold tabular-nums text-gradient md:text-4xl">{s.value}</dd>
+                <dt className="mt-1 text-[11px] font-bold uppercase tracking-widest text-muted">{s.label}</dt>
+              </div>
+            ))}
+          </dl>
+        </Reveal>
+      )}
+
+      {(certifications.length > 0 || awards.length > 0) && (
+        <div className="relative mt-10 overflow-hidden border-y border-line py-3.5" aria-hidden>
+          <div className="flex w-max animate-marquee items-center gap-8 whitespace-nowrap">
+            {[...certifications, ...awards, ...certifications, ...awards].map((c, i) => (
+              <span key={i} className="inline-flex items-center gap-8 text-xs font-bold uppercase tracking-[0.2em] text-muted">
+                {c.title}
+                <span className="text-gradient">◆</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="mt-16 grid lg:grid-cols-2 gap-10">
         <div>
           <Reveal>
@@ -159,10 +194,12 @@ export default async function AboutPage() {
             {certifications.map((c) => (
               <div
                 key={c.id}
-                className="rounded-2xl bg-card ring-1 ring-line p-5 text-center hover:shadow-lift transition-shadow"
+                className="group rounded-2xl bg-card p-5 text-center shadow-card ring-1 ring-line transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:ring-accent/40"
               >
                 {c.image_url && (
-                  <img src={c.image_url} alt={c.title} className="mx-auto h-10 w-10 object-contain mb-3" />
+                  <div className="mb-4 grid h-20 place-items-center overflow-hidden rounded-xl bg-paper ring-1 ring-line">
+                    <img src={c.image_url} alt={c.title} loading="lazy" className="max-h-16 w-auto max-w-[80%] object-contain transition-transform duration-500 group-hover:scale-110" />
+                  </div>
                 )}
                 <p className="font-display font-bold text-sm uppercase truncate">{c.title}</p>
                 <p className="text-[10px] text-muted uppercase mt-1">{c.issuer}</p>
@@ -174,10 +211,14 @@ export default async function AboutPage() {
             {awards.map((c) => (
               <div
                 key={c.id}
-                className="rounded-2xl bg-card ring-1 ring-line p-5 text-center hover:shadow-lift transition-shadow border-accent"
+                className="group relative overflow-hidden rounded-2xl bg-card p-5 text-center shadow-card ring-1 ring-accent/40 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift"
               >
+                <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent via-accent-2 to-cyan-accent" aria-hidden />
+                <span className="absolute right-3 top-3 rounded-full bg-accent/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-accent">Award</span>
                 {c.image_url && (
-                  <img src={c.image_url} alt={c.title} className="mx-auto h-10 w-10 object-contain mb-3" />
+                  <div className="mb-4 mt-2 grid h-20 place-items-center overflow-hidden rounded-xl bg-paper ring-1 ring-line">
+                    <img src={c.image_url} alt={c.title} loading="lazy" className="max-h-16 w-auto max-w-[80%] object-contain transition-transform duration-500 group-hover:scale-110" />
+                  </div>
                 )}
                 <p className="font-display font-bold text-sm uppercase truncate text-accent">{c.title}</p>
                 <p className="text-[10px] text-muted uppercase mt-1">{c.issuer}</p>

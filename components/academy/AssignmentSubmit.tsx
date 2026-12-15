@@ -61,11 +61,12 @@ export default function AssignmentSubmit({
         className="w-full rounded-xl bg-paper ring-1 ring-line px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-accent resize-y break-words"
       />
       <div className="flex flex-wrap items-center gap-3">
-        <label className="text-xs font-semibold text-muted cursor-pointer ring-1 ring-line rounded-full px-4 py-2 hover:ring-accent/50 transition-all">
+        <label className="text-xs font-semibold text-muted cursor-pointer ring-1 ring-line rounded-full px-4 py-2 hover:ring-accent/50 transition-all focus-within:ring-2 focus-within:ring-accent">
           {file ? `📎 ${file.name.slice(0, 24)}` : '📎 Attach file (optional)'}
           <input
             type="file"
-            className="hidden"
+            aria-label="Attach file (optional)"
+            className="sr-only"
             accept=".pdf,.docx,.txt,.zip,.png,.jpg,.jpeg,.webp"
             onChange={(e) => setFile(e.target.files?.[0] || null)}
           />

@@ -28,7 +28,7 @@ export const SOCIAL_PLATFORMS = [
 ];
 
 function iconPath(platform: string): string | null {
-  const p = platform.toLowerCase();
+  const p = String(platform || '').toLowerCase();
   const keys = Object.keys(ICONS).sort((a, b) => b.length - a.length);
   for (const key of keys) {
     if (p.includes(key)) return ICONS[key];

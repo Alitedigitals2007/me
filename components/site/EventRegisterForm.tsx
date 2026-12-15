@@ -60,8 +60,9 @@ export default function EventRegisterForm({ eventId, eventTitle }: EventRegister
           )}
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-muted mb-1">Full name</label>
+              <label htmlFor="reg-name" className="block text-xs font-semibold text-muted mb-1">Full name</label>
               <input
+                id="reg-name"
                 required
                 value={form.name}
                 onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
@@ -70,8 +71,9 @@ export default function EventRegisterForm({ eventId, eventTitle }: EventRegister
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-muted mb-1">Email address</label>
+              <label htmlFor="reg-email" className="block text-xs font-semibold text-muted mb-1">Email address</label>
               <input
+                id="reg-email"
                 required
                 type="email"
                 value={form.email}
@@ -81,8 +83,9 @@ export default function EventRegisterForm({ eventId, eventTitle }: EventRegister
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-muted mb-1">WhatsApp / phone (optional)</label>
+              <label htmlFor="reg-whatsapp" className="block text-xs font-semibold text-muted mb-1">WhatsApp / phone (optional)</label>
               <input
+                id="reg-whatsapp"
                 value={form.whatsapp}
                 onChange={(e) => setForm((prev) => ({ ...prev, whatsapp: e.target.value }))}
                 placeholder="+234 800 ...."

@@ -37,7 +37,7 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
        ORDER BY sa.created_at DESC LIMIT 50`
     ),
     safeQuery(
-      `SELECT c.id, c.name, c.content, c.created_at, s.title as story_title, s.slug as story_slug
+      `SELECT c.id, c.name, c.content, c.created_at, s.title as story_title, s.slug as story_slug, s.status as story_status
        FROM story_comments c
        JOIN stories s ON s.id = c.story_id
        ORDER BY c.created_at DESC LIMIT 50`
@@ -148,9 +148,13 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
                     <p className="text-sm">
                       <span className="font-semibold">{c.name}</span>{' '}
                       <span className="text-muted">on</span>{' '}
-                      <a href={`/stories/${c.story_slug}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:text-accent-2">
-                        {c.story_title}
-                      </a>
+                      {c.story_status === 'published' ? (
+                        <a href={`/stories/${c.story_slug}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:text-accent-2">
+                          {c.story_title}
+                        </a>
+                      ) : (
+                        <span className="font-semibold">{c.story_title} <span className="text-xs text-muted">({c.story_status})</span></span>
+                      )}
                     </p>
                     <p className="text-sm text-ink-soft mt-1 break-words whitespace-pre-wrap">{c.content}</p>
                   </div>

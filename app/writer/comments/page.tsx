@@ -24,16 +24,16 @@ export default async function WriterCommentsPage() {
 
   await ensureWriterSchema();
   const [comments, counts] = await Promise.all([
-    getPool().query(
+    safeQuery(
       `SELECT c.id, c.name, c.content, c.created_at,
-              s.title AS story_title, s.slug AS story_slug, s.id AS story_id
+              s.title AS story_title, s.slug AS story_slug, s.id AS story_id, s.status AS story_status
        FROM story_comments c
        JOIN stories s ON s.id = c.story_id
        WHERE s.writer_id=$1
        ORDER BY c.created_at DESC LIMIT 200`,
       [writer.id]
     ),
-    getPool().query(
+    safeQuery(
       `SELECT COUNT(*)::int AS c
        FROM story_comments c
        JOIN stories s ON s.id = c.story_id
@@ -41,7 +41,7 @@ export default async function WriterCommentsPage() {
       [writer.id]
     )
   ]);
-  const total = counts.rows[0]?.c ?? 0;
+  const total = counts[0]?.c ?? 0;
 
   return (
     <div className="space-y-8">
@@ -52,9 +52,9 @@ export default async function WriterCommentsPage() {
         actions={total > 0 ? <Badge tone="accent">{total.toLocaleString()}</Badge> : undefined}
       />
 
-      {comments.rows.length ? (
+      {comments.length ? (
         <div className="space-y-3">
-          {comments.rows.map((c) => (
+          {comments.map((c) => (
             <div key={c.id} className="rounded-2xl bg-card ring-1 ring-line shadow-card p-5 hover:shadow-lift transition-all">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-3 min-w-0">
@@ -65,9 +65,13 @@ export default async function WriterCommentsPage() {
                     <p className="text-sm">
                       <span className="font-semibold">{c.name}</span>{' '}
                       <span className="text-muted">on</span>{' '}
-                      <Link href={`/stories/${c.story_slug}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:text-accent-2">
-                        {c.story_title}
-                      </Link>
+                      {c.story_status === 'published' ? (
+                        <Link href={`/stories/${c.story_slug}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:text-accent-2">
+                          {c.story_title}
+                        </Link>
+                      ) : (
+                        <span className="font-semibold">{c.story_title} <span className="text-xs text-muted">({c.story_status})</span></span>
+                      )}
                     </p>
                     <p className="text-sm text-ink-soft mt-1 break-words whitespace-pre-wrap">{c.content}</p>
                   </div>

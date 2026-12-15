@@ -8,6 +8,8 @@ import StoryCard from '@/components/site/StoryCard';
 import { SectionHead } from '@/components/site/Cards';
 import { searchPublishedStories, getStoryCategories, getStoryTopics, getStoryTags } from '@/lib/data';
 import { loadAds } from '@/lib/ads';
+import { formatDate } from '@/lib/utils';
+import CinematicImage from '@/components/site/CinematicImage';
 
 export const metadata: Metadata = { title: 'Stories' };
 
@@ -39,6 +41,9 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
     getStoryTags(),
     loadAds()
   ]);
+
+  const featured = !hasFilters && stories.length > 1 ? stories[0] : null;
+  const gridStories = featured ? stories.slice(1) : stories;
 
   const buildQuery = (patch: Partial<typeof filters>) => {
     const merged = { ...filters, ...patch };
@@ -86,8 +91,50 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
         </div>
       </Reveal>
 
+      {featured && (
+        <Reveal className="mb-10 mt-10">
+          <Link
+            href={`/stories/${featured.slug}`}
+            className="group grid overflow-hidden rounded-3xl bg-card shadow-card ring-1 ring-line transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:ring-accent/40 lg:grid-cols-2"
+          >
+            <div className="relative aspect-[16/10] min-h-[260px] overflow-hidden bg-paper lg:aspect-auto lg:h-full">
+              <CinematicImage
+                src={featured.cover_image}
+                alt={featured.title}
+                parallax
+                eager
+                fallback={<span className="font-display text-5xl font-bold text-line">✎</span>}
+              />
+              <span className="absolute left-4 top-4 rounded-full bg-gradient-cta px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-white shadow-card">
+                Editor&apos;s pick
+              </span>
+            </div>
+            <div className="flex flex-col p-7 md:p-10">
+              <p className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted">
+                <span>{formatDate(featured.published_at)}</span>
+                {featured.reading_minutes ? <span>· {featured.reading_minutes} min read</span> : null}
+                {featured.category && <span className="rounded-full bg-accent/10 px-2.5 py-0.5 text-accent">{featured.category}</span>}
+              </p>
+              <h2 className="mt-3 font-display text-2xl font-extrabold leading-tight tracking-tight transition-colors group-hover:text-accent md:text-[2rem]">
+                {featured.title}
+              </h2>
+              <p className="mt-3 line-clamp-3 flex-1 leading-relaxed text-muted">
+                {(featured.excerpt || featured.content || '').replace(/<[^>]+>/g, '').slice(0, 220)}
+              </p>
+              <span className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-accent transition-all duration-300 group-hover:gap-3 group-hover:text-accent-2">
+                Read the story
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </span>
+            </div>
+          </Link>
+        </Reveal>
+      )}
+
+      <div className="mt-8 lg:sticky lg:top-20 lg:z-30 lg:rounded-2xl lg:bg-paper/85 lg:p-4 lg:shadow-card lg:ring-1 lg:ring-line lg:backdrop-blur">
       {categories.length > 0 && (
-        <div className="mt-8 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold uppercase tracking-widest text-muted mr-1">Categories</span>
           <Link
             href={buildQuery({ category: '' })}
@@ -166,6 +213,7 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
           ))}
         </div>
       )}
+      </div>
 
       {hasFilters && (
         <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
@@ -184,7 +232,7 @@ export default async function StoriesPage({ searchParams }: { searchParams: Prom
       )}
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-8">
-        {stories.map((s, i) => (
+        {gridStories.map((s, i) => (
           <Reveal key={s.id} delay={(i % 3) * 0.08}>
             <StoryCard s={s} />
           </Reveal>

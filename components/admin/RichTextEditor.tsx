@@ -209,6 +209,9 @@ export default function RichTextEditor({
       <div
         ref={ref}
         contentEditable
+        role="textbox"
+        aria-multiline="true"
+        aria-label="Post content editor"
         suppressContentEditableWarning
         onInput={() => {
           rememberSelection();

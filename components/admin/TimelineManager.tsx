@@ -38,7 +38,13 @@ export default function TimelineManager({
 
       {showForm && (
         <div className="mt-6">
-          <TimelineForm table={table} fields={fields} editing={editing} onDone={() => setShowForm(false)} />
+          <TimelineForm
+            key={editing ? String((editing as unknown as Record<string, unknown>).id) : 'new'}
+            table={table}
+            fields={fields}
+            editing={editing}
+            onDone={() => setShowForm(false)}
+          />
         </div>
       )}
 

@@ -8,9 +8,9 @@ export async function POST(req: NextRequest) {
   if (!admin) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   try {
     const key = process.env.ANTHROPIC_API_KEY;
-    if (!key) return NextResponse.json({ ok: false, error: 'Set ANTHROPIC_API_KEY in .env to enable AI drafts' });
+    if (!key) return NextResponse.json({ ok: false, error: 'Set ANTHROPIC_API_KEY in .env to enable AI drafts' }, { status: 503 });
     const { topic } = await req.json();
-    if (!String(topic || '').trim()) return NextResponse.json({ ok: false, error: 'Topic is required' });
+    if (!String(topic || '').trim()) return NextResponse.json({ ok: false, error: 'Topic is required' }, { status: 400 });
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     });
     const data = await r.json();
     const text = data.content && data.content[0] && data.content[0].text;
-    if (!text) return NextResponse.json({ ok: false, error: data.error ? data.error.message : 'AI returned nothing' });
+    if (!text) return NextResponse.json({ ok: false, error: data.error ? data.error.message : 'AI returned nothing' }, { status: 502 });
     const match = text.match(/EXCERPT:\s*(.*?)(?:\n|$)/s);
     return NextResponse.json({
       ok: true,
@@ -31,6 +31,6 @@ export async function POST(req: NextRequest) {
     });
   } catch (e) {
     console.error('ai-draft', e);
-    return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : 'AI failed' });
+    return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : 'AI failed' }, { status: 500 });
   }
 }

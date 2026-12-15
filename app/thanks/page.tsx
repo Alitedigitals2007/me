@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Reveal from '@/components/site/Reveal';
 import { finalizePayment } from '@/lib/paystack';
+import StatusMedallion from '@/components/site/StatusMedallion';
 
 export const metadata: Metadata = { title: 'Payment status' };
 
@@ -24,12 +25,16 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
   }
 
   return (
-    <div className="mx-auto max-w-xl px-5 py-20 text-center">
-      <Reveal>
-        <div className="rounded-3xl bg-card ring-1 ring-line shadow-card p-10">
-          <p className="text-5xl mb-4">
-            {status === 'success' ? '✓' : status === 'failed' ? '⚠' : '…'}
-          </p>
+    <div className="relative mx-auto max-w-xl px-5 py-20 text-center">
+      <span className="pointer-events-none absolute left-1/2 top-10 h-64 w-96 -translate-x-1/2 rounded-full bg-accent/10 blur-3xl" aria-hidden />
+      <Reveal scale={0.96}>
+        <div className="relative overflow-hidden rounded-3xl bg-card p-10 shadow-lift ring-1 ring-line">
+          <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent via-accent-2 to-cyan-accent" aria-hidden />
+          <div className="mb-6">
+            <StatusMedallion tone={status === 'success' ? 'success' : status === 'failed' ? 'warning' : 'pending'}>
+              {status === 'success' ? '✓' : status === 'failed' ? '!' : '…'}
+            </StatusMedallion>
+          </div>
           <h1 className="font-display font-extrabold uppercase text-3xl">
             {status === 'success' ? 'Payment received!' : status === 'failed' ? 'Payment not confirmed' : 'Verifying…'}
           </h1>

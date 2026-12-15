@@ -23,6 +23,7 @@ const FIELDS: { key: string; label: string; type?: string; textarea?: boolean; i
 
 export default function SettingsForm() {
   const [values, setValues] = useState<Record<string, string>>({});
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
@@ -30,7 +31,7 @@ export default function SettingsForm() {
   useEffect(() => {
     fetch('/api/admin/settings').then((r) => r.json()).then((s) => {
       setValues(Object.fromEntries(FIELDS.map((f) => [f.key, String(s[f.key] ?? '')])));
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => setLoaded(true));
   }, []);
 
   async function uploadImage(key: string, file: File) {
@@ -51,6 +52,10 @@ export default function SettingsForm() {
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!loaded) {
+      window.alert('Settings are still loading — please wait a moment before saving.');
+      return;
+    }
     setBusy(true);
     setSaved(false);
     try {
@@ -82,21 +87,34 @@ export default function SettingsForm() {
           {f.image ? (
             <span className="mt-1 flex flex-wrap items-center gap-3">
               {values[f.key] && (
-                <img src={values[f.key]} alt="" className="w-20 h-14 rounded-lg object-cover ring-1 ring-line" />
+                <img
+                  src={values[f.key]}
+                  alt=""
+                  className="w-20 h-14 rounded-lg object-cover ring-1 ring-line"
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                />
               )}
-              <label className="px-4 py-2 rounded-lg text-sm font-semibold bg-paper ring-1 ring-line text-ink-soft hover:ring-accent/50 cursor-pointer">
+              <span
+                role="button"
+                tabIndex={0}
+                className="px-4 py-2 rounded-lg text-sm font-semibold bg-paper ring-1 ring-line text-ink-soft hover:ring-accent/50 cursor-pointer"
+                onClick={() => document.getElementById(`settings-upload-${f.key}`)?.click()}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); document.getElementById(`settings-upload-${f.key}`)?.click(); } }}
+              >
                 {uploading === f.key ? 'Uploading…' : values[f.key] ? 'Change' : 'Upload image'}
                 <input
+                  id={`settings-upload-${f.key}`}
                   type="file"
                   accept="image/*"
-                  className="hidden"
+                  className="sr-only"
+                  aria-label={`Upload ${f.label}`}
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (file) uploadImage(f.key, file);
                     e.target.value = '';
                   }}
                 />
-              </label>
+              </span>
               {values[f.key] && (
                 <button
                   type="button"
@@ -110,6 +128,7 @@ export default function SettingsForm() {
           ) : f.textarea ? (
             <textarea
               rows={3}
+              disabled={!loaded}
               value={values[f.key] ?? ''}
               onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
               className="mt-1 w-full rounded-lg bg-paper ring-1 ring-line px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
@@ -117,6 +136,7 @@ export default function SettingsForm() {
           ) : (
             <input
               type={f.type || 'text'}
+              disabled={!loaded}
               value={values[f.key] ?? ''}
               onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
               className="mt-1 w-full rounded-lg bg-paper ring-1 ring-line px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
@@ -127,10 +147,10 @@ export default function SettingsForm() {
       <div className="sm:col-span-2 flex items-center gap-4">
         <button
           type="submit"
-          disabled={busy}
+          disabled={busy || !loaded}
           className="px-8 py-2.5 rounded-full text-sm font-semibold bg-gradient-cta text-white disabled:opacity-50"
         >
-          {busy ? 'Saving…' : 'Save settings'}
+          {!loaded ? 'Loading settings…' : busy ? 'Saving…' : 'Save settings'}
         </button>
         {saved && <span className="text-sm font-semibold text-success">Saved ✓</span>}
       </div>

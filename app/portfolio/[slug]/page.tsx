@@ -7,6 +7,8 @@ import ProjectGallery from '@/components/site/ProjectGallery';
 import { getAllProjects, getProject } from '@/lib/data';
 import { loadAds } from '@/lib/ads';
 import { excerpt, formatDate, parseGallery, parseTags } from '@/lib/utils';
+import CinematicImage from '@/components/site/CinematicImage';
+import Reveal from '@/components/site/Reveal';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,7 +44,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   const next = index >= 0 && index < all.length - 1 ? all[index + 1] : null;
 
   return (
-    <div className="mx-auto max-w-4xl px-5 py-14 md:py-20">
+    <div className="mx-auto max-w-6xl px-5 py-14 md:py-20">
       <Link
         href="/portfolio"
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent transition-colors hover:text-accent-2"
@@ -75,75 +77,114 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
             </ul>
           )}
 
-          <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 border-t border-line pt-5">
-            {project.created_at && (
-              <div>
-                <dt className="text-[10px] font-bold uppercase tracking-widest text-muted">Shipped</dt>
-                <dd className="text-sm font-semibold text-ink">{formatDate(project.created_at)}</dd>
-              </div>
-            )}
-            <div>
-              <dt className="text-[10px] font-bold uppercase tracking-widest text-muted">Stack</dt>
-              <dd className="text-sm font-semibold text-ink">{tags.length} tools</dd>
-            </div>
-            {images.length > 1 && (
-              <div>
-                <dt className="text-[10px] font-bold uppercase tracking-widest text-muted">Gallery</dt>
-                <dd className="text-sm font-semibold text-ink">{images.length} screenshots</dd>
-              </div>
-            )}
-          </dl>
-
-          {(project.live_url || project.repo_url) && (
-            <div className="mt-7 flex flex-wrap gap-3">
-              {project.live_url && (
-                <a
-                  href={project.live_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="bg-gradient-cta inline-flex items-center gap-2 rounded-full px-7 py-3 font-semibold text-white shadow-[0_8px_24px_rgba(79,70,229,0.35)] transition-all hover:-translate-y-0.5"
-                >
-                  Visit live site
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M7 17 17 7M9 7h8v8" />
-                  </svg>
-                </a>
-              )}
-              {project.repo_url && (
-                <a
-                  href={project.repo_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-3 font-semibold text-ink ring-1 ring-line transition-all hover:-translate-y-0.5 hover:ring-accent"
-                >
-                  View source
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M7 17 17 7M9 7h8v8" />
-                  </svg>
-                </a>
-              )}
-            </div>
-          )}
         </div>
       </header>
 
-      {images.length > 0 && <ProjectGallery images={images} alt={project.title} />}
+      <div className="mt-8 grid items-start gap-8 lg:grid-cols-[1fr_330px]">
+        <div className="min-w-0">
+          {images.length > 0 && <ProjectGallery images={images} alt={project.title} />}
 
-      {project.description && (
-        <div className="prose-alite mt-10" dangerouslySetInnerHTML={{ __html: project.description }} />
-      )}
+          {project.description && (
+            <div className="prose-alite mt-10" dangerouslySetInnerHTML={{ __html: project.description }} />
+          )}
+        </div>
+
+        <Reveal className="lg:sticky lg:top-24">
+          <aside className="overflow-hidden rounded-3xl bg-card shadow-card ring-1 ring-line">
+            <span className="block h-1 bg-gradient-to-r from-accent via-accent-2 to-cyan-accent" aria-hidden />
+            <div className="space-y-5 p-6">
+              <dl className="space-y-4">
+                {project.created_at && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-[10px] font-bold uppercase tracking-widest text-muted">Shipped</dt>
+                    <dd className="text-sm font-semibold text-ink">{formatDate(project.created_at)}</dd>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3 border-t border-line/70 pt-4">
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-muted">Stack</dt>
+                  <dd className="text-sm font-semibold text-ink">{tags.length} tools</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-line/70 pt-4">
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-muted">Gallery</dt>
+                  <dd className="text-sm font-semibold text-ink">{images.length} screenshot{images.length === 1 ? '' : 's'}</dd>
+                </div>
+                {project.featured && (
+                  <div className="flex items-center justify-between gap-3 border-t border-line/70 pt-4">
+                    <dt className="text-[10px] font-bold uppercase tracking-widest text-muted">Status</dt>
+                    <dd className="rounded-full bg-gradient-cta px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-white">Featured</dd>
+                  </div>
+                )}
+              </dl>
+
+              {(project.live_url || project.repo_url) && (
+                <div className="space-y-2.5 border-t border-line/70 pt-5">
+                  {project.live_url && (
+                    <a
+                      href={project.live_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-gradient-cta inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 font-semibold text-white shadow-[0_8px_24px_rgba(79,70,229,0.35)] transition-all hover:-translate-y-0.5"
+                    >
+                      Visit live site
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M7 17 17 7M9 7h8v8" />
+                      </svg>
+                    </a>
+                  )}
+                  {project.repo_url && (
+                    <a
+                      href={project.repo_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-6 py-3 font-semibold text-ink ring-1 ring-line transition-all hover:-translate-y-0.5 hover:ring-accent"
+                    >
+                      View source
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M7 17 17 7M9 7h8v8" />
+                      </svg>
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {tags.length > 0 && (
+                <div className="border-t border-line/70 pt-5">
+                  <p className="mb-2.5 text-[10px] font-bold uppercase tracking-widest text-muted">Built with</p>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {tags.map((t) => (
+                      <li key={t} className="rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent transition-colors hover:bg-accent/20">
+                        {t}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </aside>
+        </Reveal>
+      </div>
 
       {(prev || next) && (
-        <nav className="mt-16 grid gap-3 border-t border-line pt-8 sm:grid-cols-2">
+        <nav className="mt-16 grid gap-4 border-t border-line pt-8 sm:grid-cols-2" aria-label="More projects">
           {prev ? (
             <Link
               href={`/portfolio/${prev.slug}`}
-              className="group rounded-2xl bg-card p-4 ring-1 ring-line transition-all hover:-translate-y-0.5 hover:ring-accent/40"
+              className="group relative block h-36 overflow-hidden rounded-2xl shadow-card ring-1 ring-line transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:ring-accent/50"
             >
-              <span className="text-[10px] font-bold uppercase tracking-widest text-muted">← Previous</span>
-              <p className="font-display mt-1 font-bold text-ink transition-colors group-hover:text-accent">
-                {prev.title}
-              </p>
+              <div className="absolute inset-0">
+                <CinematicImage
+                  src={prev.image_url}
+                  alt=""
+                  fallback={<span className="block h-full w-full bg-gradient-to-br from-accent to-accent-2" />}
+                />
+              </div>
+              <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/35 to-transparent" aria-hidden />
+              <div className="absolute inset-x-0 bottom-0 p-5 text-white">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-white/70">← Previous project</span>
+                <p className="font-display mt-1 text-lg font-bold leading-snug transition-transform duration-300 group-hover:-translate-y-0.5">
+                  {prev.title}
+                </p>
+              </div>
             </Link>
           ) : (
             <span />
@@ -151,12 +192,22 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           {next && (
             <Link
               href={`/portfolio/${next.slug}`}
-              className="group rounded-2xl bg-card p-4 text-right ring-1 ring-line transition-all hover:-translate-y-0.5 hover:ring-accent/40 sm:col-start-2"
+              className="group relative block h-36 overflow-hidden rounded-2xl shadow-card ring-1 ring-line transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:ring-accent/50 sm:col-start-2"
             >
-              <span className="text-[10px] font-bold uppercase tracking-widest text-muted">Next →</span>
-              <p className="font-display mt-1 font-bold text-ink transition-colors group-hover:text-accent">
-                {next.title}
-              </p>
+              <div className="absolute inset-0">
+                <CinematicImage
+                  src={next.image_url}
+                  alt=""
+                  fallback={<span className="block h-full w-full bg-gradient-to-br from-accent-2 to-cyan-accent" />}
+                />
+              </div>
+              <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/35 to-transparent" aria-hidden />
+              <div className="absolute inset-x-0 bottom-0 p-5 text-right text-white">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-white/70">Next project →</span>
+                <p className="font-display mt-1 text-lg font-bold leading-snug transition-transform duration-300 group-hover:-translate-y-0.5">
+                  {next.title}
+                </p>
+              </div>
             </Link>
           )}
         </nav>

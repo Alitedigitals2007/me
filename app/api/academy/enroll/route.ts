@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
     }
 
     const settings = await getSettings();
-    const base = (process.env.SITE_URL || settings.contact_email || 'http://localhost:3000').replace(/\/$/, '');
+    const base = siteUrl();
     const url = await initializePayment({
       email: student.email,
       amountKobo: Math.round(price * 100),

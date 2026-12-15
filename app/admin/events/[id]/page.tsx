@@ -173,23 +173,9 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
                 Edit event
               </a>
               {event.status === 'published' ? (
-                <form action={`/api/admin/events/unpublish/${event.id}`} method="POST">
-                  <button
-                    type="submit"
-                    className="w-full rounded-xl px-4 py-2.5 text-sm font-semibold border border-line bg-paper hover:bg-ink/5 transition-all"
-                  >
-                    Unpublish
-                  </button>
-                </form>
+                <ActionButton url={`/api/admin/events/unpublish/${event.id}`} label="Unpublish" block />
               ) : (
-                <form action={`/api/admin/events/publish/${event.id}`} method="POST">
-                  <button
-                    type="submit"
-                    className="w-full rounded-xl px-4 py-2.5 text-sm font-semibold bg-success/10 text-success ring-1 ring-success/30 hover:bg-success/15 transition-all"
-                  >
-                    Publish
-                  </button>
-                </form>
+                <ActionButton url={`/api/admin/events/publish/${event.id}`} label="Publish" tone="success" block />
               )}
               <ActionButton
                 url={`/api/admin/events/delete/${event.id}`}

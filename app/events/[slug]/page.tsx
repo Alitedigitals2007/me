@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import EventRegisterForm from '@/components/site/EventRegisterForm';
 import getPool from '@/lib/db';
 import { formatDate } from '@/lib/utils';
+import CinematicImage from '@/components/site/CinematicImage';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,25 +33,32 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   return (
     <div className="mx-auto max-w-3xl px-5 py-14 md:py-20">
       {event.cover_image ? (
-        <img
-          src={event.cover_image}
-          alt={event.title}
-          className="w-full h-56 md:h-80 rounded-2xl object-cover ring-1 ring-line mb-6"
-        />
+        <div className="group relative mb-6 h-56 overflow-hidden rounded-2xl ring-1 ring-line md:h-80">
+          <CinematicImage src={event.cover_image} alt={event.title} parallax eager />
+        </div>
       ) : null}
       <div className="rounded-2xl bg-card ring-1 ring-line p-6 md:p-8">
-        <div className="flex flex-wrap items-center gap-4 mb-4">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-accent/10 text-accent border border-accent/20">
-            {Number(event.reg_count ?? 0)} going
-          </span>
-          <span className="text-xs text-muted">{when}</span>
-        </div>
-        <h1 className="font-display font-extrabold text-2xl md:text-3xl tracking-tight mb-2">{event.title}</h1>
-        {event.location && (
-          <p className="text-sm text-muted mb-6">
-            <span className="font-semibold">📍</span> {event.location}
-          </p>
-        )}
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-accent/10 text-accent border border-accent/20">
+          {Number(event.reg_count ?? 0)} going
+        </span>
+        <h1 className="font-display font-extrabold text-2xl md:text-3xl tracking-tight mt-3 mb-5">{event.title}</h1>
+
+        <dl className="mb-6 grid grid-cols-2 gap-3">
+          {[
+            { icon: '🗓️', label: 'Date', value: formatDate(event.start_date) },
+            { icon: '🕐', label: 'Time', value: timeBits.length ? timeBits.join(' ') : 'TBA' },
+            { icon: '📍', label: 'Where', value: event.location || 'To be announced' },
+            { icon: '🎟️', label: 'Going', value: `${Number(event.reg_count ?? 0)} registered` }
+          ].map((t) => (
+            <div key={t.label} className="rounded-xl bg-paper p-4 ring-1 ring-line transition-all duration-300 hover:ring-accent/40">
+              <dt className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-muted">
+                <span aria-hidden>{t.icon}</span> {t.label}
+              </dt>
+              <dd className="mt-1 break-words text-sm font-semibold text-ink">{t.value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="sr-only">{when}</p>
         {event.description && (
           <div className="text-ink-soft mb-6 leading-relaxed whitespace-pre-wrap">{event.description}</div>
         )}

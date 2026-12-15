@@ -10,7 +10,7 @@ export default function CinematicIntro({ siteName, tagline }: { siteName: string
   const [typed, setTyped] = useState(0);
   const typedRef = useRef(0);
 
-  const letters = Array.from(siteName.toUpperCase()).slice(0, 16);
+  const letters = Array.from((siteName || 'ALITE').toUpperCase()).slice(0, 16);
   const typingDone = typed >= letters.length;
 
   const finish = useCallback(() => {
@@ -116,7 +116,7 @@ export default function CinematicIntro({ siteName, tagline }: { siteName: string
 
             {/* HUD status lines */}
             <p className="absolute top-5 left-10 font-mono text-[10px] sm:text-xs text-white/60 tracking-widest animate-intro-hud">
-              &gt; {siteName.toUpperCase()}_OS v2.0
+              &gt; {(siteName || 'ALITE').toUpperCase()}_OS v2.0
             </p>
             <p className="absolute top-5 right-10 font-mono text-[10px] sm:text-xs text-cyan-accent/90 tracking-widest animate-intro-hud">
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-cyan-accent mr-1.5 animate-intro-blink2 align-middle" />

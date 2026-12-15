@@ -3,6 +3,7 @@
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { motion } from 'framer-motion';
 
 type Mode = 'login' | 'signup';
 type SignupRole = 'student' | 'writer';
@@ -92,8 +93,15 @@ function UnifiedAuth() {
 
   return (
     <div className="relative min-h-screen grid place-items-center px-5 py-16 overflow-hidden">
-      <span className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 h-72 w-[36rem] rounded-full bg-accent/10 blur-3xl" aria-hidden />
-      <span className="pointer-events-none absolute bottom-0 -right-24 h-64 w-64 rounded-full bg-cyan-accent/10 blur-3xl" aria-hidden />
+      <span className="pointer-events-none absolute -top-32 left-1/2 h-72 w-[36rem] -translate-x-1/2 rounded-full bg-accent/15 blur-3xl animate-blob" aria-hidden />
+      <span className="pointer-events-none absolute -right-24 bottom-0 h-64 w-64 rounded-full bg-cyan-accent/15 blur-3xl animate-blob-2" aria-hidden />
+      <span className="pointer-events-none absolute -bottom-16 -left-16 h-56 w-56 rounded-full bg-accent-2/10 blur-3xl animate-blob" aria-hidden />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 select-none whitespace-nowrap font-display text-[24vw] font-extrabold uppercase leading-none text-ink/[0.04]"
+      >
+        ALITE_
+      </span>
 
       <div className="relative w-full max-w-md">
         <div className="relative overflow-hidden rounded-3xl bg-card ring-1 ring-line shadow-card p-8">
@@ -101,28 +109,46 @@ function UnifiedAuth() {
           <span className="absolute -top-20 -right-14 h-40 w-40 rounded-full bg-accent/15 blur-3xl" aria-hidden />
 
           {/* Mode toggle */}
-          <div className="relative grid grid-cols-2 gap-1 rounded-full bg-paper ring-1 ring-line p-1 mb-7 text-sm font-bold">
+          <div role="tablist" aria-label="Account mode" className="relative grid grid-cols-2 gap-1 rounded-full bg-paper ring-1 ring-line p-1 mb-7 text-sm font-bold">
             <button
               type="button"
               role="tab"
+              id="tab-login"
+              aria-controls="panel-auth"
               aria-selected={mode === 'login'}
               onClick={() => switchMode('login')}
-              className={`rounded-full px-3 py-2.5 transition-all ${
-                mode === 'login' ? 'bg-accent text-white shadow-[0_4px_12px_rgba(79,70,229,0.3)]' : 'text-muted hover:text-ink'
+              className={`relative overflow-hidden rounded-full px-3 py-2.5 transition-colors ${
+                mode === 'login' ? 'text-white' : 'text-muted hover:text-ink'
               }`}
             >
-              Sign in
+              {mode === 'login' && (
+                <motion.span
+                  layoutId="auth-pill"
+                  className="absolute inset-0 rounded-full bg-accent shadow-[0_4px_12px_rgba(79,70,229,0.3)]"
+                  transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                />
+              )}
+              <span className="relative">Sign in</span>
             </button>
             <button
               type="button"
               role="tab"
+              id="tab-signup"
+              aria-controls="panel-auth"
               aria-selected={mode === 'signup'}
               onClick={() => switchMode('signup')}
-              className={`rounded-full px-3 py-2.5 transition-all ${
-                mode === 'signup' ? 'bg-accent text-white shadow-[0_4px_12px_rgba(79,70,229,0.3)]' : 'text-muted hover:text-ink'
+              className={`relative overflow-hidden rounded-full px-3 py-2.5 transition-colors ${
+                mode === 'signup' ? 'text-white' : 'text-muted hover:text-ink'
               }`}
             >
-              Create account
+              {mode === 'signup' && (
+                <motion.span
+                  layoutId="auth-pill"
+                  className="absolute inset-0 rounded-full bg-accent shadow-[0_4px_12px_rgba(79,70,229,0.3)]"
+                  transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                />
+              )}
+              <span className="relative">Create account</span>
             </button>
           </div>
 
@@ -149,7 +175,7 @@ function UnifiedAuth() {
             </p>
           )}
 
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={onSubmit} id="panel-auth" role="tabpanel" aria-labelledby={mode === 'login' ? 'tab-login' : 'tab-signup'} className="space-y-4">
             {mode === 'signup' && (
               <div>
                 <span className="text-sm font-semibold text-ink-soft">I want to join as</span>
@@ -230,7 +256,8 @@ function UnifiedAuth() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  tabIndex={-1}
+                  aria-pressed={showPassword}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute inset-y-0 right-1 my-1 px-3 rounded-lg text-xs font-semibold text-muted hover:text-ink transition-colors"
                 >
                   {showPassword ? 'Hide' : 'Show'}

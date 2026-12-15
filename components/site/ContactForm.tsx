@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import StatusMedallion from './StatusMedallion';
 
 export default function ContactForm() {
   const [busy, setBusy] = useState(false);
@@ -25,16 +26,17 @@ export default function ContactForm() {
 
   if (done) {
     return (
-      <div className="rounded-3xl bg-success/8 ring-1 ring-success/30 p-8 text-center">
-        <p className="text-3xl mb-2">✓</p>
-        <p className="font-display font-bold text-lg">Message sent!</p>
-        <p className="text-sm text-muted mt-1">I&apos;ll get back to you soon.</p>
+      <div className="rounded-3xl bg-success/8 ring-1 ring-success/30 p-10 text-center">
+        <StatusMedallion>✓</StatusMedallion>
+        <p className="mt-6 font-display text-lg font-bold">Message sent!</p>
+        <p className="mt-1 text-sm text-muted">I&apos;ll get back to you soon.</p>
       </div>
     );
   }
 
   return (
-    <form onSubmit={onSubmit} className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6 md:p-8 grid sm:grid-cols-2 gap-4">
+    <form onSubmit={onSubmit} className="relative grid gap-4 overflow-hidden rounded-3xl bg-card p-6 shadow-card ring-1 ring-line sm:grid-cols-2 md:p-8">
+      <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent via-accent-2 to-cyan-accent" aria-hidden />
       {error && <p className="sm:col-span-2 rounded-xl bg-danger/10 text-danger px-4 py-3 text-sm">{error}</p>}
       <label className="block">
         <span className="text-sm font-semibold text-ink-soft">Name *</span>

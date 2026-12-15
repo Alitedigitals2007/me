@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { getSettings } from './settings';
 
 export { siteUrl } from './utils';
@@ -46,12 +47,23 @@ export async function tgAnswer(callbackQueryId: string, text?: string): Promise<
 export async function sendTelegram(message: string): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return false;
+  const deliver = async (): Promise<boolean> => {
+    try {
+      const settings = await getSettings();
+      const chatId = settings.telegram_chat_id;
+      if (!chatId) return false;
+      return tgSend(chatId, message);
+    } catch {
+      return false;
+    }
+  };
+  // Fire-and-forget callers used to lose notifications when the serverless
+  // function froze right after responding. `after()` keeps the delivery
+  // alive post-response; outside a request context, deliver inline.
   try {
-    const settings = await getSettings();
-    const chatId = settings.telegram_chat_id;
-    if (!chatId) return false;
-    return tgSend(chatId, message);
+    after(deliver);
+    return true;
   } catch {
-    return false;
+    return deliver();
   }
 }

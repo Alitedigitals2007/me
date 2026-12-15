@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import PageShell from '@/components/site/PageShell';
 import { getCerts } from '@/lib/certs';
 import { getSettings } from '@/lib/settings';
+import CinematicImage from '@/components/site/CinematicImage';
 
 export const metadata: Metadata = { title: 'Certifications & Awards' };
 
@@ -27,12 +28,8 @@ export default async function CertificationsPage() {
                 className="rounded-3xl bg-white/10 ring-1 ring-white/20 backdrop-blur-md p-6 hover:bg-white/15 transition-all"
               >
                 {c.image_url && (
-                  <div className="mb-4 rounded-2xl overflow-hidden bg-white/5">
-                    <img
-                      src={c.image_url}
-                      alt={c.title}
-                      className="w-full h-32 object-cover"
-                    />
+                  <div className="group mb-4 h-32 overflow-hidden rounded-2xl bg-white/5">
+                    <CinematicImage src={c.image_url} alt={c.title} />
                   </div>
                 )}
                 <h3 className="font-display font-bold text-xl mb-1">{c.title}</h3>
@@ -50,7 +47,7 @@ export default async function CertificationsPage() {
       </section>
 
       {awards.length > 0 && (
-        <section className="mt-16">
+        <section id="awards" className="mt-16 scroll-mt-24">
           <h2 className="font-display font-bold uppercase text-2xl mb-6 text-white">
             Awards
           </h2>
@@ -61,12 +58,8 @@ export default async function CertificationsPage() {
                 className="rounded-3xl bg-white/10 ring-1 ring-white/20 backdrop-blur-md p-6 hover:bg-white/15 transition-all"
               >
                 {c.image_url && (
-                  <div className="mb-4 rounded-2xl overflow-hidden bg-white/5">
-                    <img
-                      src={c.image_url}
-                      alt={c.title}
-                      className="w-full h-32 object-cover"
-                    />
+                  <div className="group mb-4 h-32 overflow-hidden rounded-2xl bg-white/5">
+                    <CinematicImage src={c.image_url} alt={c.title} />
                   </div>
                 )}
                 <h3 className="font-display font-bold text-xl mb-1">{c.title}</h3>

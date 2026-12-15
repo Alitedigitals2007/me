@@ -53,7 +53,6 @@ export default function AdminContentPage() {
   const [data, setData] = useState<Record<string, TableRow[]>>({});
   const [loading, setLoading] = useState(true);
   const [activeTable, setActiveTable] = useState<string>('blog_posts');
-  const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [addError, setAddError] = useState<string>('');
 
   useEffect(() => {
@@ -74,27 +73,27 @@ export default function AdminContentPage() {
     setLoading(false);
   }
 
-  async function addItem(table: string) {
+  async function addItem(table: string, values: Record<string, string>): Promise<boolean> {
     setAddError('');
     const fields = TABLES[table].fields;
     const fd = new FormData();
     fields.forEach((f) => {
-      const val = formValues[f.name];
-      fd.append(f.name, val || '');
+      fd.append(f.name, values[f.name] || '');
     });
     fd.append('order_index', '0');
 
     try {
       const res = await fetch(`/api/admin/content/${table}`, { method: 'POST', body: fd });
       if (!res.ok) {
-        const err = await res.json();
-        setAddError(err.error || 'Failed to add');
-        return;
+        const err = await res.json().catch(() => null);
+        setAddError(err?.error || 'Failed to add');
+        return false;
       }
-      setFormValues({});
       loadAll();
+      return true;
     } catch {
       setAddError('Failed to add');
+      return false;
     }
   }
 
@@ -146,7 +145,7 @@ export default function AdminContentPage() {
         <div className="grid lg:grid-cols-12 gap-8">
           {/* Add form */}
           <div className="lg:col-span-4">
-            <AddForm cfg={cfg} table={activeTable} onAdd={addItem} error={addError} />
+            <AddForm key={activeTable} cfg={cfg} table={activeTable} onAdd={addItem} error={addError} />
           </div>
 
           {/* List */}
@@ -167,7 +166,7 @@ function AddForm({
 }: {
   cfg: TableConfig;
   table: string;
-  onAdd: (table: string) => void;
+  onAdd: (table: string, values: Record<string, string>) => Promise<boolean>;
   error: string;
 }) {
   const [values, setValues] = useState<Record<string, string>>({});
@@ -176,9 +175,10 @@ function AddForm({
     <div className="rounded-3xl bg-card ring-1 ring-line shadow-card p-6">
       <h2 className="font-display font-bold uppercase text-lg mb-4">Add {cfg.label}</h2>
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          onAdd(table);
+          const ok = await onAdd(table, values);
+          if (ok) setValues({});
         }}
         className="space-y-3"
       >
@@ -193,7 +193,7 @@ function AddForm({
                   className="w-full rounded-xl border border-line p-2 text-sm focus:ring-accent focus:border-accent outline-none"
                 >
                   <option value="">{f.label}</option>
-                  {cfg.options?.[f.name]!.map((o) => (
+                  {(cfg.options?.[f.name] ?? []).map((o) => (
                     <option key={o} value={o}>
                       {o}
                     </option>

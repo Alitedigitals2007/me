@@ -5,6 +5,7 @@ import { initializePayment, makeReference, hasPaystackKeys } from '@/lib/paystac
 import { rateLimit, clientIp } from '@/lib/rate-limit';
 import { ensureCouponSchema } from '@/lib/coupon-schema';
 import { completeCouponRedemption, releaseCouponReservation, reserveCoupon } from '@/lib/coupons';
+import { siteUrl } from '@/lib/telegram';
 
 export const runtime = 'nodejs';
 
@@ -63,7 +64,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const settings = await getSettings();
-    const base = (process.env.SITE_URL || settings.contact_email || 'http://localhost:3000').replace(/\/$/, '');
+    const base = siteUrl();
     const url = await initializePayment({
       email,
       amountKobo: Math.round(amount * 100),

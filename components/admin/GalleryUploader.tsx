@@ -54,25 +54,27 @@ export default function GalleryUploader({
       <div className="mt-1.5 flex flex-wrap gap-2.5">
         {images.map((url, i) => (
           <div key={`${url}-${i}`} className="relative">
-            <img src={url} alt="" className="w-24 h-16 rounded-lg object-cover ring-1 ring-line" />
+            <img src={url} alt="" className="w-24 h-16 rounded-lg object-cover ring-1 ring-line" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
             <button
               type="button"
               onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
               className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-danger text-white text-xs font-bold grid place-items-center shadow"
               title="Remove"
+              aria-label="Remove image"
             >
               ×
             </button>
           </div>
         ))}
-        <label className="w-24 h-16 rounded-lg bg-paper ring-1 ring-line grid place-items-center text-xs font-semibold text-muted hover:ring-accent/50 cursor-pointer">
+        <label className="w-24 h-16 rounded-lg bg-paper ring-1 ring-line grid place-items-center text-xs font-semibold text-muted hover:ring-accent/50 cursor-pointer focus-within:ring-2 focus-within:ring-accent">
           {busy ? '…' : '+ Add'}
           <input
             ref={inputRef}
             type="file"
+            aria-label="Add gallery images"
             accept="image/*"
             multiple
-            className="hidden"
+            className="sr-only"
             onChange={onFiles}
           />
         </label>

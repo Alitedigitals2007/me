@@ -22,12 +22,13 @@ export default function Template({ children }: { children: React.ReactNode }) {
     lastPath = pathname;
   }, [pathname]);
 
+  const path = pathname || '';
   const wipe =
     prevPath.current !== null &&
-    prevPath.current !== pathname &&
+    prevPath.current !== path &&
     !prefersReduced() &&
-    !pathname.startsWith('/admin') &&
-    !pathname.startsWith('/login');
+    !path.startsWith('/admin') &&
+    !path.startsWith('/login');
 
   if (!wipe) return <>{children}</>;
 

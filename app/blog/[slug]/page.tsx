@@ -9,6 +9,8 @@ import { getPost, getRelatedPosts } from '@/lib/data';
 import { loadAds } from '@/lib/ads';
 import { formatDate } from '@/lib/utils';
 import BlogPostActions from '@/components/site/BlogPostActions';
+import CinematicImage from '@/components/site/CinematicImage';
+import ReadingProgress from '@/components/site/ReadingProgress';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,10 +19,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const post = await getPost(slug);
   return {
     title: post?.title ?? 'Post',
-    description: post?.excerpt || post?.content.replace(/<[^>]+>/g, '').slice(0, 160),
+    description: post?.excerpt || (post?.content || '').replace(/<[^>]+>/g, '').slice(0, 160),
     openGraph: {
       title: post?.title ?? 'Post',
-      description: post?.excerpt || post?.content.replace(/<[^>]+>/g, '').slice(0, 160),
+      description: post?.excerpt || (post?.content || '').replace(/<[^>]+>/g, '').slice(0, 160),
       images: post?.cover_image ? [post.cover_image] : [],
       type: 'article',
       publishedTime: post?.publish_at ?? undefined,
@@ -36,6 +38,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-14 md:py-20">
+      <ReadingProgress />
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-accent/[0.08] via-card to-cyan-accent/[0.06] ring-1 ring-line p-7 md:p-9">
         <span className="absolute -top-20 -right-16 h-48 w-48 rounded-full bg-cyan-accent/15 blur-3xl" aria-hidden />
         <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent via-accent-2 to-cyan-accent" aria-hidden />
@@ -62,10 +65,12 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
       </div>
 
       {post.cover_image && (
-        <img src={post.cover_image} alt={post.title} className="mt-8 w-full rounded-2xl ring-1 ring-line shadow-card" />
+        <div className="group mt-8 overflow-hidden rounded-2xl ring-1 ring-line shadow-card">
+          <CinematicImage src={post.cover_image} alt={post.title} mode="flow" eager />
+        </div>
       )}
 
-      <article className="prose-alite mt-8" dangerouslySetInnerHTML={{ __html: post.content }} />
+      <article className="prose-alite drop-cap mt-8" dangerouslySetInnerHTML={{ __html: post.content }} />
 
       <BlogPostActions
         slug={slug}

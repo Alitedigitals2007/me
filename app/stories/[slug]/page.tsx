@@ -10,6 +10,8 @@ import StoryViewTracker from '@/components/site/StoryViewTracker';
 import { getStory, getRelatedStories } from '@/lib/data';
 import { loadAds } from '@/lib/ads';
 import { formatDate, parseTags } from '@/lib/utils';
+import CinematicImage from '@/components/site/CinematicImage';
+import ReadingProgress from '@/components/site/ReadingProgress';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,10 +20,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const story = await getStory(slug);
   return {
     title: story?.title ?? 'Story',
-    description: story?.excerpt || story?.content.replace(/<[^>]+>/g, '').slice(0, 160),
+    description: story?.excerpt || (story?.content || '').replace(/<[^>]+>/g, '').slice(0, 160),
     openGraph: {
       title: story?.title ?? 'Story',
-      description: story?.excerpt || story?.content.replace(/<[^>]+>/g, '').slice(0, 160),
+      description: story?.excerpt || (story?.content || '').replace(/<[^>]+>/g, '').slice(0, 160),
       images: story?.cover_image ? [story.cover_image] : [],
       type: 'article',
       publishedTime: story?.published_at ?? undefined,
@@ -38,6 +40,7 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-14 md:py-20">
+      <ReadingProgress />
       <StoryViewTracker slug={slug} />
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-accent/[0.08] via-card to-cyan-accent/[0.06] ring-1 ring-line p-7 md:p-9">
         <span className="absolute -top-20 -right-16 h-48 w-48 rounded-full bg-cyan-accent/15 blur-3xl" aria-hidden />
@@ -106,10 +109,18 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
       </div>
 
       {story.cover_image && (
-        <img src={story.cover_image} alt={story.title} className="mt-8 w-full rounded-2xl ring-1 ring-line shadow-card" />
+        <div className="group mt-8 overflow-hidden rounded-2xl ring-1 ring-line shadow-card">
+          <CinematicImage src={story.cover_image} alt={story.title} mode="flow" eager />
+        </div>
       )}
 
-      <article className="prose-alite mt-8" dangerouslySetInnerHTML={{ __html: story.content }} />
+      <div className="mt-10 flex items-center gap-3" aria-hidden>
+        <span className="h-px flex-1 bg-gradient-to-r from-transparent to-accent/50" />
+        <span className="text-accent">✦ ✦ ✦</span>
+        <span className="h-px flex-1 bg-gradient-to-l from-transparent to-accent/50" />
+      </div>
+
+      <article className="prose-alite drop-cap mt-8" dangerouslySetInnerHTML={{ __html: story.content }} />
 
       <StoryPostActions slug={slug} title={story.title} initialLikes={story.like_count} />
 
@@ -143,7 +154,7 @@ export default async function StoryPage({ params }: { params: Promise<{ slug: st
         <div className="mt-16 border-t border-line pt-8">
           <div className="flex items-start gap-4">
             {story.writer_avatar ? (
-              <img src={story.writer_avatar} alt={story.writer_name} className="w-12 h-12 rounded-full ring-1 ring-line object-cover" />
+              <img src={story.writer_avatar} alt={story.writer_name} className="w-12 h-12 rounded-full ring-1 ring-line object-cover transition-transform duration-300 hover:scale-105" />
             ) : (
               <div className="w-12 h-12 rounded-full bg-paper ring-1 ring-line grid place-items-center font-display font-bold text-xl text-line">✎</div>
             )}

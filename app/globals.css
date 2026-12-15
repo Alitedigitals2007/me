@@ -24,6 +24,8 @@
   --animate-blob: blob 18s ease-in-out infinite;
   --animate-blob-2: blob2 22s ease-in-out infinite;
   --animate-gradient-x: gradient-x 6s ease infinite;
+  --animate-kenburns: kenburns 24s ease-in-out infinite alternate;
+  --animate-kenburns-rev: kenburns 30s ease-in-out infinite alternate-reverse;
 
   --animate-intro-beam: intro-beam 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both;
   --animate-intro-beam-hot: intro-fade 0.3s ease-out 2.3s both;
@@ -135,11 +137,51 @@
     0%, 100% { background-position: 0% 50%; }
     50% { background-position: 100% 50%; }
   }
+  @keyframes kenburns {
+    from { transform: scale(1.05) translate(0.6%, 0.4%); }
+    to { transform: scale(1.16) translate(-1.2%, -1.6%); }
+  }
 }
 
 html { scroll-behavior: smooth; }
 body {
   @apply bg-paper text-ink font-sans antialiased;
+}
+
+::selection { background: #4f46e5; color: #fff; }
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--color-line);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--color-accent); background-clip: padding-box; border: 2px solid transparent; }
+
+/* Cinematic shine sweep — activated when an ancestor .group is hovered */
+.cinematic-shine {
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.22) 50%, transparent 65%);
+  background-size: 250% 100%;
+  background-position: 130% 0;
+  opacity: 0;
+  transition: background-position 1.1s ease, opacity 0.45s ease;
+  pointer-events: none;
+}
+.group:hover .cinematic-shine {
+  background-position: -130% 0;
+  opacity: 1;
 }
 
 /* Cinematic intro overlay: hidden unless the pre-paint script armed it */
@@ -222,6 +264,18 @@ html.intro-armed { overflow: hidden; }
 .prose-alite figure img { @apply my-0 w-full; }
 .prose-alite figcaption { @apply mt-2 text-center text-xs text-muted; }
 .prose-alite strong { @apply text-ink; }
+
+/* Editorial drop cap for long-form reading (blog posts & stories) */
+.prose-alite.drop-cap > p:first-of-type::first-letter {
+  float: left;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 3.4em;
+  line-height: 0.82;
+  padding-right: 0.12em;
+  padding-top: 0.06em;
+  color: var(--color-accent);
+}
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

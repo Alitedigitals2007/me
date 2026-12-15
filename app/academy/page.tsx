@@ -8,12 +8,24 @@ import { SectionHead } from '@/components/site/Cards';
 import { getPublishedCourses, coursePriceNumber } from '@/lib/academy';
 import { getStudent } from '@/lib/student-session';
 import { Badge, EmptyState, ui } from '@/components/app/UiKit';
+import CinematicImage from '@/components/site/CinematicImage';
 
 export const metadata: Metadata = { title: 'Academy' };
 export const dynamic = 'force-dynamic';
 
+async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    return fallback;
+  }
+}
+
 export default async function AcademyPage() {
-  const [courses, student] = await Promise.all([getPublishedCourses(), getStudent()]);
+  const [courses, student] = await Promise.all([
+    safe(getPublishedCourses, [] as Awaited<ReturnType<typeof getPublishedCourses>>),
+    safe(getStudent, null as Awaited<ReturnType<typeof getStudent>>)
+  ]);
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-14 md:py-20">
@@ -65,7 +77,7 @@ export default async function AcademyPage() {
               <>
                 {c.image_url && (
                   <div className="aspect-video overflow-hidden bg-paper">
-                    <img src={c.image_url} alt={c.title} className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500" />
+                    <CinematicImage src={c.image_url} alt={c.title} hoverScaleClass="group-hover:scale-[1.04]" />
                   </div>
                 )}
                 <div className="p-5">
@@ -85,8 +97,8 @@ export default async function AcademyPage() {
             const base = 'group rounded-3xl bg-card ring-1 ring-line shadow-card overflow-hidden hover:ring-accent/40 hover:shadow-lift transition-all block';
             return (
               <Reveal key={c.id}>
-                {external ? (
-                  <a href={c.link || '#'} target="_blank" rel="noopener noreferrer" className={base}>
+                {external && c.link ? (
+                  <a href={c.link} target="_blank" rel="noopener noreferrer" className={base}>
                     {CardInner}
                   </a>
                 ) : (

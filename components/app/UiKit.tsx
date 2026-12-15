@@ -131,6 +131,7 @@ export function PageHeader({ eyebrow, title, subtitle, actions }: PageHeaderProp
         <h1 className="font-display font-extrabold text-2xl sm:text-3xl md:text-4xl tracking-tight text-ink break-words">
           {title}
         </h1>
+        <span className="mt-2 block h-1 w-12 rounded-full bg-gradient-to-r from-accent via-accent-2 to-cyan-accent" aria-hidden />
         {subtitle && <p className="text-sm text-muted mt-1.5 max-w-2xl">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -149,7 +150,8 @@ interface PanelProps {
 
 export function Panel({ title, subtitle, actions, children, className = '', bodyClassName = '' }: PanelProps) {
   return (
-    <section className={`${ui.panel} overflow-hidden ${className}`}>
+    <section className={`${ui.panel} relative overflow-hidden ${className}`}>
+      <span className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-accent/70 via-accent-2/50 to-cyan-accent/70" aria-hidden />
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 border-b border-line/70 sm:px-6 sm:pt-5 sm:pb-4">
           <div className="min-w-0">
@@ -182,7 +184,11 @@ export function StatCard({ label, value, icon, hint, href, alert, bar }: StatCar
       <span className={`absolute inset-x-0 top-0 h-1 ${alert ? 'bg-danger' : bar || STAT_BAR}`} aria-hidden />
       <div className="relative z-10 flex items-start justify-between gap-2">
         <span className="text-[10px] font-black uppercase tracking-widest text-muted leading-snug">{label}</span>
-        {icon && <span className="text-lg leading-none opacity-80">{icon}</span>}
+        {icon && (
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-lg leading-none transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6" aria-hidden>
+            {icon}
+          </span>
+        )}
       </div>
       <p className={`font-display font-extrabold text-xl sm:text-2xl md:text-3xl mt-2 tabular-nums ${alert ? 'text-danger' : 'text-ink'}`}>
         {value}
@@ -194,8 +200,8 @@ export function StatCard({ label, value, icon, hint, href, alert, bar }: StatCar
       ) : null}
     </>
   );
-  const cls = `relative overflow-hidden rounded-2xl bg-card ring-1 shadow-card p-4 sm:p-5 transition-all ${
-    href ? 'hover:-translate-y-0.5 hover:shadow-lift group ' : ''
+  const cls = `group relative overflow-hidden rounded-2xl bg-card ring-1 shadow-card p-4 sm:p-5 transition-all ${
+    href ? 'hover:-translate-y-0.5 hover:shadow-lift ' : ''
   }${alert ? 'ring-danger/40' : 'ring-line'}`;
   return href ? (
     <Link href={href} className={cls}>
@@ -217,7 +223,7 @@ interface EmptyStateProps {
 export function EmptyState({ icon = '📭', title, hint, action, className = '' }: EmptyStateProps) {
   return (
     <div className={`flex flex-col items-center justify-center text-center rounded-2xl bg-paper ring-1 ring-dashed ring-line px-4 py-10 sm:px-6 sm:py-14 ${className}`}>
-      <span className="text-3xl mb-3 opacity-70" aria-hidden>{icon}</span>
+      <span className="mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-accent/15 to-cyan-accent/15 text-2xl" aria-hidden>{icon}</span>
       <p className="font-display font-bold text-ink">{title}</p>
       {hint && <p className="text-sm text-muted mt-1 max-w-sm">{hint}</p>}
       {action && <div className="mt-4">{action}</div>}

@@ -76,7 +76,7 @@ export async function getPublishedPosts(tag?: string): Promise<BlogPost[]> {
        ) bc ON bc.post_id = bp.id
        WHERE ${livePostCondition('bp')} ORDER BY bp.publish_at DESC`
     );
-    const filtered = tag ? rows.filter((p) => p.tags.toLowerCase().includes(tag.toLowerCase())) : rows;
+    const filtered = tag ? rows.filter((p) => (p.tags || '').toLowerCase().includes(tag.toLowerCase())) : rows;
     return filtered;
   } catch {
     return [];

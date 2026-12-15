@@ -22,6 +22,22 @@ export default async function MarketplacePage() {
             title="Marketplace"
             sub="Things I have built, sell, or recommend — courses, tools, and services."
           />
+          <dl className="relative mt-6 flex flex-wrap gap-x-8 gap-y-3 border-t border-line pt-5">
+            <div>
+              <dt className="text-[10px] font-bold uppercase tracking-widest text-muted">Listings</dt>
+              <dd className="font-display text-2xl font-bold tabular-nums text-ink">{listings.length}</dd>
+            </div>
+            <div>
+              <dt className="text-[10px] font-bold uppercase tracking-widest text-muted">Official</dt>
+              <dd className="font-display text-2xl font-bold tabular-nums text-accent">{listings.filter((l) => l.is_own).length}</dd>
+            </div>
+            <div>
+              <dt className="text-[10px] font-bold uppercase tracking-widest text-muted">Categories</dt>
+              <dd className="font-display text-2xl font-bold tabular-nums text-cyan-accent">
+                {new Set(listings.map((l) => l.category).filter(Boolean)).size}
+              </dd>
+            </div>
+          </dl>
         </div>
       </Reveal>
       <MarketplaceGrid listings={listings} />

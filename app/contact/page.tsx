@@ -15,7 +15,13 @@ export default async function ContactPage() {
   const email = settings.contact_email || 'contact@alite.site';
 
   return (
-    <div className="mx-auto max-w-6xl px-5 py-14 md:py-20">
+    <div className="relative mx-auto max-w-6xl overflow-x-clip px-5 py-14 md:py-20">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -top-2 right-2 hidden select-none font-display text-[9rem] font-extrabold uppercase leading-none text-ink/[0.045] lg:block"
+      >
+        Hello
+      </span>
       <Reveal>
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-accent/[0.08] via-card to-cyan-accent/[0.06] ring-1 ring-line p-7 md:p-9">
           <span className="absolute -top-20 -right-16 h-48 w-48 rounded-full bg-cyan-accent/15 blur-3xl" aria-hidden />
@@ -29,9 +35,10 @@ export default async function ContactPage() {
           <div className="space-y-4">
             <a
               href={`https://wa.me/${whatsapp.replace(/\D/g, '')}`}
-              className="flex items-center gap-4 rounded-3xl bg-card ring-1 ring-line shadow-card p-5 hover:-translate-y-0.5 transition-transform"
+              className="group relative flex items-center gap-4 overflow-hidden rounded-3xl bg-card ring-1 ring-line shadow-card p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:ring-success/50"
             >
-              <span className="w-12 h-12 rounded-2xl bg-success/10 text-success grid place-items-center text-xl">✆</span>
+              <span className="cinematic-shine absolute inset-0" aria-hidden />
+              <span className="grid w-12 h-12 shrink-0 place-items-center rounded-2xl bg-success/10 text-success text-xl transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">✆</span>
               <div>
                 <p className="font-display font-bold uppercase">WhatsApp (fastest)</p>
                 <p className="text-sm text-muted">Replies within hours</p>
@@ -39,9 +46,10 @@ export default async function ContactPage() {
             </a>
             <a
               href={`mailto:${email}`}
-              className="flex items-center gap-4 rounded-3xl bg-card ring-1 ring-line shadow-card p-5 hover:-translate-y-0.5 transition-transform"
+              className="group relative flex items-center gap-4 overflow-hidden rounded-3xl bg-card ring-1 ring-line shadow-card p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:ring-accent/50"
             >
-              <span className="w-12 h-12 rounded-2xl bg-accent/10 text-accent grid place-items-center text-xl">@</span>
+              <span className="cinematic-shine absolute inset-0" aria-hidden />
+              <span className="grid w-12 h-12 shrink-0 place-items-center rounded-2xl bg-accent/10 text-accent text-xl transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">@</span>
               <div>
                 <p className="font-display font-bold uppercase">Email</p>
                 <p className="text-sm text-muted">{email}</p>

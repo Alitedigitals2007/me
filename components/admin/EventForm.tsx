@@ -171,8 +171,10 @@ export default function EventForm({ initial }: EventFormProps) {
     placeholder?: string
   ) => (
     <div key={name} className="mb-3">
-      <label className="block text-xs font-semibold text-muted mb-1">{label}</label>
+      <label htmlFor={`event-${name}`} className="block text-xs font-semibold text-muted mb-1">{label}</label>
       <input
+        id={`event-${name}`}
+        required={label.includes('*')}
         name={name}
         type={type}
         value={String(form[name])}
@@ -211,9 +213,10 @@ export default function EventForm({ initial }: EventFormProps) {
               {field('End time', 'end_time', 'time')}
               {field('Location / venue', 'location', 'text', 'e.g. Main Auditorium')}
               <div className="mb-3">
-                <label className="block text-xs font-semibold text-muted mb-1">Cover image</label>
+                <label htmlFor="event-cover" className="block text-xs font-semibold text-muted mb-1">Cover image</label>
                 <div className="flex flex-col gap-2">
                   <input
+                    id="event-cover"
                     type="file"
                     accept="image/*"
                     onChange={handleImageUpload}

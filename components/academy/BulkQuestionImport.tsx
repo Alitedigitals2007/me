@@ -247,6 +247,7 @@ export default function BulkQuestionImport({ quizId }: { quizId: number }) {
                         onClick={() => setParsed((list) => list.filter((x) => x.key !== q.key))}
                         className="text-xs font-semibold text-muted hover:text-danger"
                         title="Remove question"
+                        aria-label="Remove question"
                       >
                         ✕
                       </button>

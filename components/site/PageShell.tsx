@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Settings } from '@/lib/types';
+import CinematicImage from './CinematicImage';
 
 interface AppItem {
   href: string;
@@ -38,19 +39,17 @@ export default function PageShell({
 
   return (
     <div className="min-h-svh bg-ink relative overflow-hidden">
-      {/* Wallpaper background */}
-      <div
-        className="absolute inset-0 z-0"
-        style={{
-          backgroundImage: `url('/img/me.jpg'), linear-gradient(to bottom, #0e1526, transparent)`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          backgroundAttachment: 'fixed'
-        }}
-        aria-hidden
-      >
+      {/* Wallpaper background — real animated image layer (no background-attachment jank) */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
+        <CinematicImage
+          src={settings.hero_photo || '/img/me.jpg'}
+          alt=""
+          kenBurns
+          hoverZoom={false}
+          eager
+        />
         <div className="absolute inset-0 bg-gradient-to-b from-ink/80 via-ink/40 to-transparent" />
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wMykiLz48L3N2Zz4=')] opacity-30 pointer-events-none" />
+        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wMykiLz48L3N2Zz4=')] opacity-30" />
       </div>
 
       {/* Top header bar */}
@@ -73,14 +72,14 @@ export default function PageShell({
         {children}
       </div>
 
-      {/* Bottom mobile app tray */}
+      {/* Bottom mobile app tray (mobile only — desktop uses the navbar) */}
       {showTray && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 px-6 pb-8 pt-6">
+        <div className="fixed bottom-0 left-0 right-0 z-40 px-6 pb-8 pt-6 lg:hidden">
           <div className="mx-auto max-w-md">
             <div className="rounded-3xl bg-white/95 backdrop-blur-xl ring-1 ring-white/30 shadow-2xl overflow-hidden p-3">
               <div className="grid grid-cols-4 gap-1.5">
                 {APPS.map((app) => {
-                  const active = pathname === app.href || pathname.startsWith(`${app.href}/`);
+                  const active = pathname === app.href || (pathname || '').startsWith(`${app.href}/`);
                   return (
                     <Link
                       key={app.href}
@@ -108,6 +107,10 @@ export default function PageShell({
           </div>
         </div>
       )}
+
+      {/* Spacer so the fixed tray rests over this strip at page end,
+          never over the site footer rendered after this shell */}
+      {showTray && <div aria-hidden className="h-44 lg:hidden" />}
     </div>
   );
 }

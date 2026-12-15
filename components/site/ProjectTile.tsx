@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ProjectSummary } from '@/lib/types';
+import CinematicImage from './CinematicImage';
 
 export default function ProjectTile({
   p,
@@ -13,16 +14,12 @@ export default function ProjectTile({
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-line transition-all duration-500 hover:-translate-y-2 hover:shadow-lift hover:ring-accent/40">
       <div className="relative aspect-[4/3] overflow-hidden bg-paper">
-        {p.imageUrl ? (
-          <img
-            src={p.imageUrl}
-            alt={p.title}
-            loading={eager ? 'eager' : 'lazy'}
-            className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
-          />
-        ) : (
-          <div className="grid h-full w-full place-items-center font-display text-4xl font-bold text-line">◆</div>
-        )}
+        <CinematicImage
+          src={p.imageUrl}
+          alt={p.title}
+          eager={eager}
+          hoverScaleClass="group-hover:scale-110"
+        />
 
         <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/15 to-transparent" />
 
@@ -53,7 +50,7 @@ export default function ProjectTile({
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className="relative z-10 absolute right-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink shadow-card backdrop-blur transition-all duration-300 hover:bg-white hover:text-accent group-hover:scale-105"
+            className="absolute z-10 right-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-ink shadow-card backdrop-blur transition-all duration-300 hover:bg-white hover:text-accent group-hover:scale-105"
           >
             Live ↗
           </a>

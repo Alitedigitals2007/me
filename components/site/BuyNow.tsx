@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface AppliedCoupon {
   code: string;
@@ -31,6 +31,13 @@ export function BuyNow({
   const [busy, setBusy] = useState(false);
   const [applying, setApplying] = useState(false);
   const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, busy]);
 
   async function applyCoupon(): Promise<AppliedCoupon | null> {
     const code = couponCode.trim();
@@ -106,7 +113,7 @@ export function BuyNow({
         Buy now — {money(total)}
       </button>
       {open && (
-        <div className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm grid place-items-center p-4" onClick={() => !busy && setOpen(false)}>
+        <div className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={`Buy ${title}`} onClick={() => !busy && setOpen(false)}>
           <div className="bg-card rounded-2xl shadow-lift ring-1 ring-line p-6 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-display font-bold text-lg mb-1">Buy {title}</h3>
             <p className="text-sm text-muted mb-4">

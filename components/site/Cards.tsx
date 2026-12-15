@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { BlogPost, Listing, Project } from '@/lib/types';
 import { excerpt, formatDate, formatMoney, parseTags } from '@/lib/utils';
 import { BuyNow } from './BuyNow';
+import CinematicImage from './CinematicImage';
 
 export function SectionHead({
   title,
@@ -9,6 +10,7 @@ export function SectionHead({
   link,
   linkLabel,
   asPage,
+  dark = false,
   className = ''
 }: {
   title: string;
@@ -16,6 +18,8 @@ export function SectionHead({
   link?: string;
   linkLabel?: string;
   asPage?: boolean;
+  /** Light-on-dark variant for ink/dark sections. */
+  dark?: boolean;
   className?: string;
 }) {
   const Heading = asPage ? 'h1' : 'h2';
@@ -30,7 +34,7 @@ export function SectionHead({
           <span className="text-gradient">{title.split(' ')[0]}</span>{' '}
           {title.split(' ').slice(1).join(' ')}
         </Heading>
-        {sub && <p className="text-muted mt-2 max-w-lg">{sub}</p>}
+        {sub && <p className={`mt-2 max-w-lg ${dark ? 'text-white/60' : 'text-muted'}`}>{sub}</p>}
       </div>
       {link && (
         <Link
@@ -55,11 +59,7 @@ export function ProjectCard({ p }: { p: Project }) {
       className="group flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-line hover:ring-accent/40 shadow-card hover:shadow-lift hover:-translate-y-1.5 transition-all duration-300"
     >
       <div className="relative overflow-hidden aspect-[16/10] bg-paper">
-        {p.image_url ? (
-          <img src={p.image_url} alt={p.title} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-        ) : (
-          <div className="w-full h-full grid place-items-center font-display font-bold text-4xl text-line">◆</div>
-        )}
+        <CinematicImage src={p.image_url} alt={p.title} />
         <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-ink/55 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
         {p.featured && (
           <span className="absolute top-3 left-3 bg-gradient-cta text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
@@ -89,11 +89,11 @@ export function BlogCard({ p }: { p: BlogPost & { comment_count?: number } }) {
       className="group flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-line hover:ring-accent/40 shadow-card hover:shadow-lift hover:-translate-y-1.5 transition-all duration-300"
     >
       <div className="relative overflow-hidden aspect-[16/9] bg-paper">
-        {p.cover_image ? (
-          <img src={p.cover_image} alt={p.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-        ) : (
-          <div className="w-full h-full grid place-items-center font-display font-bold text-3xl text-line">✎</div>
-        )}
+        <CinematicImage
+          src={p.cover_image}
+          alt={p.title}
+          fallback={<span className="font-display font-bold text-3xl text-line">✎</span>}
+        />
       </div>
       <div className="p-5 flex flex-col gap-2 flex-1">
         <p className="text-xs text-muted">{formatDate(p.publish_at)}</p>
@@ -129,11 +129,7 @@ export function ListingCard({ l }: { l: Listing }) {
   return (
     <div className="group flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-line hover:ring-accent/40 shadow-card hover:shadow-lift hover:-translate-y-1.5 transition-all duration-300">
       <div className="relative overflow-hidden aspect-[16/10] bg-paper">
-        {l.image_url ? (
-          <img src={l.image_url} alt={l.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-        ) : (
-          <div className="w-full h-full grid place-items-center font-display font-bold text-4xl text-line">◆</div>
-        )}
+        <CinematicImage src={l.image_url} alt={l.title} />
         {l.is_own && (
           <span className="absolute top-3 left-3 bg-gradient-cta text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
             Official
@@ -152,7 +148,7 @@ export function ListingCard({ l }: { l: Listing }) {
       </div>
       <div className="p-5 flex flex-col gap-2 flex-1">
         <h3 className="font-display font-bold text-lg">{l.title}</h3>
-        <p className="text-sm text-muted line-clamp-2 flex-1">{l.description.slice(0, 120)}</p>
+        <p className="text-sm text-muted line-clamp-2 flex-1">{(l.description || '').slice(0, 120)}</p>
         {Number(l.price) > 0 && <p className="font-display font-bold text-xl text-accent">{formatMoney(l.price)}</p>}
         {l.is_own && Number(l.price) > 0 ? (
           <BuyNow listingId={l.id} title={l.title} price={Number(l.price) || 0} priceLabel={formatMoney(l.price)} />

@@ -67,7 +67,7 @@ export default function AdForm({
   }, [startDate, days]);
 
   const mediums = pkg?.mediums
-    ? pkg.mediums.split(',').map((m) => m.trim()).filter(Boolean)
+    ? (pkg.mediums || '').split(',').map((m) => m.trim()).filter(Boolean)
     : [];
 
   const isEdit = Boolean(editing?.id);

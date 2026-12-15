@@ -71,7 +71,7 @@ export default async function WriterDashboard({ searchParams }: { searchParams: 
   const firstName = writer.name?.split(' ')[0] || 'Writer';
 
   return (
-    <PageShell settings={settings} title="Writer Dashboard">
+    <PageShell settings={settings} title="Writer Dashboard" showTray={false}>
       <PageHeader
         eyebrow="Story desk"
         title={`Hi, ${firstName}`}

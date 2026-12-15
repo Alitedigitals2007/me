@@ -13,15 +13,20 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
 
 export default async function CertificatePage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  await ensureAcademySchema();
-  const { rows } = await getPool().query(
-    `SELECT cert.code, cert.issued_at, s.name AS student_name, c.title AS course_title
-     FROM certificates cert
-     JOIN students s ON s.id=cert.student_id
-     JOIN courses c ON c.id=cert.course_id
-     WHERE cert.code=$1`,
-    [code]
-  );
+  let rows: any[] = [];
+  try {
+    await ensureAcademySchema();
+    ({ rows } = await getPool().query(
+      `SELECT cert.code, cert.issued_at, s.name AS student_name, c.title AS course_title
+       FROM certificates cert
+       JOIN students s ON s.id=cert.student_id
+       JOIN courses c ON c.id=cert.course_id
+       WHERE cert.code=$1`,
+      [code]
+    ));
+  } catch {
+    rows = [];
+  }
   if (!rows.length) {
     return (
       <div className="min-h-[70vh] grid place-items-center px-5 py-16">

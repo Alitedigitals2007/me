@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import type { Settings } from '@/lib/types';
+import CinematicImage from './CinematicImage';
 
 const SKILLS = [
   'Full-Stack Web Design',
@@ -81,14 +82,14 @@ export default function Hero({ settings }: { settings: Settings }) {
             </motion.h1>
 
             <motion.p variants={item} className="mt-6 max-w-xl text-lg text-ink-soft leading-relaxed">
-              I'm <strong className="text-ink">{settings.hero_name}</strong> — {settings.hero_title.toLowerCase()}.
+              I'm <strong className="text-ink">{settings.hero_name}</strong> — {(settings.hero_title || '').toLowerCase()}.
               I architect the logic that runs your business while you sleep — high-end systems designed for the
               streets of Nigeria and the markets of the world.
             </motion.p>
 
             <motion.div variants={item} className="mt-8 flex flex-wrap gap-3">
               <Link
-                href={settings.contact_whatsapp ? `https://wa.me/${settings.contact_whatsapp}` : '/contact'}
+                href={settings.contact_whatsapp ? `https://wa.me/${settings.contact_whatsapp.replace(/\D/g, '')}` : '/contact'}
                 target={settings.contact_whatsapp ? '_blank' : undefined}
                 className="bg-gradient-cta text-white font-semibold px-7 py-3.5 rounded-full shadow-[0_10px_30px_rgba(79,70,229,0.35)] hover:shadow-[0_14px_40px_rgba(79,70,229,0.45)] hover:-translate-y-0.5 transition-all"
               >
@@ -123,12 +124,14 @@ export default function Hero({ settings }: { settings: Settings }) {
             className="relative mx-auto w-full max-w-sm"
           >
             <div className="absolute -inset-3 rounded-[2.2rem] bg-gradient-to-br from-accent via-accent-2 to-cyan-accent opacity-25 blur-xl" aria-hidden />
-            <div className="relative rounded-[2rem] overflow-hidden ring-1 ring-line shadow-2xl bg-white p-2">
-              <img
-                src={settings.hero_photo || '/img/me.jpg'}
-                alt={settings.hero_name}
-                className="w-full aspect-[4/5] object-cover rounded-[1.6rem]"
-              />
+            <div className="group relative overflow-hidden rounded-[2rem] bg-white p-2 shadow-2xl ring-1 ring-line">
+              <div className="aspect-[4/5] overflow-hidden rounded-[1.6rem]">
+                <CinematicImage
+                  src={settings.hero_photo || '/img/me.jpg'}
+                  alt={settings.hero_name}
+                  parallax
+                />
+              </div>
             </div>
             <motion.div
               initial={{ opacity: 0, y: 14 }}

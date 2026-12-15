@@ -75,7 +75,8 @@ async function fetchAdminData(): Promise<AdminDashboardData> {
     { label: 'Certificates', desc: 'Issue & revoke', href: '/admin/certificates', icon: '🏆', alert: false }
   ];
 
-  const admin = { username: 'Admin', email: '', role: 'admin' };
+  const session = (await getAdmin()) as { username?: string; email?: string } | null;
+  const admin = { username: session?.username || 'Admin', email: session?.email || '', role: 'admin' };
 
   return { admin, stats, academyNav, recentMsgs, academy };
 }
@@ -89,7 +90,7 @@ export default async function AdminDashboard() {
   const attention = data.stats.filter((s) => s.alert).length;
 
   return (
-    <PageShell settings={settings} title="Admin Control Center">
+    <PageShell settings={settings} title="Admin Control Center" showTray={false}>
       <PageHeader
         eyebrow="Control center"
         title={`Hi, ${firstName}`}
@@ -191,7 +192,7 @@ export default async function AdminDashboard() {
       <Panel title="Additions" subtitle="Quick-add roles, certifications, and awards">
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Link
-            href="/admin/academy"
+            href="/admin/roles"
             className="group relative overflow-hidden rounded-2xl bg-paper ring-1 p-5 hover:shadow-lift hover:-translate-y-0.5 transition-all hover:ring-accent/40"
           >
             <div className="flex items-center justify-between mb-3">
@@ -215,7 +216,7 @@ export default async function AdminDashboard() {
             <p className="text-xs text-muted mt-1">View all certifications</p>
           </Link>
           <Link
-            href="/"
+            href="/certifications#awards"
             className="group relative overflow-hidden rounded-2xl bg-paper ring-1 p-5 hover:shadow-lift hover:-translate-y-0.5 transition-all hover:ring-accent/40"
           >
             <div className="flex items-center justify-between mb-3">
