@@ -132,12 +132,12 @@ export default function HomeScreen({
   };
 
   return (
-    <div className="relative overflow-x-clip bg-ink text-white">
+    <div className="relative -mt-16 overflow-x-clip bg-ink text-white">
       {/* ── Cinematic hero ─────────────────────────────────────────── */}
       <section
         ref={heroRef}
         onMouseMove={onMouseMove}
-        className="relative flex min-h-[calc(100svh-4rem)] flex-col overflow-hidden"
+        className="relative flex min-h-svh flex-col overflow-hidden pt-16"
       >
         {/* wallpaper: scroll parallax + mouse drift + Ken Burns in one nested stack */}
         <div className="absolute inset-0 overflow-hidden" aria-hidden>
@@ -158,7 +158,7 @@ export default function HomeScreen({
           initial="hidden"
           animate="show"
           style={reduced ? undefined : { opacity: contentOpacity, y: contentY }}
-          className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 pb-10 pt-16 text-center"
+          className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 pb-8 pt-10 text-center sm:pb-10 sm:pt-16"
         >
           <motion.div variants={item} className="mb-6">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold text-white/90 ring-1 ring-white/20 backdrop-blur-md">
@@ -176,7 +176,7 @@ export default function HomeScreen({
 
           <motion.h1
             variants={item}
-            className="mb-4 font-display text-[clamp(2.5rem,9vw,5rem)] font-extrabold uppercase leading-none tracking-tight drop-shadow-lg"
+            className="mb-4 text-balance font-display text-[clamp(2.1rem,11vw,5rem)] font-extrabold uppercase leading-[1.02] tracking-tight drop-shadow-lg"
           >
             {settings.hero_name || 'ALITE'}
           </motion.h1>
@@ -187,7 +187,7 @@ export default function HomeScreen({
 
           <motion.div
             variants={item}
-            className="mt-12 inline-flex items-center gap-3 rounded-full bg-white/10 px-5 py-2.5 ring-1 ring-white/20 backdrop-blur-md"
+            className="mt-8 inline-flex items-center gap-3 rounded-full bg-white/10 px-5 py-2.5 ring-1 ring-white/20 backdrop-blur-md sm:mt-12"
           >
             <Link
               href={settings.contact_whatsapp ? `https://wa.me/${settings.contact_whatsapp.replace(/\D/g, '')}` : '/contact'}
@@ -205,7 +205,7 @@ export default function HomeScreen({
 
           <motion.dl
             variants={item}
-            className="mt-12 grid max-w-lg grid-cols-3 gap-6"
+            className="mt-8 grid max-w-lg grid-cols-3 gap-3 sm:mt-12 sm:gap-6"
           >
             {[
               ['4+', 'Years building'],
@@ -213,8 +213,8 @@ export default function HomeScreen({
               ['8+', 'Leadership roles']
             ].map(([num, label]) => (
               <div key={label}>
-                <dd className="font-display text-3xl font-extrabold tabular-nums text-white md:text-4xl">{num}</dd>
-                <dt className="mt-1 text-[11px] font-semibold uppercase tracking-widest text-white/55">{label}</dt>
+                <dd className="font-display text-2xl font-extrabold tabular-nums text-white sm:text-3xl md:text-4xl">{num}</dd>
+                <dt className="mt-1 text-[10px] font-semibold uppercase tracking-widest text-white/55 sm:text-[11px]">{label}</dt>
               </div>
             ))}
           </motion.dl>
@@ -239,17 +239,17 @@ export default function HomeScreen({
           initial={reduced ? false : { opacity: 0, y: 36 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.55, ease: [0.16, 1, 0.3, 1] }}
-          className="relative z-10 px-6 pb-8 pt-2"
+          className="relative z-10 px-4 pb-6 pt-2 sm:px-6 sm:pb-8"
         >
           <div className="mx-auto max-w-md">
             <div className="overflow-hidden rounded-3xl bg-white/95 p-3 shadow-2xl ring-1 ring-white/30 backdrop-blur-xl">
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:grid-cols-4 sm:overflow-visible sm:pb-0">
                 {APPS.map((app) => (
                   <Link
                     key={app.href}
                     href={app.href}
                     aria-label={app.label}
-                    className="flex flex-col items-center gap-1.5 rounded-2xl p-2 transition-all hover:bg-white/60 active:scale-95"
+                    className="flex w-16 shrink-0 flex-col items-center gap-1.5 rounded-2xl p-2 transition-all hover:bg-white/60 active:scale-95 sm:w-auto"
                   >
                     <span className="grid h-11 w-11 place-items-center rounded-2xl bg-accent text-xl text-white shadow-sm transition-transform duration-300 hover:scale-110">
                       {app.icon}
@@ -275,7 +275,7 @@ export default function HomeScreen({
       </div>
 
       {/* ── Explore ────────────────────────────────────────────────── */}
-      <section id="explore" className="relative mx-auto max-w-6xl scroll-mt-20 px-5 py-20 md:py-28">
+      <section id="explore" className="relative mx-auto max-w-6xl scroll-mt-20 px-5 py-14 sm:py-20 md:py-28">
         <Reveal>
           <SectionHead dark title="Explore ALITE" sub="One home for the work, the writing, the courses and the marketplace." />
         </Reveal>
@@ -284,9 +284,9 @@ export default function HomeScreen({
             <Reveal key={app.href} delay={(i % 4) * 0.07} scale={0.97}>
               <Link
                 href={app.href}
-                className="group flex h-full flex-col gap-3 rounded-3xl bg-white/[0.06] p-5 ring-1 ring-white/10 backdrop-blur transition-all duration-300 hover:-translate-y-1.5 hover:bg-white/10 hover:ring-accent/50"
+                className="group flex h-full flex-col gap-3 rounded-3xl bg-white/[0.06] p-4 ring-1 ring-white/10 backdrop-blur transition-all duration-300 hover:-translate-y-1.5 hover:bg-white/10 hover:ring-accent/50 sm:p-5"
               >
-                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-accent to-accent-2 text-2xl shadow-[0_8px_24px_rgba(79,70,229,0.4)] transition-transform duration-500 group-hover:scale-110 group-hover:-rotate-6">
+                <span className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-accent to-accent-2 text-xl shadow-[0_8px_24px_rgba(79,70,229,0.4)] transition-transform duration-500 group-hover:scale-110 group-hover:-rotate-6 sm:h-12 sm:w-12 sm:text-2xl">
                   {app.icon}
                 </span>
                 <span className="font-display text-lg font-bold">{app.label}</span>
@@ -304,7 +304,7 @@ export default function HomeScreen({
       </section>
 
       {/* ── Services ───────────────────────────────────────────────── */}
-      <section className="relative mx-auto max-w-6xl px-5 pb-20 md:pb-28">
+      <section className="relative mx-auto max-w-6xl px-5 pb-14 sm:pb-20 md:pb-28">
         <Reveal>
           <SectionHead dark title="What I do" sub="From first sketch to shipped system — pick a lane, or stack them all." link="/contact" linkLabel="Start a project" />
         </Reveal>
@@ -341,7 +341,7 @@ export default function HomeScreen({
 
       {/* ── Featured work ──────────────────────────────────────────── */}
       {projects.length > 0 && (
-        <section className="relative mx-auto max-w-6xl px-5 py-20 md:py-28">
+        <section className="relative mx-auto max-w-6xl px-5 py-14 sm:py-20 md:py-28">
           <Reveal>
             <SectionHead
               dark
@@ -362,7 +362,7 @@ export default function HomeScreen({
       )}
 
       {/* ── Principles ─────────────────────────────────────────────── */}
-      <section className="relative mx-auto max-w-6xl px-5 pb-20 md:pb-28">
+      <section className="relative mx-auto max-w-6xl px-5 pb-14 sm:pb-20 md:pb-28">
         <Reveal>
           <SectionHead dark title="How I work" sub="Three rules behind every system on this site." />
         </Reveal>
@@ -399,7 +399,7 @@ export default function HomeScreen({
 
       {/* ── Latest writing ─────────────────────────────────────────── */}
       {posts.length > 0 && (
-        <section className="relative mx-auto max-w-6xl px-5 py-20 md:py-28">
+        <section className="relative mx-auto max-w-6xl px-5 py-14 sm:py-20 md:py-28">
           <Reveal>
             <SectionHead dark title="Latest writing" link="/blog" linkLabel="All posts" />
           </Reveal>

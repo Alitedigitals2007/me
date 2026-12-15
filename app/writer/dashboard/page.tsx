@@ -8,6 +8,7 @@ import { getSettings } from '@/lib/settings';
 import DeleteStoryButton from '@/components/writer/DeleteStoryButton';
 import PageShell from '@/components/site/PageShell';
 import { PageHeader, Panel, StatCard, Badge, EmptyState, ui } from '@/components/app/UiKit';
+import CinematicImage from '@/components/site/CinematicImage';
 
 export const metadata = { title: 'Writer Dashboard · ALITE' };
 
@@ -115,11 +116,17 @@ export default async function WriterDashboard({ searchParams }: { searchParams: 
         {data.stories.length ? (
           <div className="space-y-3">
             {data.stories.map((s) => (
-              <div key={s.id} className="rounded-2xl bg-paper ring-1 ring-line p-4 hover:ring-accent/40 hover:shadow-card transition-all">
+              <div key={s.id} className="group rounded-2xl bg-paper ring-1 ring-line p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift hover:ring-accent/40">
                 <Link href={`/writer/stories/${s.id}/edit`} className="flex items-center justify-between gap-4">
                   <div className="flex items-center gap-4 min-w-0">
-                    {s.cover_image && (
-                      <img src={s.cover_image} alt="" className="w-20 h-16 rounded-xl object-cover ring-1 ring-line shrink-0" />
+                    {s.cover_image ? (
+                      <div className="h-16 w-20 shrink-0 overflow-hidden rounded-xl ring-1 ring-line">
+                        <CinematicImage src={s.cover_image} alt="" hoverScaleClass="group-hover:scale-110" />
+                      </div>
+                    ) : (
+                      <span className="hidden h-16 w-20 shrink-0 place-items-center rounded-xl bg-accent/10 text-xl ring-1 ring-line sm:grid" aria-hidden>
+                        📖
+                      </span>
                     )}
                     <div className="min-w-0">
                       <p className="font-display font-bold text-sm truncate">{s.title}</p>

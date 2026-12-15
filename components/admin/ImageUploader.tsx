@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export default function ImageUploader({
   name,
@@ -24,15 +24,24 @@ export default function ImageUploader({
     onChange?.(u);
   };
   const [busy, setBusy] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const [showUrl, setShowUrl] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [url]);
   const [urlDraft, setUrlDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
-      window.alert('Choose an image file (JPG, PNG, WEBP, GIF or AVIF). SVG is not supported.');
+    // Some phones/browsers report no MIME type for photos — fall back to the extension.
+    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+    const looksLikeImage =
+      file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|heic|heif|bmp)$/i.test(file.name);
+    if (isSvg || !looksLikeImage) {
+      window.alert('Choose an image file (JPG, PNG, WEBP, GIF, AVIF or HEIC). SVG is not supported.');
       if (inputRef.current) inputRef.current.value = '';
       return;
     }
@@ -60,7 +69,13 @@ export default function ImageUploader({
       {name && <input type="hidden" name={name} value={url} />}
       <div className="mt-1 flex flex-wrap items-center gap-3">
         {url ? (
-          <img src={url} alt="Selected preview" className="w-28 h-20 rounded-lg object-cover ring-1 ring-line bg-paper" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          imgError ? (
+            <span className="grid h-20 w-28 place-items-center rounded-lg bg-paper px-2 text-center text-[11px] font-semibold text-muted ring-1 ring-line">
+              Uploaded ✓<br />preview unavailable
+            </span>
+          ) : (
+            <img src={url} alt="Selected preview" className="w-28 h-20 rounded-lg object-cover ring-1 ring-line bg-paper" onError={() => setImgError(true)} />
+          )
         ) : (
           <span className="w-28 h-20 rounded-lg bg-paper ring-1 ring-line grid place-items-center text-xs text-muted text-center px-2">
             no image yet
@@ -69,7 +84,7 @@ export default function ImageUploader({
         <div className="flex flex-col items-start gap-2">
           <label className="px-4 py-2 rounded-lg text-sm font-semibold bg-paper ring-1 ring-line text-ink-soft hover:ring-accent/50 cursor-pointer focus-within:ring-2 focus-within:ring-accent">
             {busy ? 'Uploading…' : url ? 'Change image' : 'Upload image'}
-            <input ref={inputRef} type="file" aria-label="Upload image" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={onFile} className="sr-only" />
+            <input ref={inputRef} type="file" aria-label="Upload image" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif" onChange={onFile} className="sr-only" />
           </label>
           <button type="button" onClick={() => setShowUrl((s) => !s)} className="text-xs font-semibold text-accent hover:underline">
             {showUrl ? 'Hide URL field' : 'Paste an image URL instead'}

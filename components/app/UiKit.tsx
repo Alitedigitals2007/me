@@ -212,6 +212,22 @@ export function StatCard({ label, value, icon, hint, href, alert, bar }: StatCar
   );
 }
 
+/** Animated progress bar — fills when scrolled into view. */
+export function AnimatedBar({ pct, className = '' }: { pct: number; className?: string }) {
+  const clamped = Math.min(100, Math.max(0, pct || 0));
+  return (
+    <div className={`overflow-hidden rounded-full bg-ink/10 ${className}`} role="progressbar" aria-valuenow={clamped} aria-valuemin={0} aria-valuemax={100}>
+      <motion.div
+        initial={{ width: 0 }}
+        whileInView={{ width: `${clamped}%` }}
+        viewport={{ once: true, margin: '-40px' }}
+        transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+        className="h-full rounded-full bg-gradient-to-r from-accent to-cyan-accent"
+      />
+    </div>
+  );
+}
+
 interface EmptyStateProps {
   icon?: string;
   title: string;

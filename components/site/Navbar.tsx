@@ -80,9 +80,10 @@ export default function Navbar() {
   const isActive = (href: string) =>
     href === '/' ? path === '/' : path.startsWith(href);
 
-  // Over the homepage's dark cinematic hero the header sits transparent —
-  // switch to light text until the user scrolls onto the light glass bar.
-  const onDark = isHome && !scrolled;
+  // The homepage and Award Wall heroes slide *under* this transparent header
+  // (negative margin in those pages), so use light text until the user
+  // scrolls onto the light glass bar.
+  const onDark = (isHome || path === '/awards') && !scrolled;
 
   return (
     <header

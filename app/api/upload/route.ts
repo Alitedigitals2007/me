@@ -22,7 +22,10 @@ export async function POST(req: NextRequest) {
     // folder) so the public ad form works without opening a general upload.
     const admin = await getAdmin();
     const writer = admin ? null : await getWriter();
-    const isImage = (file.type || '').toLowerCase().startsWith('image/') && (file.type || '').toLowerCase() !== 'image/svg+xml';
+    const mime = (file.type || '').toLowerCase();
+    const isImage =
+      (mime.startsWith('image/') && mime !== 'image/svg+xml') ||
+      /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i.test(file.name || '');
     if (!admin && !writer) {
       if (!isImage || file.size > 10 * 1024 * 1024) {
         return NextResponse.json({ error: 'unauthorized' }, { status: 401 });

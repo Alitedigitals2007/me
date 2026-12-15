@@ -23,7 +23,7 @@ export function isAllowedUpload(file: { type?: string; name?: string }): boolean
   if (DOC_TYPES.includes(type)) return true;
   if (!type || type === 'application/octet-stream') {
     return /\.(pdf|zip|rar|epub|docx?|xlsx?|pptx?|txt)$/i.test(name) ||
-      /\.(jpe?g|png|webp|gif|avif|bmp)$/i.test(name);
+      /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i.test(name);
   }
   return false;
 }

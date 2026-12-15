@@ -111,6 +111,33 @@ export default async function AdminDashboard() {
         }
       />
 
+      {attention > 0 && (
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-danger/90 via-rose-500 to-accent-2 p-5 text-white shadow-lift sm:p-6" aria-label="Needs attention">
+          <span className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-white/15 blur-3xl" aria-hidden />
+          <div className="relative flex flex-wrap items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white/20 text-xl" aria-hidden>⚠</span>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display text-lg font-extrabold leading-tight">
+                {attention} thing{attention === 1 ? '' : 's'} need{attention === 1 ? 's' : ''} your attention
+              </h2>
+              <p className="text-sm text-white/80">Tap a chip to jump straight to the queue.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {data.stats.filter((s) => s.alert).map((s) => (
+                <Link
+                  key={s.label}
+                  href={s.href}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold ring-1 ring-white/30 backdrop-blur transition-all hover:-translate-y-0.5 hover:bg-white/25"
+                >
+                  <span aria-hidden>{s.icon}</span>
+                  {s.label} · <span className="tabular-nums">{s.value}</span> →
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Stat cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
         {data.stats.map((s) => (
@@ -204,28 +231,30 @@ export default async function AdminDashboard() {
             <p className="text-xs text-muted mt-1">Leadership &amp; positions</p>
           </Link>
           <Link
-            href="/certifications"
+            href="/admin/certifications"
             className="group relative overflow-hidden rounded-2xl bg-paper ring-1 p-5 hover:shadow-lift hover:-translate-y-0.5 transition-all hover:ring-accent/40"
           >
             <div className="flex items-center justify-between mb-3">
-              <span className="grid place-items-center w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 text-lg">
+              <span className="grid place-items-center w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 text-lg transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">
                 🏅
               </span>
+              <span className="text-accent opacity-0 transition-all duration-300 group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden>→</span>
             </div>
             <p className="font-display font-bold group-hover:text-accent transition-colors">Certifications</p>
-            <p className="text-xs text-muted mt-1">View all certifications</p>
+            <p className="text-xs text-muted mt-1">Add &amp; manage certifications</p>
           </Link>
           <Link
-            href="/certifications#awards"
+            href="/admin/certifications?type=award"
             className="group relative overflow-hidden rounded-2xl bg-paper ring-1 p-5 hover:shadow-lift hover:-translate-y-0.5 transition-all hover:ring-accent/40"
           >
             <div className="flex items-center justify-between mb-3">
-              <span className="grid place-items-center w-10 h-10 rounded-xl bg-rose-100 text-rose-700 text-lg">
+              <span className="grid place-items-center w-10 h-10 rounded-xl bg-rose-100 text-rose-700 text-lg transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">
                 🏆
               </span>
+              <span className="text-accent opacity-0 transition-all duration-300 group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden>→</span>
             </div>
             <p className="font-display font-bold group-hover:text-accent transition-colors">Awards</p>
-            <p className="text-xs text-muted mt-1">Honors &amp; recognition</p>
+            <p className="text-xs text-muted mt-1">Add &amp; manage honors</p>
           </Link>
           <Link
             href="/admin/content"

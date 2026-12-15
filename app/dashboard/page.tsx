@@ -6,7 +6,7 @@ import { getStudent } from '@/lib/student-session';
 import { ensureAcademySchema } from '@/lib/academy-schema';
 import { getCourseProgress, getNextLesson, getLessonGates, getModuleUnlockState } from '@/lib/academy';
 import AppShell from '@/components/app/AppShell';
-import { Panel, StatCard, Badge, EmptyState, ui } from '@/components/app/UiKit';
+import { Panel, StatCard, Badge, EmptyState, AnimatedBar, ui } from '@/components/app/UiKit';
 import CinematicImage from '@/components/site/CinematicImage';
 
 export const metadata: Metadata = { title: 'Dashboard · ALITE Academy' };
@@ -277,7 +277,7 @@ export default async function DashboardPage() {
                     return (
                       <div
                         key={e.course_id}
-                        className="flex flex-col gap-3 rounded-2xl bg-paper p-3.5 ring-1 ring-line transition-all hover:ring-accent/40 sm:flex-row sm:items-center"
+                        className="group flex flex-col gap-3 rounded-2xl bg-paper p-3.5 ring-1 ring-line transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift hover:ring-accent/40 sm:flex-row sm:items-center"
                       >
                         {e.image_url ? (
                           <div className="group h-24 w-full shrink-0 overflow-hidden rounded-xl ring-1 ring-line sm:h-14 sm:w-20">
@@ -295,12 +295,7 @@ export default async function DashboardPage() {
                               {e.status === 'completed' ? 'Completed' : 'Active'}
                             </Badge>
                           </div>
-                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/10">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-accent to-cyan-accent transition-all"
-                              style={{ width: `${p.pct}%` }}
-                            />
-                          </div>
+                          <AnimatedBar pct={p.pct} className="mt-2 h-1.5" />
                           <p className="mt-1.5 text-[11px] text-muted tabular-nums">
                             {p.done}/{p.total} lessons · {p.pct}%
                             {next ? ` · Next: ${next.title}` : ' · Curriculum complete'}
@@ -486,7 +481,7 @@ export default async function DashboardPage() {
                           target="_blank"
                           className="group flex items-center gap-3 rounded-xl bg-gradient-to-br from-accent/[0.08] via-paper to-cyan-accent/[0.06] p-3 ring-1 ring-line transition-all hover:ring-accent/40"
                         >
-                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-lg ring-1 ring-line">🏅</span>
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-300 to-orange-400 text-lg text-white shadow-[0_6px_16px_rgba(217,180,60,0.45)] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">🏅</span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold group-hover:text-accent">{c.title}</p>
                             <p className="text-[10px] text-muted">

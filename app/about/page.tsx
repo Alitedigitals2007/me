@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import Reveal from '@/components/site/Reveal';
+import AwardCard from '@/components/site/AwardCard';
 import AdSlot from '@/components/site/AdSlot';
 import AdInvite from '@/components/site/AdInvite';
 import OrbitSystem from '@/components/site/OrbitSystem';
@@ -33,9 +35,13 @@ export default async function AboutPage() {
   }
   const years = [...byYear.keys()].sort((a, b) => b.localeCompare(a));
   const isNow = (end?: string | null) => (end || '').trim().toLowerCase() === 'present';
+  const nowRoles = roles.filter((r) => isNow(r.end_date));
 
   return (
-    <div className="mx-auto max-w-6xl px-5 py-14 md:py-20 text-ink">
+    <div className="relative mx-auto max-w-6xl overflow-x-clip px-5 py-14 text-ink md:py-20">
+      <span aria-hidden className="pointer-events-none absolute -top-4 right-0 select-none font-display text-[8rem] font-extrabold uppercase leading-none text-ink/[0.04] md:text-[11rem]">
+        About
+      </span>
       <div className="grid lg:grid-cols-[1.05fr_0.95fr] gap-12 lg:gap-14 items-center">
         <Reveal>
           <p className="text-xs font-bold uppercase tracking-[0.3em] text-accent">Who is Alite</p>
@@ -51,8 +57,16 @@ export default async function AboutPage() {
           <p className="mt-6 max-w-2xl text-ink-soft leading-relaxed">{settings.about_bio}</p>
         </Reveal>
 
-        <Reveal delay={0.15}>
+        <Reveal delay={0.15} className="relative">
+          <span className="absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/15 blur-3xl" aria-hidden />
           <OrbitSystem photo={settings.hero_photo || '/img/me.jpg'} name={settings.hero_name} />
+          <span className="glass absolute bottom-2 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-xs font-bold text-ink shadow-card ring-1 ring-line">
+            📍 Ibadan, Nigeria
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            </span>
+          </span>
         </Reveal>
       </div>
 
@@ -94,12 +108,16 @@ export default async function AboutPage() {
       <div className="mt-16 grid lg:grid-cols-2 gap-10">
         <div>
           <Reveal>
-            <h2 className="font-display font-bold uppercase text-2xl mb-6">Education</h2>
+            <h2 className="font-display font-bold uppercase text-2xl mb-6">
+              Education
+              <span className="mt-2 block h-1 w-12 rounded-full bg-gradient-to-r from-accent to-cyan-accent" aria-hidden />
+            </h2>
           </Reveal>
-          <div className="space-y-4">
+          <div className="relative space-y-4 border-l-2 border-dashed border-line pl-5 sm:pl-7">
             {schools.map((e, i) => (
               <Reveal key={e.id} delay={i * 0.06}>
-                <div className="rounded-2xl bg-card ring-1 ring-line shadow-card p-6 hover:shadow-lift transition-shadow">
+                <div className="group relative rounded-2xl bg-card p-5 shadow-card ring-1 ring-line transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift hover:ring-accent/40 sm:p-6">
+                  <span className="absolute -left-[29px] top-7 h-3.5 w-3.5 rounded-full bg-accent ring-4 ring-accent/15 transition-transform duration-300 group-hover:scale-125 sm:-left-[37px]" aria-hidden />
                   <p className="text-xs font-bold uppercase tracking-widest text-cyan-accent">
                     {e.start_date}{e.end_date ? ` — ${e.end_date}` : ''}
                   </p>
@@ -130,8 +148,28 @@ export default async function AboutPage() {
 
         <div>
           <Reveal>
-            <h2 className="font-display font-bold uppercase text-2xl mb-6">Leadership &amp; roles</h2>
+            <h2 className="font-display font-bold uppercase text-2xl mb-6">
+              Leadership &amp; roles
+              <span className="mt-2 block h-1 w-12 rounded-full bg-gradient-to-r from-accent to-cyan-accent" aria-hidden />
+            </h2>
           </Reveal>
+
+          {nowRoles.length > 0 && (
+            <Reveal delay={0.05}>
+              <div className="relative mb-8 overflow-hidden rounded-3xl bg-gradient-to-br from-accent via-accent-2 to-cyan-accent p-5 text-white shadow-lift">
+                <span className="absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/15 blur-2xl" aria-hidden />
+                <p className="relative text-[10px] font-black uppercase tracking-[0.3em] text-white/70">Currently</p>
+                <ul className="relative mt-3 space-y-2.5">
+                  {nowRoles.map((r) => (
+                    <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 rounded-xl bg-white/10 px-4 py-2.5 ring-1 ring-white/15 backdrop-blur transition-colors hover:bg-white/15">
+                      <span className="text-sm font-bold">{r.title}</span>
+                      <span className="text-xs font-semibold text-white/75">{r.org}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Reveal>
+          )}
           <div className="relative">
             <span
               className="absolute left-[15px] top-4 bottom-4 w-px bg-gradient-to-b from-accent/60 via-accent-2/40 to-transparent"
@@ -196,9 +234,13 @@ export default async function AboutPage() {
                 key={c.id}
                 className="group rounded-2xl bg-card p-5 text-center shadow-card ring-1 ring-line transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:ring-accent/40"
               >
-                {c.image_url && (
+                {c.image_url ? (
                   <div className="mb-4 grid h-20 place-items-center overflow-hidden rounded-xl bg-paper ring-1 ring-line">
                     <img src={c.image_url} alt={c.title} loading="lazy" className="max-h-16 w-auto max-w-[80%] object-contain transition-transform duration-500 group-hover:scale-110" />
+                  </div>
+                ) : (
+                  <div className="mb-4 grid h-20 place-items-center rounded-xl bg-gradient-to-br from-accent/10 to-cyan-accent/10 ring-1 ring-line" aria-hidden>
+                    <span className="font-display text-2xl font-extrabold text-accent/50">{(c.title || '?').trim().slice(0, 2).toUpperCase()}</span>
                   </div>
                 )}
                 <p className="font-display font-bold text-sm uppercase truncate">{c.title}</p>
@@ -208,26 +250,29 @@ export default async function AboutPage() {
                 )}
               </div>
             ))}
-            {awards.map((c) => (
-              <div
-                key={c.id}
-                className="group relative overflow-hidden rounded-2xl bg-card p-5 text-center shadow-card ring-1 ring-accent/40 transition-all duration-300 hover:-translate-y-1 hover:shadow-lift"
-              >
-                <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-accent via-accent-2 to-cyan-accent" aria-hidden />
-                <span className="absolute right-3 top-3 rounded-full bg-accent/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-accent">Award</span>
-                {c.image_url && (
-                  <div className="mb-4 mt-2 grid h-20 place-items-center overflow-hidden rounded-xl bg-paper ring-1 ring-line">
-                    <img src={c.image_url} alt={c.title} loading="lazy" className="max-h-16 w-auto max-w-[80%] object-contain transition-transform duration-500 group-hover:scale-110" />
-                  </div>
-                )}
-                <p className="font-display font-bold text-sm uppercase truncate text-accent">{c.title}</p>
-                <p className="text-[10px] text-muted uppercase mt-1">{c.issuer}</p>
-                {c.credential_id && (
-                  <p className="text-[9px] text-accent mt-1">ID: {c.credential_id}</p>
-                )}
-              </div>
-            ))}
           </div>
+
+          {awards.length > 0 && (
+            <div className="mt-12">
+              <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+                <h3 className="font-display text-xl font-bold uppercase">
+                  From the Award Wall
+                  <span className="mt-2 block h-1 w-12 rounded-full bg-gradient-to-r from-amber-400 to-yellow-600" aria-hidden />
+                </h3>
+                <Link
+                  href="/awards"
+                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-2.5 text-sm font-bold text-ink shadow-[0_10px_30px_rgba(245,158,11,0.35)] transition-all hover:-translate-y-0.5 hover:shadow-lift"
+                >
+                  🏆 View full Award Wall →
+                </Link>
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {awards.map((c, i) => (
+                  <AwardCard key={c.id} award={c} index={i} tone="light" />
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       )}
 

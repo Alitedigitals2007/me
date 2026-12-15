@@ -9,7 +9,7 @@ export const NAV = [
   { href: '/admin/academy', label: 'Academy', icon: '🎓' },
   { href: '/admin/submissions', label: 'Submissions', icon: '📝' },
   { href: '/admin/students', label: 'Students', icon: '👥' },
-  { href: '/admin/certificates', label: 'Certificates', icon: '🏅' },
+  { href: '/admin/certificates', label: 'Course Certificates', icon: '🎓' },
   { href: '/admin/messages', label: 'Messages', icon: '💬' },
   { href: '/admin/events', label: 'Events', icon: '📅' },
   { href: '/admin/ads', label: 'Ads', icon: '📣' },
@@ -22,7 +22,8 @@ export const NAV = [
   { href: '/admin/education', label: 'Education', icon: '🏫' },
   { href: '/admin/birthday', label: 'Birthday', icon: '🎂' },
   { href: '/admin/roles', label: 'Roles', icon: '🛡️' },
-  { href: '/admin/settings', label: 'Settings', icon: '⚙️' }
+  { href: '/admin/settings', label: 'Settings', icon: '⚙️' },
+  { href: '/admin/certifications', label: 'Certs & Awards', icon: '🏆' }
 ];
 
 export const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: string }[] }[] = [
@@ -44,7 +45,7 @@ export const NAV_GROUPS: { label: string; items: { href: string; label: string; 
   },
   {
     label: 'Content',
-    items: [NAV[11], NAV[12], NAV[13], NAV[14], NAV[15]]
+    items: [NAV[11], NAV[12], NAV[13], NAV[14], NAV[15], NAV[19]]
   },
   {
     label: 'System',
