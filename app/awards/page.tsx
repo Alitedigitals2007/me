@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Reveal from '@/components/site/Reveal';
 import AwardCard from '@/components/site/AwardCard';
+import StatCount from '@/components/site/StatCount';
 import { getCerts } from '@/lib/certs';
 
 export const metadata: Metadata = { title: 'Award Wall' };
@@ -21,7 +22,16 @@ export default async function AwardsPage() {
         <span className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wNSkiLz48L3N2Zz4=')] opacity-60" />
       </div>
 
+      {/* floating trophy ornaments drifting through the hero */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+        <span className="absolute left-[7%] top-[34%] animate-floaty text-6xl opacity-15">🏆</span>
+        <span className="absolute right-[9%] top-[28%] animate-floaty text-5xl opacity-15 [animation-delay:1.2s]">🏆</span>
+        <span className="absolute left-[14%] top-[58%] animate-floaty text-4xl opacity-15 [animation-delay:0.6s]">🏆</span>
+        <span className="absolute right-[16%] top-[62%] animate-floaty text-4xl opacity-15 [animation-delay:1.8s]">🏆</span>
+      </div>
+
       <div className="relative mx-auto max-w-6xl px-5 pb-24 pt-32 md:pt-40">
+        {/* ── Hero ─────────────────────────────────────────────── */}
         <Reveal className="text-center">
           <p className="text-xs font-black uppercase tracking-[0.35em] text-amber-300">Hall of fame</p>
           <h1 className="mt-4 font-display text-[clamp(2.6rem,8vw,4.8rem)] font-extrabold uppercase leading-[0.95] tracking-tight">
@@ -31,25 +41,58 @@ export default async function AwardsPage() {
             Recognition earned along the way — every honour, in one place. From “Most Active Fresher” to
             everything after it.
           </p>
-
+          <span className="rule-sweep mx-auto mt-8 block h-1 w-56 rounded-full bg-gradient-to-r from-amber-300 via-amber-500 to-yellow-600" aria-hidden />
           {awards.length > 0 && (
             <dl className="mx-auto mt-10 grid max-w-lg grid-cols-2 gap-3">
               <div className="rounded-2xl bg-white/[0.06] px-5 py-4 ring-1 ring-white/10 backdrop-blur">
-                <dd className="font-display text-3xl font-extrabold tabular-nums text-gold">{awards.length}</dd>
+                <dd className="font-display text-3xl font-extrabold tabular-nums text-gold">
+                  <StatCount value={awards.length} />
+                </dd>
                 <dt className="mt-1 text-[10px] font-bold uppercase tracking-widest text-white/55">Awards earned</dt>
               </div>
               <div className="rounded-2xl bg-white/[0.06] px-5 py-4 ring-1 ring-white/10 backdrop-blur">
-                <dd className="font-display text-3xl font-extrabold tabular-nums text-gold">{issuers}</dd>
+                <dd className="font-display text-3xl font-extrabold tabular-nums text-gold">
+                  <StatCount value={issuers} />
+                </dd>
                 <dt className="mt-1 text-[10px] font-bold uppercase tracking-widest text-white/55">Institutions</dt>
               </div>
             </dl>
           )}
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/certifications"
+              className="rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 px-6 py-3 text-sm font-bold text-ink shadow-[0_10px_30px_rgba(245,158,11,0.4)] transition-all hover:-translate-y-0.5 hover:shadow-lift"
+            >
+              🏅 See certifications too
+            </Link>
+            <Link
+              href="/about"
+              className="rounded-full bg-white/10 px-6 py-3 text-sm font-semibold ring-1 ring-white/20 backdrop-blur transition-all hover:-translate-y-0.5 hover:bg-white/15"
+            >
+              The story behind the awards →
+            </Link>
+          </div>
         </Reveal>
 
+        {/* ── Marquee ribbon of award titles ────────────────────── */}
+        {awards.length > 1 && (
+          <div className="relative mt-16 overflow-hidden border-y border-white/10 py-3.5" aria-label="Award titles">
+            <div className="flex w-max animate-marquee items-center gap-8 whitespace-nowrap">
+              {[...awards, ...awards].map((a, i) => (
+                <span key={i} className="inline-flex items-center gap-8 text-xs font-bold uppercase tracking-[0.2em] text-white/55">
+                  {a.title}
+                  <span className="text-gold">◆</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── The wall ─────────────────────────────────────────── */}
         {awards.length > 0 ? (
           <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {awards.map((a, i) => (
-              <Reveal key={a.id} delay={(i % 3) * 0.09} scale={0.96} className="h-full">
+              <Reveal key={a.id} delay={(i % 3) * 0.1} scale={0.97} className="h-full">
                 <AwardCard award={a} index={i} tone="dark" />
               </Reveal>
             ))}
@@ -67,6 +110,7 @@ export default async function AwardsPage() {
           </Reveal>
         )}
 
+        {/* footer CTAs */}
         <Reveal className="mt-16 text-center">
           <div className="flex flex-wrap items-center justify-center gap-3">
             <Link

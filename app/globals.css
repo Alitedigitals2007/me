@@ -287,6 +287,37 @@ html.intro-armed { overflow: hidden; }
   color: var(--color-accent);
 }
 
+/* ── Award Wall & certificate card motion ─────────────────────── */
+
+/* Pulsing gold halo around trophy/seal medallions */
+@keyframes medal-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
+  50% { box-shadow: 0 0 28px 6px rgba(251, 191, 36, 0.45); }
+}
+.animate-medal-glow { animation: medal-glow 3s ease-in-out infinite; }
+
+/* Ribbon tails under the medallion sway gently */
+@keyframes ribbon-sway-l {
+  0%, 100% { transform: rotate(-18deg); }
+  50% { transform: rotate(-9deg); }
+}
+@keyframes ribbon-sway-r {
+  0%, 100% { transform: rotate(18deg); }
+  50% { transform: rotate(9deg); }
+}
+.ribbon-l { animation: ribbon-sway-l 2.4s ease-in-out infinite; }
+.ribbon-r { animation: ribbon-sway-r 2.4s ease-in-out infinite; }
+
+/* Hero rule sweep (Award Wall heading underline) */
+@keyframes rule-sweep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.rule-sweep {
+  transform-origin: left center;
+  animation: rule-sweep 1.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *,

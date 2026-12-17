@@ -24,7 +24,12 @@ export default function AwardCard({
           : 'bg-gradient-to-b from-amber-50 to-card ring-1 ring-amber-300/40 hover:shadow-lift hover:ring-amber-400/70'
       }`}
     >
-      <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-200 via-amber-500 to-yellow-600" aria-hidden />
+      {/* top accent hairline */}
+      <span
+        className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-200 via-amber-500 to-yellow-600 ${dark ? 'opacity-80' : 'opacity-70'}`}
+        aria-hidden
+      />
+      {/* ghost index numeral */}
       <span
         className={`absolute right-4 top-3 select-none font-display text-5xl font-extrabold leading-none tabular-nums ${dark ? 'text-amber-300/10' : 'text-amber-500/10'}`}
         aria-hidden
@@ -33,22 +38,30 @@ export default function AwardCard({
       </span>
       <span className="cinematic-shine absolute inset-0" aria-hidden />
 
-      {/* Medallion */}
-      <div className="relative mx-auto mt-2">
-        <div
-          className={`relative grid h-28 w-28 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-amber-200 via-amber-400 to-yellow-600 shadow-[0_16px_40px_rgba(245,158,11,0.4)] ring-4 ${dark ? 'ring-amber-300/30' : 'ring-amber-200/70'}`}
-        >
-          {award.image_url ? (
-            <CinematicImage src={award.image_url} alt={award.title} hoverScaleClass="group-hover:scale-110" />
-          ) : (
-            <span className="animate-floaty text-5xl" aria-hidden>
-              🏆
-            </span>
-          )}
+      {/* medallion with gold conic ring + ribbon tails */}
+      <div className="relative mx-auto mt-2 h-32 w-28">
+        <div className="relative mx-auto h-24 w-24 rounded-full bg-[conic-gradient(from_0deg,#fde68a,#f59e0b,#fbbf24,#fde68a)] p-[2px] animate-medal-glow">
+          <div className="grid h-full w-full place-items-center overflow-hidden rounded-full bg-ink ring-4 ring-amber-400/40">
+            {award.image_url ? (
+              <CinematicImage
+                src={award.image_url}
+                alt={award.title}
+                mode="fill"
+                className="h-full w-full"
+                imgClassName="object-cover"
+                kenBurns
+                hoverZoom={false}
+              />
+            ) : (
+              <span className="animate-floaty text-4xl" aria-hidden>
+                🏆
+              </span>
+            )}
+          </div>
         </div>
-        {/* ribbon tails */}
-        <span className="absolute -bottom-3 left-7 -z-0 h-8 w-4 -rotate-[18deg] rounded-sm bg-gradient-to-b from-amber-500 to-amber-700" aria-hidden />
-        <span className="absolute -bottom-3 right-7 h-8 w-4 rotate-[18deg] rounded-sm bg-gradient-to-b from-amber-500 to-amber-700" aria-hidden />
+        {/* ribbon tails swaying under the medallion */}
+        <span className="ribbon-l absolute top-24 bottom-0 left-[15%] h-7 w-3 rounded-sm bg-gradient-to-b from-amber-500 to-amber-700" aria-hidden />
+        <span className="ribbon-r absolute top-24 bottom-0 right-[15%] h-7 w-3 rounded-sm bg-gradient-to-b from-amber-500 to-amber-700" aria-hidden />
       </div>
 
       <h3 className={`relative mt-7 font-display text-xl font-extrabold leading-snug ${dark ? 'text-white' : 'text-ink'}`}>

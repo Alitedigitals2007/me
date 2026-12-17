@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Reveal from '@/components/site/Reveal';
 import AwardCard from '@/components/site/AwardCard';
+import CertCard from '@/components/site/CertCard';
 import AdSlot from '@/components/site/AdSlot';
 import AdInvite from '@/components/site/AdInvite';
 import OrbitSystem from '@/components/site/OrbitSystem';
@@ -228,27 +229,11 @@ export default async function AboutPage() {
       {(certifications.length > 0 || awards.length > 0) && (
         <section className="mt-16">
           <h2 className="font-display font-bold uppercase text-2xl mb-6">Certifications &amp; Awards</h2>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {certifications.map((c) => (
-              <div
-                key={c.id}
-                className="group rounded-2xl bg-card p-5 text-center shadow-card ring-1 ring-line transition-all duration-300 hover:-translate-y-1 hover:shadow-lift hover:ring-accent/40"
-              >
-                {c.image_url ? (
-                  <div className="mb-4 grid h-20 place-items-center overflow-hidden rounded-xl bg-paper ring-1 ring-line">
-                    <img src={c.image_url} alt={c.title} loading="lazy" className="max-h-16 w-auto max-w-[80%] object-contain transition-transform duration-500 group-hover:scale-110" />
-                  </div>
-                ) : (
-                  <div className="mb-4 grid h-20 place-items-center rounded-xl bg-gradient-to-br from-accent/10 to-cyan-accent/10 ring-1 ring-line" aria-hidden>
-                    <span className="font-display text-2xl font-extrabold text-accent/50">{(c.title || '?').trim().slice(0, 2).toUpperCase()}</span>
-                  </div>
-                )}
-                <p className="font-display font-bold text-sm uppercase truncate">{c.title}</p>
-                <p className="text-[10px] text-muted uppercase mt-1">{c.issuer}</p>
-                {c.credential_id && (
-                  <p className="text-[9px] text-accent mt-1">ID: {c.credential_id}</p>
-                )}
-              </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {certifications.map((c, i) => (
+              <Reveal key={c.id} delay={i * 0.06} className="h-full">
+                <CertCard cert={c} index={i} tone="light" />
+              </Reveal>
             ))}
           </div>
 
