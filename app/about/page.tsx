@@ -46,7 +46,7 @@ export default async function AboutPage() {
       <div className="grid lg:grid-cols-[1.05fr_0.95fr] gap-12 lg:gap-14 items-center">
         <Reveal>
           <p className="text-xs font-bold uppercase tracking-[0.3em] text-accent">Who is Alite</p>
-          <h1 className="mt-3 font-display font-extrabold uppercase tracking-tight text-[clamp(2.2rem,5.5vw,4.2rem)] leading-[0.95]">
+          <h1 className="mt-3 font-display font-extrabold uppercase tracking-tight text-[clamp(1.8rem,4.5vw,3.5rem)] leading-[0.95]">
             Atilola Israel<br />
             <span className="text-gradient">Ayomide</span>
           </h1>

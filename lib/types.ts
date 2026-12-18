@@ -282,3 +282,217 @@ export interface CertItem {
   type: 'certification' | 'award';
   order_index: number;
 }
+
+// ==================== MARKETPLACE TYPES ====================
+
+export type ListingType = 'product' | 'service' | 'course' | 'advertising' | 'package' | 'other';
+export type DeliveryMethod = 'link' | 'file' | 'external' | 'manual';
+export type ListingStatus = 'draft' | 'published' | 'scheduled' | 'archived';
+export type OrderPaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded';
+export type OrderProcessingStatus = 'received' | 'confirmed' | 'processing' | 'awaiting_info' | 'completed' | 'cancelled' | 'refunded' | 'on_hold';
+
+export interface MarketplaceCategory {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  parent_id: number | null;
+  image_url: string;
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+  children?: MarketplaceCategory[];
+}
+
+export interface MarketplaceListing {
+  id: number;
+  title: string;
+  slug: string;
+  category_id: number | null;
+  subcategory_id: number | null;
+  category?: MarketplaceCategory;
+  subcategory?: MarketplaceCategory;
+  category_name?: string | null;
+  category_slug?: string | null;
+  subcategory_name?: string | null;
+  subcategory_slug?: string | null;
+  short_description: string;
+  full_description: string;
+  images: string[];
+  listing_type: ListingType;
+  normal_price: number;
+  discounted_price: number | null;
+  cost: number | null;
+  quantity_settings: { min: number; max: number | null; step: number };
+  stock: number | null;
+  addons: MarketplaceAddon[];
+  required_fields: MarketplaceRequiredField[];
+  instructions: string;
+  delivery_method: DeliveryMethod;
+  delivery_config: Record<string, unknown>;
+  featured: boolean;
+  offer: boolean;
+  offer_starts_at: string | null;
+  offer_ends_at: string | null;
+  commission_eligible: boolean;
+  commission_rate: number | null;
+  status: ListingStatus;
+  sort_order: number;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+  // Computed fields for display
+  effective_price: number;
+  is_on_offer: boolean;
+  in_stock: boolean;
+}
+
+export interface MarketplaceAddon {
+  id: string;
+  title: string;
+  price: number;
+  required: boolean;
+}
+
+export interface MarketplaceRequiredField {
+  key: string;
+  label: string;
+  type: 'text' | 'textarea' | 'file' | 'select' | 'email' | 'phone';
+  options?: string[]; // for select type
+  required: boolean;
+}
+
+export interface CartItem {
+  listing_id: number;
+  quantity: number;
+  addons: string[]; // addon IDs
+  custom_data: Record<string, unknown>; // required_fields values
+  unit_price: number; // snapshot at add time
+  listing_title: string;
+  listing_image: string;
+  listing_slug: string;
+}
+
+export interface Cart {
+  id: string;
+  session_id: string;
+  customer_email: string | null;
+  items: CartItem[];
+  coupon_code: string | null;
+  subtotal: number;
+  discount: number;
+  total: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MarketplaceOrder {
+  id: number;
+  tracking_id: string;
+  session_id: string | null;
+  customer_email: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  customer_data: Record<string, unknown>;
+  items: OrderItem[];
+  subtotal: number;
+  discount_amount: number;
+  coupon_code: string | null;
+  total: number;
+  commission_total: number;
+  payment_ref: string | null;
+  payment_status: OrderPaymentStatus;
+  payment_method: string;
+  payment_data: Record<string, unknown> | null;
+  processing_status: OrderProcessingStatus;
+  expected_completion_date: string | null;
+  internal_notes: string | null;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+export interface OrderItem {
+  listing_id: number;
+  listing_title: string;
+  listing_slug: string;
+  listing_image: string;
+  listing_type: ListingType;
+  quantity: number;
+  unit_price: number;
+  addons: { id: string; title: string; price: number }[];
+  custom_data: Record<string, unknown>;
+  total_price: number;
+  commission_rate: number | null;
+  commission_amount: number;
+  delivery_method: DeliveryMethod;
+  delivery_config: Record<string, unknown>;
+}
+
+export interface OrderEvent {
+  id: number;
+  order_id: number;
+  status: OrderProcessingStatus;
+  title: string;
+  description: string | null;
+  is_customer_visible: boolean;
+  created_at: string;
+}
+
+export interface MarketplaceDelivery {
+  id: number;
+  order_id: number;
+  listing_id: number;
+  delivery_type: DeliveryMethod;
+  access_token: string;
+  access_url: string | null;
+  expires_at: string | null;
+  max_downloads: number | null;
+  download_count: number;
+  revoked: boolean;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface MarketplaceImport {
+  id: number;
+  filename: string;
+  imported_by: string | null;
+  mode: 'create' | 'update' | 'upsert';
+  total_rows: number;
+  imported_count: number;
+  updated_count: number;
+  skipped_count: number;
+  failed_count: number;
+  error_log: unknown | null;
+  created_at: string;
+}
+
+// API response types
+export interface MarketplaceListingsResponse {
+  listings: MarketplaceListing[];
+  categories: MarketplaceCategory[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface CartResponse {
+  cart: Cart | null;
+  error?: string;
+}
+
+export interface CheckoutResponse {
+  success: boolean;
+  authorization_url?: string;
+  reference?: string;
+  error?: string;
+}
+
+export interface OrderTrackerResponse {
+  order: MarketplaceOrder | null;
+  events: OrderEvent[];
+  deliveries: MarketplaceDelivery[];
+  error?: string;
+}

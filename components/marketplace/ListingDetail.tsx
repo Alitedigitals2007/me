@@ -1,0 +1,526 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import Reveal from '@/components/site/Reveal';
+import type { MarketplaceListing } from '@/lib/types';
+import { formatMoney } from '@/lib/utils';
+
+interface ListingDetailProps {
+  listing: MarketplaceListing;
+  related: MarketplaceListing[];
+}
+
+export default function ListingDetail({ listing, related }: ListingDetailProps) {
+  const router = useRouter();
+  const [quantity, setQuantity] = useState(1);
+  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [customFields, setCustomFields] = useState<Record<string, string>>({});
+  const [cartMessage, setCartMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const effectivePrice = listing.discounted_price ?? listing.normal_price;
+  const hasDiscount = listing.discounted_price && listing.discounted_price < listing.normal_price;
+  const discountPct = hasDiscount ? Math.round((1 - listing.discounted_price! / listing.normal_price) * 100) : 0;
+  const minQty = listing.quantity_settings?.min ?? 1;
+  const maxQty = listing.quantity_settings?.max ?? (listing.stock ?? 99);
+  const stepQty = listing.quantity_settings?.step ?? 1;
+  const inStock = listing.stock === null || listing.stock > 0;
+  const availableStock = listing.stock ?? maxQty;
+
+  // Initialize custom fields
+  useEffect(() => {
+    const initial: Record<string, string> = {};
+    for (const field of listing.required_fields ?? []) {
+      initial[field.key] = '';
+    }
+    setCustomFields(initial);
+  }, [listing.required_fields]);
+
+  const handleAddonToggle = (addonId: string) => {
+    setSelectedAddons((prev) => (prev.includes(addonId) ? prev.filter((id) => id !== addonId) : [...prev, addonId]));
+  };
+
+  const handleCustomFieldChange = (key: string, value: string) => {
+    setCustomFields((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const calculateTotal = () => {
+    let total = effectivePrice * quantity;
+    for (const addonId of selectedAddons) {
+      const addon = listing.addons?.find((a) => a.id === addonId);
+      if (addon) total += addon.price * quantity;
+    }
+    return total;
+  };
+
+  const handleAddToCart = async () => {
+    // Validate required fields
+    for (const field of listing.required_fields ?? []) {
+      if (field.required && !customFields[field.key]?.trim()) {
+        setCartMessage({ type: 'error', text: `Please fill in: ${field.label}` });
+        return;
+      }
+    }
+
+    if (!inStock) {
+      setCartMessage({ type: 'error', text: 'Out of stock' });
+      return;
+    }
+
+    if (quantity > availableStock) {
+      setCartMessage({ type: 'error', text: `Only ${availableStock} available` });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch('/api/marketplace/cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add',
+          listingId: listing.id,
+          quantity,
+          addons: selectedAddons,
+          customData: customFields,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to add to cart');
+      setCartMessage({ type: 'success', text: 'Added to cart!' });
+      setTimeout(() => setCartMessage(null), 3000);
+    } catch (error) {
+      setCartMessage({ type: 'error', text: error instanceof Error ? error.message : 'Failed to add to cart' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBuyNow = async () => {
+    // Validate required fields
+    for (const field of listing.required_fields ?? []) {
+      if (field.required && !customFields[field.key]?.trim()) {
+        setCartMessage({ type: 'error', text: `Please fill in: ${field.label}` });
+        return;
+      }
+    }
+
+    if (!inStock) {
+      setCartMessage({ type: 'error', text: 'Out of stock' });
+      return;
+    }
+
+    if (quantity > availableStock) {
+      setCartMessage({ type: 'error', text: `Only ${availableStock} available` });
+      return;
+    }
+
+    if (!customFields.email?.trim()) {
+      setCartMessage({ type: 'error', text: 'Please enter your email address for the receipt.' });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      // Add to cart first
+      const cartRes = await fetch('/api/marketplace/cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add',
+          listingId: listing.id,
+          quantity,
+          addons: selectedAddons,
+          customData: customFields,
+        }),
+      });
+      const cartData = await cartRes.json();
+      if (!cartRes.ok) throw new Error(cartData.error || 'Failed to prepare checkout');
+
+      // Proceed to checkout
+      const checkoutRes = await fetch('/api/marketplace/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cartId: cartData.cart.id,
+          customer: {
+            email: customFields.email || '',
+            name: customFields.name || '',
+            phone: customFields.phone || '',
+            custom_fields: customFields,
+          },
+        }),
+      });
+      const checkoutData = await checkoutRes.json();
+      if (!checkoutRes.ok) throw new Error(checkoutData.error || 'Checkout failed');
+
+      if (checkoutData.authorization_url) {
+        window.location.href = checkoutData.authorization_url;
+      }
+    } catch (error) {
+      setCartMessage({ type: 'error', text: error instanceof Error ? error.message : 'Checkout failed' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl px-5 py-10 md:py-16">
+      {/* Breadcrumb */}
+      <Reveal className="mb-8">
+        <nav className="flex items-center gap-2 text-sm text-muted" aria-label="Breadcrumb">
+          <Link href="/" className="hover:text-ink transition-colors">Home</Link>
+          <span>/</span>
+          <Link href="/marketplace" className="hover:text-ink transition-colors">Marketplace</Link>
+          <span>/</span>
+          {listing.category && (
+            <>
+              <Link href={`/marketplace?category=${listing.category}`} className="hover:text-ink transition-colors">
+                {listing.category_name ?? listing.category}
+              </Link>
+              <span>/</span>
+            </>
+          )}
+          <span className="text-ink truncate max-w-xs" aria-current="page">{listing.title}</span>
+        </nav>
+      </Reveal>
+
+      <div className="grid lg:grid-cols-[1.4fr_1fr] gap-10 lg:gap-14">
+        {/* Gallery & Info */}
+        <Reveal className="space-y-6">
+          {/* Image Gallery */}
+          <div className="relative overflow-hidden rounded-2xl bg-amber-50">
+            {listing.images.length > 0 ? (
+              <>
+                <img
+                  src={listing.images[0]}
+                  alt={listing.title}
+                  className="w-full aspect-[16/10] object-cover"
+                />
+                {listing.images.length > 1 && (
+                  <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
+                    {listing.images.map((img, i) => (
+                      <button
+                        key={i}
+                        className={`w-2 h-2 rounded-full transition-all ${
+                          i === 0 ? 'bg-amber-500 w-6' : 'bg-white/50 hover:bg-white'
+                        }`}
+                        aria-label={`View image ${i + 1}`}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="w-full aspect-[16/10] flex items-center justify-center bg-gradient-to-br from-amber-100 to-cyan-100">
+                <span className="font-display font-bold text-6xl text-amber-200">📦</span>
+              </div>
+            )}
+            {listing.featured && (
+              <span className="absolute top-4 left-4 bg-gradient-to-r from-amber-500 to-amber-600 text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
+                Featured
+              </span>
+            )}
+            {listing.is_on_offer && (
+              <span className="absolute top-4 right-4 bg-amber-500 text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
+                Special Offer
+              </span>
+            )}
+            {listing.status === 'published' && (
+              <span className="absolute bottom-4 left-4 bg-emerald-500 text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
+                Live
+              </span>
+            )}
+          </div>
+
+          {/* Title & Meta */}
+          <div>
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              {listing.category && (
+                <Link
+                  href={`/marketplace?category=${listing.category}`}
+                  className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100 transition-colors"
+                >
+                  {listing.category_name ?? listing.category}
+                </Link>
+              )}
+              {listing.listing_type && (
+                <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest bg-cyan-50 text-cyan-700 ring-1 ring-cyan-200">
+                  {listing.listing_type}
+                </span>
+              )}
+            </div>
+            <h1 className="font-display font-extrabold text-3xl md:text-4xl lg:text-5xl leading-tight tracking-tight">
+              {listing.title}
+            </h1>
+            {hasDiscount && (
+              <div className="mt-3 flex items-center gap-3">
+                <span className="font-display font-bold text-3xl text-amber-600">{formatMoney(effectivePrice)}</span>
+                <span className="text-xl text-muted line-through">{formatMoney(listing.normal_price)}</span>
+                <span className="px-3 py-1 rounded-full text-sm font-bold bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200">
+                  -{discountPct}%
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Short Description */}
+          {listing.short_description && (
+            <p className="text-lg text-muted leading-relaxed border-t border-amber-100 pt-6">
+              {listing.short_description}
+            </p>
+          )}
+
+          {/* Full Description */}
+          {listing.full_description && (
+            <div className="prose prose-amber max-w-none">
+              <div className="whitespace-pre-wrap">{listing.full_description}</div>
+            </div>
+          )}
+
+          {/* Instructions */}
+          {listing.instructions && (
+            <div className="rounded-xl bg-amber-50 p-6 ring-1 ring-amber-100">
+              <h3 className="font-display font-bold text-lg mb-3 flex items-center gap-2">
+                <span className="text-amber-600">📋</span> Instructions
+              </h3>
+              <div className="whitespace-pre-wrap text-muted">{listing.instructions}</div>
+            </div>
+          )}
+
+          {/* Delivery Info */}
+          <div className="rounded-xl bg-white p-6 ring-1 ring-amber-100">
+            <h3 className="font-display font-bold text-lg mb-3 flex items-center gap-2">
+              <span className="text-cyan-600">🚀</span> Delivery
+            </h3>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted">Method</dt>
+                <dd className="font-semibold capitalize">{listing.delivery_method.replace('_', ' ')}</dd>
+              </div>
+              {listing.delivery_config?.instructions && (
+                <div className="flex justify-between">
+                  <dt className="text-muted">Notes</dt>
+                  <dd className="font-semibold">{listing.delivery_config.instructions}</dd>
+                </div>
+              )}
+              {listing.delivery_config?.expiry_days && (
+                <div className="flex justify-between">
+                  <dt className="text-muted">Access expires</dt>
+                  <dd className="font-semibold">{listing.delivery_config.expiry_days} days</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+        </Reveal>
+      </div>
+
+      {/* Purchase Sidebar */}
+      <Reveal delay={0.15}>
+        <div className="sticky top-24 space-y-6">
+          {/* Price Card */}
+          <div className="rounded-2xl bg-white ring-1 ring-amber-100 p-6 shadow-lg">
+            <div className="space-y-4">
+              <div className="flex items-baseline justify-between">
+                <span className="text-muted">Unit price</span>
+                <div className="flex items-baseline gap-2">
+                  {hasDiscount && <span className="text-muted line-through">{formatMoney(listing.normal_price)}</span>}
+                  <span className="font-display font-bold text-2xl text-amber-600">{formatMoney(effectivePrice)}</span>
+                </div>
+              </div>
+
+              {/* Quantity Selector */}
+              <div>
+                <label className="block text-sm font-semibold text-ink mb-2">Quantity</label>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setQuantity((q) => Math.max(minQty, q - stepQty))}
+                    disabled={quantity <= minQty}
+                    className="w-10 h-10 rounded-lg bg-amber-50 ring-1 ring-amber-200 text-amber-600 font-bold hover:bg-amber-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    value={quantity}
+                    onChange={(e) => {
+                      const val = Math.max(minQty, Math.min(maxQty, parseInt(e.target.value) || minQty));
+                      setQuantity(val - (val % stepQty) + (val % stepQty === 0 ? 0 : stepQty));
+                    }}
+                    className="w-20 h-10 text-center text-lg font-bold bg-white ring-1 ring-amber-200 rounded-lg outline-none focus:ring-2 focus:ring-amber-400"
+                    min={minQty}
+                    max={maxQty}
+                    step={stepQty}
+                  />
+                  <button
+                    onClick={() => setQuantity((q) => Math.min(maxQty, q + stepQty))}
+                    disabled={quantity >= maxQty}
+                    className="w-10 h-10 rounded-lg bg-amber-50 ring-1 ring-amber-200 text-amber-600 font-bold hover:bg-amber-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    +
+                  </button>
+                  <span className="text-sm text-muted ml-auto">Available: {inStock ? availableStock : 0}</span>
+                </div>
+              </div>
+
+              {/* Addons */}
+              {listing.addons?.length && (
+                <div className="border-t border-amber-100 pt-4 space-y-3">
+                  <h4 className="font-semibold text-ink">Add-ons</h4>
+                  {listing.addons.map((addon) => (
+                    <label key={addon.id} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-amber-50 ring-1 ring-amber-100 hover:ring-amber-300 transition-colors cursor-pointer">
+                      <div>
+                        <span className="font-medium">{addon.title}</span>
+                        {addon.required && <span className="ml-2 text-xs text-amber-600 font-bold">Required</span>}
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-display font-bold text-amber-600">{formatMoney(addon.price)}</span>
+                        <input
+                          type="checkbox"
+                          checked={selectedAddons.includes(addon.id)}
+                          onChange={() => handleAddonToggle(addon.id)}
+                          disabled={addon.required}
+                          className="w-5 h-5 accent-amber-500"
+                        />
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              )}
+
+              {/* Required Fields */}
+              {listing.required_fields?.length && (
+                <div className="border-t border-amber-100 pt-4 space-y-3">
+                  <h4 className="font-semibold text-ink">Required Information</h4>
+                  {listing.required_fields.map((field) => (
+                    <div key={field.key}>
+                      <label className="block text-sm font-medium text-ink mb-1">
+                        {field.label} {field.required && <span className="text-amber-500">*</span>}
+                      </label>
+                      {field.type === 'select' && field.options ? (
+                        <select
+                          value={customFields[field.key] || ''}
+                          onChange={(e) => handleCustomFieldChange(field.key, e.target.value)}
+                          required={field.required}
+                          className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
+                        >
+                          <option value="">Select…</option>
+                          {field.options.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ) : field.type === 'textarea' ? (
+                        <textarea
+                          value={customFields[field.key] || ''}
+                          onChange={(e) => handleCustomFieldChange(field.key, e.target.value)}
+                          required={field.required}
+                          rows={3}
+                          className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
+                        />
+                      ) : (
+                        <input
+                          type={field.type}
+                          value={customFields[field.key] || ''}
+                          onChange={(e) => handleCustomFieldChange(field.key, e.target.value)}
+                          required={field.required}
+                          placeholder={field.label}
+                          className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Total */}
+              <div className="border-t border-amber-200 pt-4">
+                <div className="flex justify-between text-lg font-bold">
+                  <span>Total</span>
+                  <span className="text-amber-600">{formatMoney(calculateTotal())}</span>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-3 pt-2">
+                <button
+                  onClick={handleBuyNow}
+                  disabled={loading || !inStock}
+                  className="w-full py-3.5 rounded-lg text-base font-bold bg-gradient-to-r from-amber-500 to-amber-600 text-white disabled:opacity-50 hover:from-amber-600 hover:to-amber-700 transition-all shadow-[0_4px_12px_rgba(245,158,11,0.3)]"
+                >
+                  {loading ? 'Processing…' : 'Buy Now'}
+                </button>
+                <button
+                  onClick={handleAddToCart}
+                  disabled={loading || !inStock}
+                  className="w-full py-3.5 rounded-lg text-base font-semibold bg-white text-amber-600 ring-1 ring-amber-200 hover:bg-amber-50 transition-colors disabled:opacity-50"
+                >
+                  Add to Cart
+                </button>
+              </div>
+
+              {cartMessage && (
+                <div className={`mt-3 p-3 rounded-lg text-sm font-medium ${
+                  cartMessage.type === 'success' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-red-50 text-red-700 ring-1 ring-red-200'
+                }`}>
+                  {cartMessage.text}
+                </div>
+              )}
+
+              {/* Trust Signals */}
+              <div className="mt-6 pt-6 border-t border-amber-100 space-y-3">
+                <div className="flex items-center gap-3 text-sm text-muted">
+                  <span className="text-amber-500">🔒</span>
+                  <span>Secure Paystack checkout</span>
+                </div>
+                <div className="flex items-center gap-3 text-sm text-muted">
+                  <span className="text-emerald-500">⚡</span>
+                  <span>Instant digital delivery</span>
+                </div>
+                <div className="flex items-center gap-3 text-sm text-muted">
+                  <span className="text-cyan-500">🛡️</span>
+                  <span>30-day access guarantee</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Related Listings */}
+          {related.length > 0 && (
+            <div className="rounded-2xl bg-white ring-1 ring-amber-100 p-6">
+              <h3 className="font-display font-bold text-lg mb-4">You may also like</h3>
+              <div className="space-y-3">
+                {related.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/marketplace/${item.slug}`}
+                    className="flex items-center gap-3 p-3 rounded-lg bg-amber-50 hover:bg-amber-100 transition-colors"
+                  >
+                    <img src={item.images[0] ?? '/placeholder.svg'} alt="" className="w-12 h-12 rounded-lg object-cover" />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-sm truncate">{item.title}</p>
+                      <p className="font-display font-bold text-sm text-amber-600">{formatMoney(item.discounted_price ?? item.normal_price)}</p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </Reveal>
+    </div>
+  );
+}
+
+function getSessionId(): string {
+  if (typeof window !== 'undefined') {
+    let sessionId = localStorage.getItem('mkt_session');
+    if (!sessionId) {
+      sessionId = `anon_${Date.now()}_${Math.random().toString(36).slice(2, 16)}`;
+      localStorage.setItem('mkt_session', sessionId);
+    }
+    return sessionId;
+  }
+  return `anon_${Date.now()}_${Math.random().toString(36).slice(2, 16)}`;
+}

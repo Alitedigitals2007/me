@@ -87,7 +87,7 @@ export default function Navbar() {
 
   return (
     <header
-      className={`sticky top-0 z-50 transition-all duration-300 ${scrolled ? 'glass shadow-[0_1px_0_0_var(--color-line)]' : 'bg-transparent'}`}
+      className={`sticky top-0 z-50 transition-all duration-300 ${scrolled ? 'bg-card border-b border-line' : 'bg-transparent'}`}
     >
       <nav className={`mx-auto max-w-6xl px-5 flex items-center justify-between h-16 ${onDark ? 'text-white' : 'text-ink'}`}>
         <Link href="/" className="flex items-center gap-2.5 group">
@@ -169,7 +169,7 @@ export default function Navbar() {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:hidden overflow-hidden glass border-t border-line"
+            className="lg:hidden overflow-hidden border-t border-line"
           >
             <div className="px-5 py-4 flex flex-col gap-1">
               {LINKS.map((l) => (

@@ -23,7 +23,7 @@ export default function CertCard({
       className={`group relative flex h-full flex-col overflow-hidden rounded-3xl p-6 text-center shadow-lift transition-all duration-500 hover:-translate-y-2 ${
         dark
           ? 'bg-gradient-to-b from-white/[0.09] to-white/[0.03] ring-1 ring-accent/30 backdrop-blur hover:shadow-[0_24px_60px_rgba(79,70,229,0.25)] hover:ring-accent/60'
-          : 'bg-gradient-to-b from-cyan-accent/5 to-card ring-1 ring-cyan-accent/40 hover:shadow-lift hover:ring-cyan-accent/70''
+          : 'bg-gradient-to-b from-cyan-accent/5 to-card ring-1 ring-cyan-accent/40 hover:shadow-lift hover:ring-cyan-accent/70'
       }`}
     >
       {/* top accent hairline */}

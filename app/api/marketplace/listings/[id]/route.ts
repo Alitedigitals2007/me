@@ -1,0 +1,127 @@
+import { NextRequest, NextResponse } from 'next/server';
+import getPool from '@/lib/db';
+import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
+import { revalidatePath } from 'next/cache';
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    await ensureMarketplaceSchema();
+    const { id } = await params;
+
+    const { rows } = await getPool().query(
+      `SELECT ml.*, mc.name as category_name, mc.slug as category_slug,
+              msc.name as subcategory_name, msc.slug as subcategory_slug
+       FROM marketplace_listings ml
+       LEFT JOIN marketplace_categories mc ON mc.id = ml.category_id
+       LEFT JOIN marketplace_categories msc ON msc.id = ml.subcategory_id
+       WHERE ml.id = $1`,
+      [id]
+    );
+
+    if (!rows.length) {
+      return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
+    }
+
+    return NextResponse.json({ listing: rows[0] });
+  } catch (error) {
+    console.error('Get listing error:', error);
+    return NextResponse.json({ error: 'Failed to fetch listing' }, { status: 500 });
+  }
+}
+
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    await ensureMarketplaceSchema();
+    const { id } = await params;
+    const body = await request.json();
+
+    // Build dynamic update query
+    const allowedFields = [
+      'title', 'slug', 'category_id', 'subcategory_id', 'short_description',
+      'full_description', 'images', 'listing_type', 'normal_price', 'discounted_price',
+      'cost', 'quantity_settings', 'stock', 'addons', 'required_fields',
+      'instructions', 'delivery_method', 'delivery_config', 'featured',
+      'offer', 'offer_starts_at', 'offer_ends_at', 'commission_eligible',
+      'commission_rate', 'status', 'sort_order', 'published_at'
+    ];
+
+    const updates: string[] = [];
+    const values: unknown[] = [];
+    let idx = 1;
+
+    for (const field of allowedFields) {
+      if (body[field] !== undefined) {
+        updates.push(`${field} = $${idx++}`);
+        values.push(body[field]);
+      }
+    }
+
+    if (updates.length === 0) {
+      return NextResponse.json({ error: 'No valid fields to update' }, { status: 400 });
+    }
+
+    // Handle published_at when status changes to published
+    if (body.status === 'published' && !body.published_at) {
+      updates.push(`published_at = COALESCE(published_at, now())`);
+    }
+
+    updates.push(`updated_at = now()`);
+    values.push(id);
+
+    const { rows } = await getPool().query(
+      `UPDATE marketplace_listings SET ${updates.join(', ')} WHERE id = $${idx} RETURNING *`,
+      values
+    );
+
+    if (!rows.length) {
+      return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
+    }
+
+    revalidatePath('/marketplace');
+    revalidatePath(`/marketplace/${rows[0].slug}`);
+
+    return NextResponse.json({ listing: rows[0] });
+  } catch (error) {
+    console.error('Update listing error:', error);
+    if (error instanceof Error && error.message.includes('duplicate key')) {
+      return NextResponse.json({ error: 'Slug already exists' }, { status: 409 });
+    }
+    return NextResponse.json({ error: 'Failed to update listing' }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    await ensureMarketplaceSchema();
+    const { id } = await params;
+
+    // Check for orders referencing this listing
+    const { rows: orders } = await getPool().query(
+      `SELECT id FROM marketplace_orders WHERE items @> '[{"listing_id": $1}]'`,
+      [parseInt(id, 10)]
+    );
+    if (orders.length) {
+      return NextResponse.json({ error: 'Cannot delete listing with existing orders. Archive it instead.' }, { status: 400 });
+    }
+
+    const { rowCount } = await getPool().query('DELETE FROM marketplace_listings WHERE id=$1', [id]);
+    if (!rowCount) {
+      return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
+    }
+
+    revalidatePath('/marketplace');
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Delete listing error:', error);
+    return NextResponse.json({ error: 'Failed to delete listing' }, { status: 500 });
+  }
+}

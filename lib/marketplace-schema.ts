@@ -1,0 +1,250 @@
+import getPool from './db';
+import { ensureCouponSchema } from './coupon-schema';
+
+// Idempotent marketplace DDL. Runs at most once per process.
+export const MARKETPLACE_DDL = `
+-- Categories (admin-manageable, nestable)
+CREATE TABLE IF NOT EXISTS marketplace_categories (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  parent_id INT REFERENCES marketplace_categories(id) ON DELETE SET NULL,
+  image_url TEXT NOT NULL DEFAULT '',
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS marketplace_categories_slug_key ON marketplace_categories (slug);
+CREATE INDEX IF NOT EXISTS marketplace_categories_parent_idx ON marketplace_categories (parent_id);
+
+-- Enhanced Listings (matches spec requirements)
+CREATE TABLE IF NOT EXISTS marketplace_listings (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  slug TEXT NOT NULL,
+  category_id INT REFERENCES marketplace_categories(id) ON DELETE SET NULL,
+  subcategory_id INT REFERENCES marketplace_categories(id) ON DELETE SET NULL,
+  short_description TEXT NOT NULL DEFAULT '',
+  full_description TEXT NOT NULL DEFAULT '',
+  images TEXT[] NOT NULL DEFAULT '{}',
+  listing_type TEXT NOT NULL DEFAULT 'product', -- product, service, course, advertising, package, other
+  normal_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+  discounted_price NUMERIC(12,2),
+  cost NUMERIC(12,2), -- internal cost for admin reporting
+  quantity_settings JSONB NOT NULL DEFAULT '{"min": 1, "max": null, "step": 1}'::jsonb,
+  stock INT, -- null = unlimited
+  addons JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{title, price, required: boolean}]
+  required_fields JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{key, label, type: text|textarea|file|select, options, required}]
+  instructions TEXT NOT NULL DEFAULT '',
+  delivery_method TEXT NOT NULL DEFAULT 'link', -- link, file, external, manual
+  delivery_config JSONB NOT NULL DEFAULT '{}'::jsonb, -- {link, file_id, expiry_days, max_downloads, instructions}
+  featured BOOLEAN NOT NULL DEFAULT false,
+  offer BOOLEAN NOT NULL DEFAULT false,
+  offer_starts_at TIMESTAMPTZ,
+  offer_ends_at TIMESTAMPTZ,
+  commission_eligible BOOLEAN NOT NULL DEFAULT true,
+  commission_rate NUMERIC(5,2), -- override percentage, null = use category/global default
+  status TEXT NOT NULL DEFAULT 'draft', -- draft, published, scheduled, archived
+  sort_order INT NOT NULL DEFAULT 0,
+  published_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS marketplace_listings_slug_key ON marketplace_listings (slug);
+CREATE INDEX IF NOT EXISTS marketplace_listings_category_idx ON marketplace_listings (category_id);
+CREATE INDEX IF NOT EXISTS marketplace_listings_status_idx ON marketplace_listings (status);
+CREATE INDEX IF NOT EXISTS marketplace_listings_featured_idx ON marketplace_listings (featured);
+CREATE INDEX IF NOT EXISTS marketplace_listings_offer_idx ON marketplace_listings (offer);
+
+-- Cart (server-side for persistence, client-side for UX)
+CREATE TABLE IF NOT EXISTS marketplace_carts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id TEXT NOT NULL,
+  customer_email TEXT,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  coupon_code TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days')
+);
+
+CREATE INDEX IF NOT EXISTS marketplace_carts_session_idx ON marketplace_carts (session_id);
+CREATE INDEX IF NOT EXISTS marketplace_carts_email_idx ON marketplace_carts (customer_email);
+
+-- Orders
+CREATE TABLE IF NOT EXISTS marketplace_orders (
+  id SERIAL PRIMARY KEY,
+  tracking_id TEXT NOT NULL, -- unpredictable, public-facing
+  session_id TEXT,
+  customer_email TEXT NOT NULL,
+  customer_name TEXT,
+  customer_phone TEXT,
+  customer_data JSONB NOT NULL DEFAULT '{}'::jsonb, -- custom fields from required_fields
+  items JSONB NOT NULL DEFAULT '[]'::jsonb, -- snapshot of listing data at purchase
+  subtotal NUMERIC(12,2) NOT NULL DEFAULT 0,
+  discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  coupon_code TEXT,
+  total NUMERIC(12,2) NOT NULL DEFAULT 0,
+  commission_total NUMERIC(12,2) NOT NULL DEFAULT 0, -- total commission across items
+  payment_ref TEXT,
+  payment_status TEXT NOT NULL DEFAULT 'pending', -- pending, completed, failed, refunded
+  payment_method TEXT NOT NULL DEFAULT 'paystack',
+  payment_data JSONB, -- Paystack transaction data
+  processing_status TEXT NOT NULL DEFAULT 'received', -- received, confirmed, processing, awaiting_info, completed, cancelled, refunded, on_hold
+  expected_completion_date DATE,
+  internal_notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  completed_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS marketplace_orders_tracking_key ON marketplace_orders (tracking_id);
+CREATE INDEX IF NOT EXISTS marketplace_orders_email_idx ON marketplace_orders (customer_email);
+CREATE INDEX IF NOT EXISTS marketplace_orders_ref_idx ON marketplace_orders (payment_ref);
+CREATE INDEX IF NOT EXISTS marketplace_orders_status_idx ON marketplace_orders (payment_status, processing_status);
+
+-- Order timeline events (for public tracker)
+CREATE TABLE IF NOT EXISTS marketplace_order_events (
+  id SERIAL PRIMARY KEY,
+  order_id INT NOT NULL REFERENCES marketplace_orders(id) ON DELETE CASCADE,
+  status TEXT NOT NULL, -- matches processing_status values
+  title TEXT NOT NULL,
+  description TEXT,
+  is_customer_visible BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS marketplace_order_events_order_idx ON marketplace_order_events (order_id);
+
+-- Digital delivery / access links
+CREATE TABLE IF NOT EXISTS marketplace_deliveries (
+  id SERIAL PRIMARY KEY,
+  order_id INT NOT NULL REFERENCES marketplace_orders(id) ON DELETE CASCADE,
+  listing_id INT NOT NULL REFERENCES marketplace_listings(id) ON DELETE CASCADE,
+  delivery_type TEXT NOT NULL, -- link, file, external
+  access_token TEXT NOT NULL, -- unique token for access
+  access_url TEXT, -- pre-signed or direct URL
+  expires_at TIMESTAMPTZ,
+  max_downloads INT,
+  download_count INT NOT NULL DEFAULT 0,
+  revoked BOOLEAN NOT NULL DEFAULT false,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS marketplace_deliveries_token_key ON marketplace_deliveries (access_token);
+CREATE INDEX IF NOT EXISTS marketplace_deliveries_order_idx ON marketplace_deliveries (order_id);
+
+-- Import history
+CREATE TABLE IF NOT EXISTS marketplace_imports (
+  id SERIAL PRIMARY KEY,
+  filename TEXT NOT NULL,
+  imported_by TEXT, -- admin identifier
+  mode TEXT NOT NULL, -- create, update, upsert
+  total_rows INT NOT NULL DEFAULT 0,
+  imported_count INT NOT NULL DEFAULT 0,
+  updated_count INT NOT NULL DEFAULT 0,
+  skipped_count INT NOT NULL DEFAULT 0,
+  failed_count INT NOT NULL DEFAULT 0,
+  error_log JSONB, -- row-level errors
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Ensure updated_at trigger function exists
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END;
+$$ language 'plpgsql';
+
+-- Triggers for updated_at
+DROP TRIGGER IF EXISTS update_marketplace_categories_updated_at ON marketplace_categories;
+CREATE TRIGGER update_marketplace_categories_updated_at
+  BEFORE UPDATE ON marketplace_categories
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS update_marketplace_listings_updated_at ON marketplace_listings;
+CREATE TRIGGER update_marketplace_listings_updated_at
+  BEFORE UPDATE ON marketplace_listings
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS update_marketplace_carts_updated_at ON marketplace_carts;
+CREATE TRIGGER update_marketplace_carts_updated_at
+  BEFORE UPDATE ON marketplace_carts
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS update_marketplace_orders_updated_at ON marketplace_orders;
+CREATE TRIGGER update_marketplace_orders_updated_at
+  BEFORE UPDATE ON marketplace_orders
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+`;
+
+let ensured = false;
+
+async function schemaReady(): Promise<boolean> {
+  try {
+    const { rows } = await getPool().query(
+      `SELECT to_regclass('public.marketplace_categories') IS NOT NULL AS cats,
+              to_regclass('public.marketplace_listings') IS NOT NULL AS listings,
+              to_regclass('public.marketplace_carts') IS NOT NULL AS carts,
+              to_regclass('public.marketplace_orders') IS NOT NULL AS orders,
+              to_regclass('public.marketplace_order_events') IS NOT NULL AS events,
+              to_regclass('public.marketplace_deliveries') IS NOT NULL AS deliveries,
+              to_regclass('public.marketplace_imports') IS NOT NULL AS imports`
+    );
+    return Object.values(rows[0]).every(Boolean);
+  } catch {
+    return false;
+  }
+}
+
+export async function ensureMarketplaceSchema(): Promise<void> {
+  if (ensured) return;
+  try {
+    await ensureCouponSchema(); // coupons reference marketplace_listings
+    const statements = MARKETPLACE_DDL.split(';')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => `${s};`);
+    for (const stmt of statements) {
+      try {
+        await getPool().query(stmt);
+      } catch (e) {
+        console.error('marketplace ddl statement failed:', (e as Error).message, '->', stmt.slice(0, 100));
+      }
+    }
+    ensured = await schemaReady();
+  } catch (e) {
+    console.error('marketplace schema', e);
+  }
+}
+
+// Seed default categories from spec
+export async function seedDefaultCategories(): Promise<void> {
+  await ensureMarketplaceSchema();
+  const defaults = [
+    { name: 'Website Solutions', slug: 'website-solutions', sort_order: 1 },
+    { name: 'Advertising', slug: 'advertising', sort_order: 2 },
+    { name: 'Academic Services', slug: 'academic-services', sort_order: 3 },
+    { name: 'Digital Products & Services', slug: 'digital-products', sort_order: 4 },
+    { name: 'Courses', slug: 'courses', sort_order: 5 },
+    { name: 'Offers', slug: 'offers', sort_order: 6 },
+  ];
+  for (const cat of defaults) {
+    try {
+      await getPool().query(
+        `INSERT INTO marketplace_categories (name, slug, sort_order) VALUES ($1, $2, $3)
+         ON CONFLICT (slug) DO UPDATE SET name=EXCLUDED.name, sort_order=EXCLUDED.sort_order`,
+        [cat.name, cat.slug, cat.sort_order]
+      );
+    } catch (e) {
+      console.error('seed category failed:', e);
+    }
+  }
+}
