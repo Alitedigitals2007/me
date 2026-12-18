@@ -77,7 +77,7 @@ export default async function AboutPage() {
             {[
               { value: roles.length, label: 'Leadership roles' },
               { value: years.length, label: 'Years active' },
-              { value: certifications.length, label: 'Certifications' },
+              { value: certifications.length, label: 'Scrolletate' },
               { value: schools.length, label: 'Schools attended' }
             ].map((s) => (
               <div
@@ -131,7 +131,7 @@ export default async function AboutPage() {
             {certifications.length > 0 && (
               <div className="mt-8">
                 <Reveal>
-                  <h3 className="font-display font-bold uppercase text-lg mb-4">Certifications</h3>
+                  <h3 className="font-display font-bold uppercase text-lg mb-4">Scrolletate</h3>
                 </Reveal>
                 <div className="flex flex-wrap gap-3">
                   {certifications.map((c, i) => (
@@ -228,7 +228,7 @@ export default async function AboutPage() {
 
       {(certifications.length > 0 || awards.length > 0) && (
         <section className="mt-16">
-          <h2 className="font-display font-bold uppercase text-2xl mb-6">Certifications &amp; Awards</h2>
+          <h2 className="font-display font-bold uppercase text-2xl mb-6">Scrolletate &amp; Awards</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {certifications.map((c, i) => (
               <Reveal key={c.id} delay={i * 0.06} className="h-full">

@@ -8,7 +8,7 @@ import Reveal from '@/components/site/Reveal';
 import { getCerts } from '@/lib/certs';
 import { getSettings } from '@/lib/settings';
 
-export const metadata: Metadata = { title: 'Certifications & Awards' };
+export const metadata: Metadata = { title: 'Scrolletate & Awards' };
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +20,7 @@ export default async function CertificationsPage() {
   const total = certifications.length + awards.length;
 
   return (
-    <PageShell settings={settings} title="Certifications & Awards">
+    <PageShell settings={settings} title="Scrolletate & Awards">
       <section className="relative">
         {/* ghost word behind the heading */}
         <span
