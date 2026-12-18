@@ -80,15 +80,11 @@ export default function Navbar() {
   const isActive = (href: string) =>
     href === '/' ? path === '/' : path.startsWith(href);
 
-  // The homepage and Award Wall heroes slide *under* this transparent header
-  // (negative margin in those pages), so use light text until the user
-  // scrolls onto the light glass bar.
-  const onDark = (isHome || path === '/awards') && !scrolled;
+  // Solid light navbar everywhere — no transparency or glass effects.
+  const onDark = false;
 
   return (
-    <header
-      className={`sticky top-0 z-50 transition-all duration-300 ${scrolled ? 'bg-card border-b border-line' : 'bg-transparent'}`}
-    >
+    <header className="sticky top-0 z-50 bg-card border-b border-line">
       <nav className={`mx-auto max-w-6xl px-5 flex items-center justify-between h-16 ${onDark ? 'text-white' : 'text-ink'}`}>
         <Link href="/" className="flex items-center gap-2.5 group">
           <img

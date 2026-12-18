@@ -17,7 +17,7 @@ export default function CertificatesIndexPage() {
     <div className="relative grid min-h-[70vh] place-items-center overflow-x-clip px-5 py-16">
       <span
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-8 -translate-x-1/2 select-none whitespace-nowrap font-display text-[16vw] font-extrabold uppercase leading-none text-ink/[0.04]"
+        className="pointer-events-none absolute left-1/2 top-8 -translate-x-1/2 select-none whitespace-nowrap font-display text-[8vw] font-extrabold uppercase leading-none text-ink/[0.04] md:text-[6rem]"
       >
         Verified
       </span>
@@ -57,7 +57,7 @@ export default function CertificatesIndexPage() {
         <div className="mt-8 grid gap-3 sm:grid-cols-3">
           {STEPS.map((s, i) => (
             <Reveal key={s.title} delay={i * 0.1} scale={0.96}>
-              <div className="group h-full rounded-2xl bg-card/80 p-5 text-left shadow-card ring-1 ring-line backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:ring-accent/40">
+              <div className="group h-full rounded-2xl bg-card p-5 text-left shadow-card ring-1 ring-line transition-all duration-300 hover:-translate-y-1 hover:ring-accent/40">
                 <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent/10 text-lg transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6" aria-hidden>
                   {s.icon}
                 </span>

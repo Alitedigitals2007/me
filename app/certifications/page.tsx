@@ -1,31 +1,29 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import PageShell from '@/components/site/PageShell';
 import CertCard from '@/components/site/CertCard';
 import AwardCard from '@/components/site/AwardCard';
 import StatCount from '@/components/site/StatCount';
 import Reveal from '@/components/site/Reveal';
 import { getCerts } from '@/lib/certs';
-import { getSettings } from '@/lib/settings';
 
 export const metadata: Metadata = { title: 'Scrolletate & Awards' };
 
 export const dynamic = 'force-dynamic';
 
 export default async function CertificationsPage() {
-  const [certs, settings] = await Promise.all([getCerts(), getSettings()]);
+  const certs = await getCerts();
 
   const certifications = certs.filter((c) => c.type === 'certification');
   const awards = certs.filter((c) => c.type === 'award');
   const total = certifications.length + awards.length;
 
   return (
-    <PageShell settings={settings} title="Scrolletate & Awards">
+    <div className="relative mx-auto max-w-6xl overflow-x-clip px-5 py-14 text-ink md:py-20">
       <section className="relative">
         {/* ghost word behind the heading */}
         <span
           aria-hidden
-          className="pointer-events-none absolute -top-4 right-0 select-none whitespace-nowrap font-display text-[10vw] md:text-[8rem]"
+          className="pointer-events-none absolute -top-4 right-0 select-none whitespace-nowrap font-display text-[8vw] font-extrabold uppercase leading-none text-ink/[0.04] md:text-[6rem]"
         >
           CERTIFIED
         </span>
@@ -36,17 +34,17 @@ export default async function CertificationsPage() {
             Verified. Awarded.<br />
             <span className="text-gradient">Recognized.</span>
           </h1>
-          <p className="mt-5 max-w-xl leading-relaxed text-white/65">
+          <p className="mt-5 max-w-xl leading-relaxed text-ink-soft">
             Every credential and honour on ALITE — verified, mounted, and ready to show.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <span className="rounded-full bg-card/paper px-4 py-2 text-sm font-semibold ring-1 ring-line">
+            <span className="rounded-full bg-card px-4 py-2 text-sm font-semibold text-ink ring-1 ring-line">
               <StatCount value={total} /> total
             </span>
-            <span className="rounded-full bg-card/paper px-4 py-2 text-sm font-semibold ring-1 ring-line">
+            <span className="rounded-full bg-card px-4 py-2 text-sm font-semibold text-ink ring-1 ring-line">
               {certifications.length} certifications
             </span>
-            <span className="rounded-full bg-card/paper px-4 py-2 text-sm font-semibold ring-1 ring-line">
+            <span className="rounded-full bg-card px-4 py-2 text-sm font-semibold text-ink ring-1 ring-line">
               {awards.length} awards
             </span>
           </div>
@@ -67,7 +65,7 @@ export default async function CertificationsPage() {
                 </div>
                 <Link
                   href="/awards"
-                  className="inline-flex items-center gap-2 rounded-full p-2.5 text-sm font-bold text-ink shadow-[0_10px_30px_rgba(245,158,11,0.35)] transition-all hover:-translate-y-0.5 hover:shadow-lift"
+                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-2.5 text-sm font-bold text-ink shadow-card ring-1 ring-amber-300 transition-all hover:-translate-y-0.5 hover:shadow-lift"
                 >
                   🏆 Award Wall →
                 </Link>
@@ -92,7 +90,7 @@ export default async function CertificationsPage() {
                 </div>
                 <Link
                   href="/awards"
-                  className="inline-flex items-center gap-2 rounded-full p-2.5 text-sm font-bold text-ink shadow-[0_10px_30px_rgba(245,158,11,0.35)] transition-all hover:-translate-y-0.5 hover:shadow-lift"
+                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 px-5 py-2.5 text-sm font-bold text-ink shadow-card ring-1 ring-amber-300 transition-all hover:-translate-y-0.5 hover:shadow-lift"
                 >
                   🏆 Full Award Wall →
                 </Link>
@@ -108,10 +106,10 @@ export default async function CertificationsPage() {
           )}
 
           {/* marquee ribbon of all titles */}
-          <div className="relative mt-16 overflow-hidden border-y border-white/10 py-3.5" aria-label="All titles">
+          <div className="relative mt-16 overflow-hidden border-y border-line py-3.5" aria-label="All titles">
             <div className="flex w-max animate-marquee items-center gap-8 whitespace-nowrap">
               {[...certifications, ...awards, ...certifications, ...awards].map((c, i) => (
-                <span key={i} className="inline-flex items-center gap-8 text-xs font-bold uppercase tracking-[0.2em] text-white/55">
+                <span key={i} className="inline-flex items-center gap-8 text-xs font-bold uppercase tracking-[0.2em] text-muted">
                   {c.title}
                   <span className="text-gradient">◆</span>
                 </span>
@@ -124,7 +122,7 @@ export default async function CertificationsPage() {
       {/* empty state */}
       {total === 0 && (
         <Reveal className="mt-16">
-          <div className="relative mx-auto max-w-lg overflow-hidden rounded-[2rem] bg-card/paper p-10 text-center ring-1 ring-accent/30">
+          <div className="relative mx-auto max-w-lg overflow-hidden rounded-[2rem] bg-card p-10 text-center ring-1 ring-line">
             <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-300 via-accent to-cyan-accent" aria-hidden />
             <p className="animate-floaty text-6xl" aria-hidden>🎓</p>
             <h2 className="mt-5 font-display text-2xl font-extrabold uppercase">Nothing mounted yet</h2>
@@ -134,6 +132,6 @@ export default async function CertificationsPage() {
           </div>
         </Reveal>
       )}
-    </PageShell>
+    </div>
   );
 }

@@ -27,11 +27,11 @@ export default async function AwardsPage() {
       <div className="relative mx-auto max-w-6xl px-5 pb-24 pt-32 md:pt-40">
         {/* ── Hero ─────────────────────────────────────────────── */}
         <Reveal className="text-center">
-          <p className="text-xs font-black uppercase tracking-[0.35em] text-amber-300">Hall of fame</p>
+          <p className="text-xs font-black uppercase tracking-[0.35em] text-amber-600">Hall of fame</p>
           <h1 className="mt-4 font-display text-[clamp(2.6rem,8vw,4.8rem)] font-extrabold uppercase leading-[0.95] tracking-tight">
-            The Award <span className="text-gold">Wall</span>
+            The Award <span className="text-amber-600">Wall</span>
           </h1>
-          <p className="mx-auto mt-5 max-w-xl leading-relaxed text-white/65">
+          <p className="mx-auto mt-5 max-w-xl leading-relaxed text-ink-soft">
             Recognition earned along the way — every honour, in one place. From “Most Active Fresher” to
             everything after it.
           </p>
@@ -39,16 +39,16 @@ export default async function AwardsPage() {
           {awards.length > 0 && (
             <dl className="mx-auto mt-10 grid max-w-lg grid-cols-2 gap-3">
               <div className="rounded-2xl bg-card px-5 py-4 ring-1 ring-line">
-                <dd className="font-display text-3xl font-extrabold tabular-nums text-gold">
+                <dd className="font-display text-3xl font-extrabold tabular-nums text-amber-600">
                   <StatCount value={awards.length} />
                 </dd>
-                <dt className="mt-1 text-[10px] font-bold uppercase tracking-widest text-white/55">Awards earned</dt>
+                <dt className="mt-1 text-[10px] font-bold uppercase tracking-widest text-muted">Awards earned</dt>
               </div>
               <div className="rounded-2xl bg-card px-5 py-4 ring-1 ring-line">
-                <dd className="font-display text-3xl font-extrabold tabular-nums text-gold">
+                <dd className="font-display text-3xl font-extrabold tabular-nums text-amber-600">
                   <StatCount value={issuers} />
                 </dd>
-                <dt className="mt-1 text-[10px] font-bold uppercase tracking-widest text-white/55">Institutions</dt>
+                <dt className="mt-1 text-[10px] font-bold uppercase tracking-widest text-muted">Institutions</dt>
               </div>
             </dl>
           )}
@@ -73,9 +73,9 @@ export default async function AwardsPage() {
           <div className="relative mt-16 overflow-hidden border-y border-line py-3.5" aria-label="Award titles">
             <div className="flex w-max animate-marquee items-center gap-8 whitespace-nowrap">
               {[...awards, ...awards].map((a, i) => (
-                <span key={i} className="inline-flex items-center gap-8 text-xs font-bold uppercase tracking-[0.2em] text-white/55">
+                <span key={i} className="inline-flex items-center gap-8 text-xs font-bold uppercase tracking-[0.2em] text-muted">
                   {a.title}
-                  <span className="text-gold">◆</span>
+                  <span className="text-amber-600">◆</span>
                 </span>
               ))}
             </div>
@@ -87,7 +87,7 @@ export default async function AwardsPage() {
           <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {awards.map((a, i) => (
               <Reveal key={a.id} delay={(i % 3) * 0.1} scale={0.97} className="h-full">
-                <AwardCard award={a} index={i} tone="dark" />
+                <AwardCard award={a} index={i} tone="light" />
               </Reveal>
             ))}
           </div>
@@ -97,7 +97,7 @@ export default async function AwardsPage() {
               <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-200 via-amber-500 to-yellow-600" aria-hidden />
               <p className="animate-floaty text-6xl" aria-hidden>🏆</p>
               <h2 className="mt-5 font-display text-2xl font-extrabold uppercase">This wall is being polished</h2>
-              <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-white/60">
+              <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-ink-soft">
                 Awards will appear here as they&apos;re added — every honour, mounted properly.
               </p>
             </div>
