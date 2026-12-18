@@ -61,7 +61,7 @@ export default async function CertificationsPage() {
               <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h2 className="font-display text-3xl font-extrabold uppercase tracking-tight">Certifications</h2>
-                  <p className="mt-1 text-sm text-white/60">
+                  <p className="mt-1 text-sm text-ink-soft">
                     {certifications.length} credential{certifications.length === 1 ? '' : 's'} verified
                   </p>
                 </div>
@@ -88,7 +88,7 @@ export default async function CertificationsPage() {
               <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h2 className="font-display text-3xl font-extrabold uppercase tracking-tight">Awards</h2>
-                  <p className="mt-1 text-sm text-white/60">Honours earned, mounted properly.</p>
+                  <p className="mt-1 text-sm text-ink-soft">Honours earned, mounted properly.</p>
                 </div>
                 <Link
                   href="/awards"
@@ -128,7 +128,7 @@ export default async function CertificationsPage() {
             <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-300 via-accent to-cyan-accent" aria-hidden />
             <p className="animate-floaty text-6xl" aria-hidden>🎓</p>
             <h2 className="mt-5 font-display text-2xl font-extrabold uppercase">Nothing mounted yet</h2>
-            <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-white/60">
+            <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-ink-soft">
               Add certifications and awards from the admin — they&apos;ll mount here instantly.
             </p>
           </div>
