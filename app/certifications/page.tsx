@@ -25,7 +25,7 @@ export default async function CertificationsPage() {
         {/* ghost word behind the heading */}
         <span
           aria-hidden
-          className="pointer-events-none absolute -top-4 right-0 select-none whitespace-nowrap font-display text-[16vw] font-extrabold uppercase leading-none text-ink/[0.04] md:text-[11rem]"
+          className="pointer-events-none absolute -top-4 right-0 select-none whitespace-nowrap font-display text-[10vw] md:text-[8rem]"
         >
           CERTIFIED
         </span>
@@ -124,7 +124,7 @@ export default async function CertificationsPage() {
       {/* empty state */}
       {total === 0 && (
         <Reveal className="mt-16">
-          <div className="relative mx-auto max-w-lg overflow-hidden rounded-[2rem] bg-white/[0.06] p-10 text-center ring-1 ring-accent/30 backdrop-blur">
+          <div className="relative mx-auto max-w-lg overflow-hidden rounded-[2rem] bg-card/paper p-10 text-center ring-1 ring-accent/30">
             <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-300 via-accent to-cyan-accent" aria-hidden />
             <p className="animate-floaty text-6xl" aria-hidden>🎓</p>
             <h2 className="mt-5 font-display text-2xl font-extrabold uppercase">Nothing mounted yet</h2>

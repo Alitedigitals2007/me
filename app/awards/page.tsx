@@ -13,14 +13,8 @@ export default async function AwardsPage() {
   const issuers = new Set(awards.map((a) => a.issuer).filter(Boolean)).size;
 
   return (
-    <div className="relative -mt-16 overflow-x-clip bg-ink text-white">
-      {/* ambient gold glows + dot texture */}
-      <div className="pointer-events-none absolute inset-0" aria-hidden>
-        <span className="absolute -top-32 left-1/2 h-96 w-[42rem] -translate-x-1/2 rounded-full bg-amber-500/15 blur-3xl animate-blob" />
-        <span className="absolute right-[-6rem] top-64 h-72 w-72 rounded-full bg-accent/15 blur-3xl animate-blob-2" />
-        <span className="absolute -left-24 top-[42rem] h-64 w-64 rounded-full bg-amber-600/10 blur-3xl animate-blob" />
-        <span className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wNSkiLz48L3N2Zz4=')] opacity-60" />
-      </div>
+    <div className="relative -mt-16 overflow-x-clip bg-paper text-ink">
+      
 
       {/* floating trophy ornaments drifting through the hero */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
@@ -44,13 +38,13 @@ export default async function AwardsPage() {
           <span className="rule-sweep mx-auto mt-8 block h-1 w-56 rounded-full bg-gradient-to-r from-amber-300 via-amber-500 to-yellow-600" aria-hidden />
           {awards.length > 0 && (
             <dl className="mx-auto mt-10 grid max-w-lg grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-white/[0.06] px-5 py-4 ring-1 ring-white/10 backdrop-blur">
+              <div className="rounded-2xl bg-card px-5 py-4 ring-1 ring-line">
                 <dd className="font-display text-3xl font-extrabold tabular-nums text-gold">
                   <StatCount value={awards.length} />
                 </dd>
                 <dt className="mt-1 text-[10px] font-bold uppercase tracking-widest text-white/55">Awards earned</dt>
               </div>
-              <div className="rounded-2xl bg-white/[0.06] px-5 py-4 ring-1 ring-white/10 backdrop-blur">
+              <div className="rounded-2xl bg-card px-5 py-4 ring-1 ring-line">
                 <dd className="font-display text-3xl font-extrabold tabular-nums text-gold">
                   <StatCount value={issuers} />
                 </dd>
@@ -61,13 +55,13 @@ export default async function AwardsPage() {
           <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/certifications"
-              className="rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 px-6 py-3 text-sm font-bold text-ink shadow-[0_10px_30px_rgba(245,158,11,0.4)] transition-all hover:-translate-y-0.5 hover:shadow-lift"
+              className="rounded-full bg-gradient-to-r from-amber-300 to-yellow-400 px-6 py-3 text-sm font-bold text-ink shadow-[0_5px_15px_rgba(245,158,11,0.2)] transition-all hover:-translate-y-0.5 hover:shadow-lift"
             >
               🏅 See certifications too
             </Link>
             <Link
               href="/about"
-              className="rounded-full bg-white/10 px-6 py-3 text-sm font-semibold ring-1 ring-white/20 backdrop-blur transition-all hover:-translate-y-0.5 hover:bg-white/15"
+              className="rounded-full bg-paper px-6 py-3 text-sm font-semibold ring-1 ring-line transition-all hover:-translate-y-0.5 hover:bg-card"
             >
               The story behind the awards →
             </Link>
@@ -76,7 +70,7 @@ export default async function AwardsPage() {
 
         {/* ── Marquee ribbon of award titles ────────────────────── */}
         {awards.length > 1 && (
-          <div className="relative mt-16 overflow-hidden border-y border-white/10 py-3.5" aria-label="Award titles">
+          <div className="relative mt-16 overflow-hidden border-y border-line py-3.5" aria-label="Award titles">
             <div className="flex w-max animate-marquee items-center gap-8 whitespace-nowrap">
               {[...awards, ...awards].map((a, i) => (
                 <span key={i} className="inline-flex items-center gap-8 text-xs font-bold uppercase tracking-[0.2em] text-white/55">
@@ -99,7 +93,7 @@ export default async function AwardsPage() {
           </div>
         ) : (
           <Reveal scale={0.97} className="mx-auto mt-14 max-w-lg">
-            <div className="relative overflow-hidden rounded-[2rem] bg-white/[0.06] p-10 text-center ring-1 ring-amber-300/25 backdrop-blur">
+            <div className="relative overflow-hidden rounded-[2rem] bg-card p-10 text-center ring-1 ring-amber-300/25">
               <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-200 via-amber-500 to-yellow-600" aria-hidden />
               <p className="animate-floaty text-6xl" aria-hidden>🏆</p>
               <h2 className="mt-5 font-display text-2xl font-extrabold uppercase">This wall is being polished</h2>
@@ -115,13 +109,13 @@ export default async function AwardsPage() {
           <div className="flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/certifications"
-              className="rounded-full bg-white/10 px-6 py-3 text-sm font-semibold ring-1 ring-white/20 backdrop-blur transition-all hover:-translate-y-0.5 hover:bg-white/15"
+              className="rounded-full bg-paper px-6 py-3 text-sm font-semibold ring-1 ring-line transition-all hover:-translate-y-0.5 hover:bg-card"
             >
               🏅 See certifications too
             </Link>
             <Link
               href="/about"
-              className="rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 px-6 py-3 text-sm font-bold text-ink shadow-[0_10px_30px_rgba(245,158,11,0.4)] transition-all hover:-translate-y-0.5 hover:shadow-lift"
+              className="rounded-full bg-gradient-to-r from-amber-300 to-yellow-400 px-6 py-3 text-sm font-bold text-ink shadow-[0_5px_15px_rgba(245,158,11,0.2)] transition-all hover:-translate-y-0.5 hover:shadow-lift"
             >
               The story behind the awards →
             </Link>
