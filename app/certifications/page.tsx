@@ -25,13 +25,13 @@ export default async function CertificationsPage() {
         {/* ghost word behind the heading */}
         <span
           aria-hidden
-          className="pointer-events-none absolute -top-4 right-0 select-none whitespace-nowrap font-display text-[16vw] font-extrabold uppercase leading-none text-white/[0.04]"
+          className="pointer-events-none absolute -top-4 right-0 select-none whitespace-nowrap font-display text-[16vw] font-extrabold uppercase leading-none text-ink/[0.04] md:text-[11rem]"
         >
           CERTIFIED
         </span>
 
         <Reveal>
-          <p className="text-xs font-black uppercase tracking-[0.35em] text-accent">Certifications &amp; Awards</p>
+          <p className="text-xs font-black uppercase tracking-[0.35em] text-accent">Scrolletate &amp; Awards</p>
           <h1 className="mt-3 font-display text-[clamp(2.4rem,7vw,4.5rem)] font-extrabold uppercase leading-[0.95] tracking-tight">
             Verified. Awarded.<br />
             <span className="text-gradient">Recognized.</span>
@@ -40,13 +40,13 @@ export default async function CertificationsPage() {
             Every credential and honour on ALITE — verified, mounted, and ready to show.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold ring-1 ring-white/20 backdrop-blur">
+            <span className="rounded-full bg-card/paper px-4 py-2 text-sm font-semibold ring-1 ring-line">
               <StatCount value={total} /> total
             </span>
-            <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold ring-1 ring-white/20 backdrop-blur">
+            <span className="rounded-full bg-card/paper px-4 py-2 text-sm font-semibold ring-1 ring-line">
               {certifications.length} certifications
             </span>
-            <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold ring-1 ring-white/20 backdrop-blur">
+            <span className="rounded-full bg-card/paper px-4 py-2 text-sm font-semibold ring-1 ring-line">
               {awards.length} awards
             </span>
           </div>
@@ -72,10 +72,10 @@ export default async function CertificationsPage() {
                   🏆 Award Wall →
                 </Link>
               </div>
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-2">
                 {certifications.map((c, i) => (
                   <Reveal key={c.id} delay={(i % 3) * 0.1} scale={0.97} className="h-full">
-                    <CertCard cert={c} index={i} tone="dark" />
+                    <CertCard cert={c} index={i} tone="light" />
                   </Reveal>
                 ))}
               </div>
@@ -97,10 +97,10 @@ export default async function CertificationsPage() {
                   🏆 Full Award Wall →
                 </Link>
               </div>
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-2">
                 {awards.map((c, i) => (
                   <Reveal key={c.id} delay={(i % 3) * 0.1} scale={0.97} className="h-full">
-                    <AwardCard award={c} index={i} tone="dark" />
+                    <AwardCard award={c} index={i} tone="light" />
                   </Reveal>
                 ))}
               </div>
