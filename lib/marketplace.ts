@@ -1,5 +1,6 @@
 import getPool from './db';
 import { ensureMarketplaceSchema, seedDefaultCategories } from './marketplace-schema';
+export { ensureMarketplaceSchema } from './marketplace-schema';
 import { previewCoupon } from './coupons';
 import type {
   MarketplaceCategory,
@@ -303,7 +304,7 @@ export async function getOrCreateCart(sessionId: string, customerEmail?: string)
   return { ...newRows[0], items: [] };
 }
 
-export async function updateCart(cartId: string, items: CartItem[], couponCode?: string): Promise<Cart> {
+export async function updateCart(cartId: string, items: CartItem[], couponCode?: string | null): Promise<Cart> {
   await ensureMarketplaceSchema();
 
   let subtotal = 0;

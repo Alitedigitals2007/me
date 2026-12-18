@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Reveal from '@/components/site/Reveal';
 import type { MarketplaceListing } from '@/lib/types';
@@ -13,7 +12,6 @@ interface ListingDetailProps {
 }
 
 export default function ListingDetail({ listing, related }: ListingDetailProps) {
-  const router = useRouter();
   const [quantity, setQuantity] = useState(1);
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
   const [customFields, setCustomFields] = useState<Record<string, string>>({});
@@ -28,12 +26,17 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
   const stepQty = listing.quantity_settings?.step ?? 1;
   const inStock = listing.stock === null || listing.stock > 0;
   const availableStock = listing.stock ?? maxQty;
+  const deliveryConfig = (listing.delivery_config ?? {}) as Record<string, unknown>;
 
   // Initialize custom fields
   useEffect(() => {
-    const initial: Record<string, string> = {};
+    const initial: Record<string, string> = {
+      email: '',
+      name: '',
+      phone: '',
+    };
     for (const field of listing.required_fields ?? []) {
-      initial[field.key] = '';
+      if (!(field.key in initial)) initial[field.key] = '';
     }
     setCustomFields(initial);
   }, [listing.required_fields]);
@@ -175,10 +178,10 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
           <span>/</span>
           <Link href="/marketplace" className="hover:text-ink transition-colors">Marketplace</Link>
           <span>/</span>
-          {listing.category && (
+          {listing.category_slug && (
             <>
-              <Link href={`/marketplace?category=${listing.category}`} className="hover:text-ink transition-colors">
-                {listing.category_name ?? listing.category}
+              <Link href={`/marketplace?category=${listing.category_slug}`} className="hover:text-ink transition-colors">
+                {listing.category_name ?? listing.category_slug}
               </Link>
               <span>/</span>
             </>
@@ -238,12 +241,12 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
           {/* Title & Meta */}
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-3">
-              {listing.category && (
+              {listing.category_slug && (
                 <Link
-                  href={`/marketplace?category=${listing.category}`}
+                  href={`/marketplace?category=${listing.category_slug}`}
                   className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100 transition-colors"
                 >
-                  {listing.category_name ?? listing.category}
+                  {listing.category_name ?? listing.category_slug}
                 </Link>
               )}
               {listing.listing_type && (
@@ -300,26 +303,25 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                 <dt className="text-muted">Method</dt>
                 <dd className="font-semibold capitalize">{listing.delivery_method.replace('_', ' ')}</dd>
               </div>
-              {listing.delivery_config?.instructions && (
+              {typeof deliveryConfig.instructions === 'string' && deliveryConfig.instructions && (
                 <div className="flex justify-between">
                   <dt className="text-muted">Notes</dt>
-                  <dd className="font-semibold">{listing.delivery_config.instructions}</dd>
+                  <dd className="font-semibold">{String(deliveryConfig.instructions)}</dd>
                 </div>
               )}
-              {listing.delivery_config?.expiry_days && (
+              {deliveryConfig.expiry_days != null && (
                 <div className="flex justify-between">
                   <dt className="text-muted">Access expires</dt>
-                  <dd className="font-semibold">{listing.delivery_config.expiry_days} days</dd>
+                  <dd className="font-semibold">{String(deliveryConfig.expiry_days)} days</dd>
                 </div>
               )}
             </dl>
           </div>
         </Reveal>
-      </div>
 
-      {/* Purchase Sidebar */}
-      <Reveal delay={0.15}>
-        <div className="sticky top-24 space-y-6">
+        {/* Purchase Sidebar */}
+        <Reveal delay={0.15}>
+          <div className="sticky top-24 space-y-6">
           {/* Price Card */}
           <div className="rounded-2xl bg-white ring-1 ring-amber-100 p-6 shadow-lg">
             <div className="space-y-4">
@@ -389,6 +391,46 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                   ))}
                 </div>
               )}
+
+              {/* Customer Details */}
+              <div className="border-t border-amber-100 pt-4 space-y-3">
+                <h4 className="font-semibold text-ink">Your Details</h4>
+                <div>
+                  <label className="block text-sm font-medium text-ink mb-1">
+                    Email <span className="text-amber-500">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    value={customFields.email || ''}
+                    onChange={(e) => handleCustomFieldChange('email', e.target.value)}
+                    required
+                    placeholder="you@example.com"
+                    className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium text-ink mb-1">Name</label>
+                    <input
+                      type="text"
+                      value={customFields.name || ''}
+                      onChange={(e) => handleCustomFieldChange('name', e.target.value)}
+                      placeholder="Your name"
+                      className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-ink mb-1">Phone</label>
+                    <input
+                      type="tel"
+                      value={customFields.phone || ''}
+                      onChange={(e) => handleCustomFieldChange('phone', e.target.value)}
+                      placeholder="080..."
+                      className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
+                    />
+                  </div>
+                </div>
+              </div>
 
               {/* Required Fields */}
               {listing.required_fields?.length && (
@@ -508,19 +550,8 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
             </div>
           )}
         </div>
-      </Reveal>
+        </Reveal>
+      </div>
     </div>
   );
-}
-
-function getSessionId(): string {
-  if (typeof window !== 'undefined') {
-    let sessionId = localStorage.getItem('mkt_session');
-    if (!sessionId) {
-      sessionId = `anon_${Date.now()}_${Math.random().toString(36).slice(2, 16)}`;
-      localStorage.setItem('mkt_session', sessionId);
-    }
-    return sessionId;
-  }
-  return `anon_${Date.now()}_${Math.random().toString(36).slice(2, 16)}`;
 }

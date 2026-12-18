@@ -60,6 +60,56 @@ CREATE INDEX IF NOT EXISTS marketplace_listings_status_idx ON marketplace_listin
 CREATE INDEX IF NOT EXISTS marketplace_listings_featured_idx ON marketplace_listings (featured);
 CREATE INDEX IF NOT EXISTS marketplace_listings_offer_idx ON marketplace_listings (offer);
 
+-- Ensure columns exist on pre-existing marketplace_listings tables (legacy schema)
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT '';
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS slug TEXT NOT NULL DEFAULT '';
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS category_id INT REFERENCES marketplace_categories(id) ON DELETE SET NULL;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS subcategory_id INT REFERENCES marketplace_categories(id) ON DELETE SET NULL;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS short_description TEXT NOT NULL DEFAULT '';
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS full_description TEXT NOT NULL DEFAULT '';
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS images TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS listing_type TEXT NOT NULL DEFAULT 'product';
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS normal_price NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS discounted_price NUMERIC(12,2);
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS cost NUMERIC(12,2);
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS quantity_settings JSONB NOT NULL DEFAULT '{"min": 1, "max": null, "step": 1}'::jsonb;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS stock INT;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS addons JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS required_fields JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS instructions TEXT NOT NULL DEFAULT '';
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS delivery_method TEXT NOT NULL DEFAULT 'link';
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS delivery_config JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS featured BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS offer BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS offer_starts_at TIMESTAMPTZ;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS offer_ends_at TIMESTAMPTZ;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS commission_eligible BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2);
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'draft';
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+UPDATE marketplace_listings SET slug = lower(regexp_replace(COALESCE(title,'listing'), '[^a-zA-Z0-9]+', '-', 'g')) || '-' || id WHERE slug IS NULL OR slug = '';
+CREATE UNIQUE INDEX IF NOT EXISTS marketplace_listings_slug_key ON marketplace_listings (slug);
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='marketplace_listings' AND column_name='price') THEN
+    EXECUTE 'UPDATE marketplace_listings SET normal_price = COALESCE(NULLIF(normal_price,0), NULLIF(price::numeric,0), 0) WHERE normal_price = 0';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='marketplace_listings' AND column_name='description') THEN
+    EXECUTE 'UPDATE marketplace_listings SET full_description = description WHERE full_description = '''' AND description <> ''''';
+    EXECUTE 'UPDATE marketplace_listings SET short_description = LEFT(description, 160) WHERE short_description = '''' AND description <> ''''';
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='marketplace_listings' AND column_name='image_url') THEN
+    EXECUTE 'UPDATE marketplace_listings SET images = ARRAY[image_url] WHERE (images IS NULL OR images = ''{}'') AND image_url <> ''''';
+  END IF;
+END $$;
+
+UPDATE marketplace_listings SET status = CASE status WHEN 'active' THEN 'published' WHEN 'pending' THEN 'draft' WHEN 'sold' THEN 'archived' WHEN 'rejected' THEN 'archived' ELSE status END WHERE status IN ('active','pending','sold','rejected');
+
 -- Cart (server-side for persistence, client-side for UX)
 CREATE TABLE IF NOT EXISTS marketplace_carts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
