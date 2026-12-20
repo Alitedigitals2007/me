@@ -18,7 +18,12 @@ const FIELDS: { key: string; label: string; type?: string; textarea?: boolean; i
   { key: 'contact_whatsapp', label: 'WhatsApp number (with country code)' },
   { key: 'telegram_chat_id', label: 'Telegram chat ID (for alerts)' },
   { key: 'og_image', label: 'OG image', image: true },
-  { key: 'marketplace_listing_fee', label: 'Marketplace listing fee (₦)' }
+  { key: 'marketplace_listing_fee', label: 'Marketplace listing fee (₦)' },
+  { key: 'affiliate_commission_default', label: 'Affiliate default commission (%)' },
+  { key: 'affiliate_hold_days', label: 'Affiliate commission hold (days)' },
+  { key: 'affiliate_min_payout', label: 'Affiliate minimum payout (₦)' },
+  { key: 'affiliate_attribution_days', label: 'Affiliate referral attribution (days)' },
+  { key: 'affiliate_auto_payout', label: 'Affiliate auto payout (true/false)' }
 ];
 
 export default function SettingsForm() {

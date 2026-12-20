@@ -7,7 +7,9 @@ export const runtime = 'nodejs';
 const SETTING_FIELDS = [
   'site_name', 'tagline', 'hero_name', 'hero_title', 'hero_bio', 'hero_photo',
   'about_bio', 'social_twitter', 'social_github', 'social_linkedin', 'social_instagram',
-  'contact_email', 'contact_whatsapp', 'telegram_chat_id', 'og_image', 'marketplace_listing_fee'
+  'contact_email', 'contact_whatsapp', 'telegram_chat_id', 'og_image', 'marketplace_listing_fee',
+  'affiliate_commission_default', 'affiliate_hold_days', 'affiliate_min_payout',
+  'affiliate_auto_payout', 'affiliate_attribution_days'
 ];
 
 export async function POST(req: NextRequest) {

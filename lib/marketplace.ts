@@ -1,7 +1,16 @@
 import getPool from './db';
+import crypto from 'crypto';
 import { ensureMarketplaceSchema, seedDefaultCategories } from './marketplace-schema';
 export { ensureMarketplaceSchema } from './marketplace-schema';
-import { previewCoupon } from './coupons';
+import { previewCoupon, reserveCoupon, releaseCouponReservation } from './coupons';
+import { ensureAffiliateSchema } from './affiliate-schema';
+import {
+  createOrderCommissionEntries,
+  resolveCommissionRate,
+  getAffiliateSettings,
+  getAffiliateByCode,
+} from './affiliates';
+import { sendTelegram, siteUrl } from './telegram';
 import type {
   MarketplaceCategory,
   MarketplaceListing,
@@ -15,6 +24,90 @@ import type {
 } from './types';
 
 const POOL = getPool();
+
+function roundMoney(n: number): number {
+  return Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
+}
+
+export interface PriceTier {
+  min: number;
+  max: number | null;
+  price: number;
+}
+
+/**
+ * Server-authoritative unit price for a listing at a given quantity.
+ * Quantity tiers (e.g. COS assignments) override the base price when matched.
+ */
+export function computeUnitPrice(
+  listing: {
+    normal_price: number | string;
+    discounted_price?: number | string | null;
+    price_tiers?: unknown;
+  },
+  quantity: number
+): number {
+  const tiers = Array.isArray(listing.price_tiers) ? (listing.price_tiers as PriceTier[]) : [];
+  if (tiers.length) {
+    const qty = Math.max(1, Math.floor(Number(quantity) || 1));
+    const tier = tiers.find(
+      (t) => qty >= Number(t.min) && (t.max === null || t.max === undefined || qty <= Number(t.max))
+    );
+    if (tier && Number(tier.price) >= 0) return roundMoney(Number(tier.price));
+  }
+  const discounted = listing.discounted_price;
+  if (discounted !== null && discounted !== undefined && discounted !== '') {
+    return roundMoney(Number(discounted));
+  }
+  return roundMoney(Number(listing.normal_price) || 0);
+}
+
+function addonsFor(listing: { addons?: unknown }, selectedIds: string[]): { id: string; title: string; price: number; required: boolean }[] {
+  const list = Array.isArray(listing.addons)
+    ? (listing.addons as { id: string; title: string; price: number; required?: boolean }[])
+    : [];
+  const wanted = new Set(selectedIds ?? []);
+  return list
+    .filter((a) => a && (wanted.has(a.id) || a.required))
+    .map((a) => ({ id: a.id, title: a.title, price: roundMoney(Number(a.price) || 0), required: !!a.required }));
+}
+
+async function priceCartItems(items: CartItem[]): Promise<{ items: CartItem[]; subtotal: number }> {
+  if (!items.length) return { items: [], subtotal: 0 };
+  const ids = [...new Set(items.map((i) => Number(i.listing_id)).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!ids.length) return { items: [], subtotal: 0 };
+  const { rows } = await POOL.query('SELECT * FROM marketplace_listings WHERE id = ANY($1::int[])', [ids]);
+  const byId = new Map<number, MarketplaceListing>(rows.map((r) => [Number(r.id), r as MarketplaceListing]));
+
+  let subtotal = 0;
+  const priced: CartItem[] = [];
+  for (const item of items) {
+    const listing = byId.get(Number(item.listing_id));
+    if (!listing) continue;
+    const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
+    const unit = computeUnitPrice(listing, quantity);
+    const details = addonsFor(listing, item.addons ?? []);
+    const addonSum = details.reduce((s, a) => s + a.price, 0);
+    const lineTotal = roundMoney((unit + addonSum) * quantity);
+    subtotal += lineTotal;
+    priced.push({
+      ...item,
+      quantity,
+      unit_price: unit,
+      addons: details.map((a) => a.id),
+      addons_detail: details,
+      line_total: lineTotal,
+      listing_title: listing.title,
+      listing_image: (listing.images ?? [])[0] ?? '',
+      listing_slug: listing.slug,
+    });
+  }
+  return { items: priced, subtotal: roundMoney(subtotal) };
+}
+
+function effectiveBase(listing: MarketplaceListing, quantity: number): number {
+  return computeUnitPrice(listing, quantity);
+}
 
 // ==================== CATEGORIES ====================
 
@@ -307,35 +400,34 @@ export async function getOrCreateCart(sessionId: string, customerEmail?: string)
 export async function updateCart(cartId: string, items: CartItem[], couponCode?: string | null): Promise<Cart> {
   await ensureMarketplaceSchema();
 
-  let subtotal = 0;
-  for (const item of items) {
-    subtotal += item.unit_price * item.quantity;
-  }
+  const priced = await priceCartItems(items);
+  const subtotal = priced.subtotal;
 
   let discount = 0;
-  if (couponCode) {
-    // Validate coupon against cart total
+  let appliedCode: string | null = null;
+  if (couponCode && priced.items.length) {
     const preview = await previewCoupon({
       code: couponCode,
       context: 'listing',
-      itemId: items[0]?.listing_id ?? 0,
+      itemId: priced.items[0].listing_id,
       amount: subtotal,
     });
     if (preview.ok) {
-      discount = subtotal - preview.preview.total;
+      discount = roundMoney(subtotal - preview.preview.total);
+      appliedCode = preview.preview.code;
     }
   }
 
-  const total = Math.max(0, subtotal - discount);
+  const total = roundMoney(Math.max(0, subtotal - discount));
 
   const { rows } = await POOL.query(
     `UPDATE marketplace_carts
      SET items = $2, coupon_code = $3, subtotal = $4, discount = $5, total = $6, updated_at = now()
      WHERE id = $1
      RETURNING *`,
-    [cartId, JSON.stringify(items), couponCode ?? null, subtotal, discount, total]
+    [cartId, JSON.stringify(priced.items), appliedCode, subtotal, discount, total]
   );
-  return { ...rows[0], items };
+  return { ...rows[0], items: priced.items, subtotal, discount, total };
 }
 
 export async function addToCart(
@@ -349,27 +441,37 @@ export async function addToCart(
   await ensureMarketplaceSchema();
 
   const listing = await getListingById(listingId);
-  if (!listing) throw new Error('Listing not found');
-  if (listing.stock !== null && listing.stock < quantity) throw new Error('Insufficient stock');
+  if (!listing || listing.status !== 'published') throw new Error('Listing not found');
+  const qty = Math.max(1, Math.floor(Number(quantity) || 1));
+  if (listing.stock !== null && listing.stock < qty) throw new Error('Insufficient stock');
+
+  const settings = listing.quantity_settings ?? { min: 1, max: null, step: 1 };
+  if (settings.min && qty < settings.min) throw new Error(`Minimum quantity is ${settings.min}`);
+  if (settings.max && qty > settings.max) throw new Error(`Maximum quantity is ${settings.max}`);
 
   const cart = await getOrCreateCart(sessionId, customerEmail);
 
+  // Required add-ons are always included
+  const requiredAddons = (listing.addons ?? []).filter((a) => a.required).map((a) => a.id);
+  const mergedAddons = Array.from(new Set([...(addons ?? []), ...requiredAddons])).sort();
+  const existingAddonsKey = (i: CartItem) => [...(i.addons ?? [])].sort().join(',');
+
   const existingIndex = cart.items.findIndex(
-    (i) => i.listing_id === listingId && JSON.stringify(i.addons) === JSON.stringify(addons)
+    (i) => i.listing_id === listingId && existingAddonsKey(i) === mergedAddons.join(',')
   );
 
   let items: CartItem[];
   if (existingIndex >= 0) {
-    items = [...cart.items];
-    items[existingIndex].quantity += quantity;
+    items = [...(cart.items as CartItem[])];
+    items[existingIndex] = { ...items[existingIndex], quantity: items[existingIndex].quantity + qty };
   } else {
-    const effectivePrice = listing.discounted_price ?? listing.normal_price;
+    const effectivePrice = computeUnitPrice(listing, qty);
     items = [
-      ...cart.items,
+      ...(cart.items as CartItem[]),
       {
         listing_id: listing.id,
-        quantity,
-        addons,
+        quantity: qty,
+        addons: mergedAddons,
         custom_data: customData,
         unit_price: effectivePrice,
         listing_title: listing.title,
@@ -420,11 +522,25 @@ export async function getCart(sessionId: string): Promise<Cart | null> {
 
 function generateTrackingId(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.randomBytes(10);
   let result = 'AL-';
   for (let i = 0; i < 10; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
+    result += chars.charAt(bytes[i] % chars.length);
   }
   return result;
+}
+
+async function getListingWithCommission(id: number): Promise<(MarketplaceListing & { category_commission_rate?: number | null }) | null> {
+  await ensureMarketplaceSchema();
+  const { rows } = await POOL.query(
+    `SELECT ml.*, COALESCE(msc.commission_rate, mc.commission_rate) AS category_commission_rate
+     FROM marketplace_listings ml
+     LEFT JOIN marketplace_categories mc ON mc.id = ml.category_id
+     LEFT JOIN marketplace_categories msc ON msc.id = ml.subcategory_id
+     WHERE ml.id = $1`,
+    [id]
+  );
+  return rows[0] ?? null;
 }
 
 export async function createOrderFromCart(
@@ -434,63 +550,130 @@ export async function createOrderFromCart(
     name?: string;
     phone?: string;
     custom_fields?: Record<string, unknown>;
+    affiliate_code?: string | null;
   }
 ): Promise<{ order: MarketplaceOrder; reference: string }> {
   await ensureMarketplaceSchema();
+  await ensureAffiliateSchema();
 
   const { rows: cartRows } = await POOL.query('SELECT * FROM marketplace_carts WHERE id=$1', [cartId]);
   if (!cartRows.length) throw new Error('Cart not found');
 
   const cart = cartRows[0] as Cart;
-  if (!cart.items.length) throw new Error('Cart is empty');
+  const cartItems = (cart.items as CartItem[]) ?? [];
+  if (!cartItems.length) throw new Error('Cart is empty');
 
-  // Validate stock and prices
+  const settings = await getAffiliateSettings();
+
+  // Validate stock and prices (server-authoritative)
   const items: OrderItem[] = [];
   let subtotal = 0;
-  let commissionTotal = 0;
 
-  for (const cartItem of cart.items as CartItem[]) {
-    const listing = await getListingById(cartItem.listing_id);
-    if (!listing) throw new Error(`Listing ${cartItem.listing_id} not found`);
-    if (listing.stock !== null && listing.stock < cartItem.quantity) {
+  for (const cartItem of cartItems) {
+    const listing = await getListingWithCommission(cartItem.listing_id);
+    if (!listing || listing.status !== 'published') throw new Error(`Listing ${cartItem.listing_id} is not available`);
+    const quantity = Math.max(1, Math.floor(Number(cartItem.quantity) || 1));
+    if (listing.stock !== null && listing.stock < quantity) {
       throw new Error(`Insufficient stock for ${listing.title}`);
     }
+    const qsettings = listing.quantity_settings ?? { min: 1, max: null, step: 1 };
+    if (qsettings.min && quantity < qsettings.min) throw new Error(`Minimum quantity for ${listing.title} is ${qsettings.min}`);
+    if (qsettings.max && quantity > qsettings.max) throw new Error(`Maximum quantity for ${listing.title} is ${qsettings.max}`);
 
-    const unitPrice = listing.discounted_price ?? listing.normal_price;
-    const addonTotal = listing.addons
-      .filter((a) => cartItem.addons.includes(a.id))
-      .reduce((sum, a) => sum + a.price, 0);
-
-    const itemTotal = (unitPrice + addonTotal) * cartItem.quantity;
+    const unitPrice = effectiveBase(listing, quantity);
+    const addonDetails = addonsFor(listing, cartItem.addons ?? []);
+    const addonSum = addonDetails.reduce((s, a) => s + a.price, 0);
+    const itemTotal = roundMoney((unitPrice + addonSum) * quantity);
     subtotal += itemTotal;
 
-    // Commission calculation
-    const commissionRate = listing.commission_rate ?? 10; // default 10%
-    const commissionAmount = Math.round((unitPrice * commissionRate / 100) * cartItem.quantity * 100) / 100;
-    commissionTotal += commissionAmount;
+    const commissionRate = resolveCommissionRate({
+      listingRate: listing.commission_rate,
+      categoryRate: listing.category_commission_rate ?? null,
+      globalRate: settings.commission_default,
+      eligible: listing.commission_eligible,
+    });
+    const rawAddons = Array.isArray(listing.addons) ? (listing.addons as Array<{ id: string; commissionable?: boolean }>) : [];
+    const nonCommissionableIds = new Set(rawAddons.filter((a) => a.commissionable === false).map((a) => a.id));
+    const commissionableAddons = addonDetails.filter((a) => !nonCommissionableIds.has(a.id));
+    const commissionBase = roundMoney(
+      (unitPrice * quantity) + commissionableAddons.reduce((s, a) => s + a.price, 0) * quantity
+    );
 
     items.push({
       listing_id: listing.id,
       listing_title: listing.title,
       listing_slug: listing.slug,
-      listing_image: listing.images[0] ?? '',
+      listing_image: listing.images?.[0] ?? '',
       listing_type: listing.listing_type,
-      quantity: cartItem.quantity,
+      quantity,
       unit_price: unitPrice,
-      addons: listing.addons.filter((a) => cartItem.addons.includes(a.id)).map((a) => ({ id: a.id, title: a.title, price: a.price })),
-      custom_data: cartItem.custom_data,
+      addons: addonDetails.map((a) => ({ id: a.id, title: a.title, price: a.price })),
+      custom_data: cartItem.custom_data ?? {},
       total_price: itemTotal,
-      commission_rate: listing.commission_rate,
-      commission_amount: commissionAmount,
+      commission_rate: commissionRate,
+      commission_amount: 0,
+      commission_base: commissionBase,
       delivery_method: listing.delivery_method,
       delivery_config: listing.delivery_config,
-    });
+    } as OrderItem & { commission_base: number });
   }
 
-  const discountAmount = cart.discount ?? 0;
-  const total = subtotal - discountAmount;
+  subtotal = roundMoney(subtotal);
+
+  // Server-side coupon validation + reservation (applies across cart via first listing context)
+  let discountAmount = 0;
+  let couponCode: string | null = null;
+  let couponRedemptionId: number | null = null;
   const trackingId = generateTrackingId();
-  const reference = `MKT_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const reference = `MKT_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  if (cart.coupon_code) {
+    const preview = await previewCoupon({
+      code: cart.coupon_code,
+      context: 'listing',
+      itemId: items[0].listing_id,
+      amount: subtotal,
+      email: customerData.email,
+    });
+    if (preview.ok) {
+      const reserved = await reserveCoupon({
+        code: cart.coupon_code,
+        context: 'listing',
+        itemId: items[0].listing_id,
+        amount: subtotal,
+        paymentRef: reference,
+        email: customerData.email,
+      });
+      if (reserved.ok) {
+        couponRedemptionId = reserved.redemptionId;
+        discountAmount = roundMoney(subtotal - reserved.preview.total);
+        couponCode = reserved.preview.code;
+      }
+    }
+  }
+
+  const discountRatio = subtotal > 0 ? discountAmount / subtotal : 0;
+  let commissionTotal = 0;
+  for (const item of items as Array<OrderItem & { commission_base?: number }>) {
+    const base = item.commission_base ?? item.total_price;
+    const rate = Number(item.commission_rate) || 0;
+    const amount = roundMoney(base * (1 - discountRatio) * rate / 100);
+    item.commission_amount = amount;
+    commissionTotal += amount;
+  }
+  commissionTotal = roundMoney(commissionTotal);
+
+  const total = roundMoney(Math.max(0, subtotal - discountAmount));
+
+  // Resolve affiliate attribution
+  let affiliateId: number | null = null;
+  let affiliateCode = '';
+  if (customerData.affiliate_code) {
+    const affiliate = await getAffiliateByCode(customerData.affiliate_code);
+    if (affiliate) {
+      affiliateId = affiliate.id;
+      affiliateCode = affiliate.referral_code;
+    }
+  }
 
   const client = await POOL.connect();
   try {
@@ -500,8 +683,9 @@ export async function createOrderFromCart(
     const { rows: orderRows } = await client.query(
       `INSERT INTO marketplace_orders
         (tracking_id, session_id, customer_email, customer_name, customer_phone, customer_data,
-         items, subtotal, discount_amount, coupon_code, total, commission_total, payment_ref, payment_status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending')
+         items, subtotal, discount_amount, coupon_code, total, commission_total, payment_ref, payment_status,
+         affiliate_id, affiliate_code, commission_status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending',$14,$15,$16)
        RETURNING *`,
       [
         trackingId,
@@ -513,10 +697,13 @@ export async function createOrderFromCart(
         JSON.stringify(items),
         subtotal,
         discountAmount,
-        cart.coupon_code,
+        couponCode,
         total,
         commissionTotal,
         reference,
+        affiliateId,
+        affiliateCode,
+        affiliateId ? 'pending' : 'none',
       ]
     );
 
@@ -544,16 +731,142 @@ export async function createOrderFromCart(
     return { order, reference };
   } catch (e) {
     await client.query('ROLLBACK');
+    if (couponRedemptionId) await releaseCouponReservation(couponRedemptionId);
     throw e;
   } finally {
     client.release();
   }
 }
 
-async function getListingById(id: number): Promise<MarketplaceListing | null> {
+export async function getListingById(id: number): Promise<MarketplaceListing | null> {
   await ensureMarketplaceSchema();
   const { rows } = await POOL.query('SELECT * FROM marketplace_listings WHERE id=$1', [id]);
   return rows[0] ?? null;
+}
+
+/**
+ * Idempotently mark a marketplace order as paid, create delivery links, and
+ * record affiliate commissions. Safe to call from webhook + verification.
+ */
+export async function completeMarketplaceOrderPayment(
+  reference: string,
+  paymentData: Record<string, unknown> = {}
+): Promise<{ ok: boolean; alreadyProcessed?: boolean; order?: MarketplaceOrder }> {
+  await ensureMarketplaceSchema();
+  await ensureAffiliateSchema();
+  const client = await POOL.connect();
+  let order: MarketplaceOrder | null = null;
+  let alreadyProcessed = false;
+  let commissionItems: OrderItem[] = [];
+
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `SELECT * FROM marketplace_orders WHERE payment_ref = $1 FOR UPDATE`,
+      [reference]
+    );
+    if (!rows.length) {
+      await client.query('ROLLBACK');
+      return { ok: false };
+    }
+    const row = rows[0] as MarketplaceOrder;
+    if (row.payment_status === 'completed') {
+      await client.query('ROLLBACK');
+      return { ok: true, alreadyProcessed: true, order: row };
+    }
+    if (row.payment_status === 'refunded') {
+      await client.query('ROLLBACK');
+      return { ok: false };
+    }
+
+    const { rows: updated } = await client.query(
+      `UPDATE marketplace_orders
+       SET payment_status = 'completed',
+           payment_data = $2,
+           processing_status = CASE WHEN processing_status = 'received' THEN 'confirmed' ELSE processing_status END,
+           updated_at = now()
+       WHERE id = $1
+       RETURNING *`,
+      [row.id, JSON.stringify(paymentData ?? {})]
+    );
+    order = updated[0] as MarketplaceOrder;
+
+    await client.query(
+      `INSERT INTO marketplace_order_events (order_id, status, title, description)
+       VALUES ($1, 'confirmed', 'Payment confirmed', 'Payment has been verified. Your order is now confirmed.')`,
+      [order.id]
+    );
+
+    // Create delivery access for each digital item
+    const items = (order.items as OrderItem[]) ?? [];
+    commissionItems = items;
+    for (const item of items) {
+      if (item.delivery_method === 'link' || item.delivery_method === 'file' || item.delivery_method === 'external') {
+        const token = `dl_${crypto.randomBytes(18).toString('hex')}`;
+        const cfg = (item.delivery_config ?? {}) as Record<string, unknown>;
+        const expiryDays = Number(cfg.expiry_days) > 0 ? Number(cfg.expiry_days) : 30;
+        const maxDownloads = Number(cfg.max_downloads) > 0 ? Number(cfg.max_downloads) : null;
+        const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000).toISOString();
+        const accessUrl = typeof cfg.link === 'string' && cfg.link ? cfg.link : null;
+        const { rows: existing } = await client.query(
+          `SELECT id FROM marketplace_deliveries WHERE order_id = $1 AND listing_id = $2 LIMIT 1`,
+          [order.id, item.listing_id]
+        );
+        if (!existing.length) {
+          await client.query(
+            `INSERT INTO marketplace_deliveries
+              (order_id, listing_id, delivery_type, access_token, access_url, expires_at, max_downloads)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [order.id, item.listing_id, item.delivery_method, token, accessUrl, expiresAt, maxDownloads]
+          );
+        }
+      }
+    }
+
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    console.error('completeMarketplaceOrderPayment', e);
+    return { ok: false };
+  } finally {
+    client.release();
+  }
+
+  if (order && !alreadyProcessed) {
+    try {
+      const { completeCouponRedemption } = await import('./coupons');
+      await completeCouponRedemption(reference);
+    } catch (e) {
+      console.error('coupon completion', e);
+    }
+    if (order.affiliate_id) {
+      try {
+        await createOrderCommissionEntries(
+          order.id,
+          order.affiliate_id,
+          commissionItems.map((i) => ({
+            listing_id: i.listing_id,
+            listing_title: i.listing_title,
+            total_price: Number(i.total_price) || 0,
+            commission_rate: i.commission_rate,
+            commission_amount: Number(i.commission_amount) || 0,
+            commission_base: Number((i as unknown as { commission_base?: number }).commission_base ?? i.total_price) || 0,
+          }))
+        );
+      } catch (e) {
+        console.error('commission entries', e);
+      }
+    }
+    try {
+      sendTelegram(
+        `💰 <b>Marketplace order paid</b>\nTracking: ${order.tracking_id}\nTotal: ₦${Number(order.total).toLocaleString()}\nCustomer: ${order.customer_email}\n🔗 ${siteUrl()}/admin/marketplace/orders`
+      );
+    } catch {
+      /* best effort */
+    }
+  }
+
+  return { ok: true, order: order ?? undefined };
 }
 
 export async function getOrderByTrackingId(trackingId: string): Promise<MarketplaceOrder | null> {
@@ -569,9 +882,10 @@ export async function getOrderByTrackingId(trackingId: string): Promise<Marketpl
 
 export async function getOrderEvents(orderId: number, customerVisible = true): Promise<OrderEvent[]> {
   await ensureMarketplaceSchema();
-  const where = customerVisible ? 'WHERE is_customer_visible = true' : '';
   const { rows } = await POOL.query(
-    `SELECT * FROM marketplace_order_events ${where} AND order_id=$1 ORDER BY created_at ASC`,
+    customerVisible
+      ? `SELECT * FROM marketplace_order_events WHERE order_id=$1 AND is_customer_visible = true ORDER BY created_at ASC`
+      : `SELECT * FROM marketplace_order_events WHERE order_id=$1 ORDER BY created_at ASC`,
     [orderId]
   );
   return rows as OrderEvent[];
@@ -665,17 +979,37 @@ export async function createDeliveryAccess(
 ): Promise<MarketplaceDelivery> {
   await ensureMarketplaceSchema();
 
-  const token = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 16)}`;
+  const token = `dl_${crypto.randomBytes(18).toString('hex')}`;
   const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
+  const accessUrl = typeof deliveryConfig.link === 'string' && deliveryConfig.link ? deliveryConfig.link : null;
 
   const { rows } = await POOL.query(
     `INSERT INTO marketplace_deliveries
-      (order_id, listing_id, delivery_type, access_token, expires_at, max_downloads)
-     VALUES ($1, $2, $3, $4, $5, $6)
+      (order_id, listing_id, delivery_type, access_token, access_url, expires_at, max_downloads)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      RETURNING *`,
-    [orderId, listingId, deliveryType, token, expiresAt, maxDownloads]
+    [orderId, listingId, deliveryType, token, accessUrl, expiresAt, maxDownloads]
   );
   return rows[0] as MarketplaceDelivery;
+}
+
+/** Published listings flagged to appear on the public Services Rate Card. */
+export async function getRateCardServices(): Promise<MarketplaceListing[]> {
+  await ensureMarketplaceSchema();
+  const { rows } = await POOL.query(
+    `SELECT ml.*,
+      mc.name as category_name, mc.slug as category_slug,
+      msc.name as subcategory_name, msc.slug as subcategory_slug,
+      COALESCE(ml.discounted_price, ml.normal_price) as effective_price,
+      (ml.offer = true AND (ml.offer_starts_at IS NULL OR ml.offer_starts_at <= now()) AND (ml.offer_ends_at IS NULL OR ml.offer_ends_at >= now())) as is_on_offer,
+      (ml.stock IS NULL OR ml.stock > 0) as in_stock
+    FROM marketplace_listings ml
+    LEFT JOIN marketplace_categories mc ON mc.id = ml.category_id
+    LEFT JOIN marketplace_categories msc ON msc.id = ml.subcategory_id
+    WHERE ml.status = 'published' AND ml.show_on_rate_card = true
+    ORDER BY COALESCE(ml.sort_order, 0) ASC, mc.sort_order ASC, ml.created_at DESC`
+  );
+  return rows as MarketplaceListing[];
 }
 
 export async function getDeliveryByToken(token: string): Promise<MarketplaceDelivery | null> {

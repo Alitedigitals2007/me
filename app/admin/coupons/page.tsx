@@ -11,7 +11,7 @@ export default async function CouponsPage() {
   const [{ rows: coupons }, { rows: courses }, { rows: listings }] = await Promise.all([
     getPool().query('SELECT * FROM coupons ORDER BY created_at DESC'),
     getPool().query('SELECT id, title FROM courses ORDER BY title ASC'),
-    getPool().query("SELECT id, title FROM marketplace_listings WHERE status='active' ORDER BY title ASC")
+    getPool().query("SELECT id, title FROM marketplace_listings WHERE status='published' ORDER BY title ASC")
   ]);
 
   const serialized = coupons.map((c) => ({

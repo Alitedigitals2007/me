@@ -3,6 +3,7 @@ import { sendTelegram, siteUrl } from './telegram';
 import { getSettings } from './settings';
 import { releaseExpiredCouponRedemptions } from './coupons';
 import { publishDueStories } from './data';
+import { promoteAvailableCommissions } from './affiliates';
 
 let running = false;
 
@@ -185,6 +186,11 @@ export async function runScheduledTasks({ reports = true }: { reports?: boolean 
        WHERE status='approved' AND end_date < CURRENT_DATE RETURNING id`
     );
     await releaseExpiredCouponRedemptions();
+    try {
+      await promoteAvailableCommissions();
+    } catch {
+      // affiliate schema not ready
+    }
     if (reports) {
       await dailyReport();
       await expiringAds();

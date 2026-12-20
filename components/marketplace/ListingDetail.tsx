@@ -13,14 +13,25 @@ interface ListingDetailProps {
 
 export default function ListingDetail({ listing, related }: ListingDetailProps) {
   const [quantity, setQuantity] = useState(1);
-  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [selectedAddons, setSelectedAddons] = useState<string[]>(() =>
+    (listing.addons ?? []).filter((a) => a.required).map((a) => a.id)
+  );
   const [customFields, setCustomFields] = useState<Record<string, string>>({});
   const [cartMessage, setCartMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const effectivePrice = listing.discounted_price ?? listing.normal_price;
-  const hasDiscount = listing.discounted_price && listing.discounted_price < listing.normal_price;
-  const discountPct = hasDiscount ? Math.round((1 - listing.discounted_price! / listing.normal_price) * 100) : 0;
+  const priceTiers = [...(Array.isArray(listing.price_tiers) ? listing.price_tiers : [])].sort((a, b) => Number(a.min) - Number(b.min));
+  const basePrice = listing.discounted_price ?? listing.normal_price;
+  const unitPriceForQty = (q: number) => {
+    if (priceTiers.length) {
+      const tier = priceTiers.find((t) => q >= Number(t.min) && (t.max === null || t.max === undefined || q <= Number(t.max)));
+      if (tier) return Number(tier.price);
+    }
+    return Number(basePrice);
+  };
+  const effectivePrice = unitPriceForQty(quantity);
+  const hasDiscount = effectivePrice < listing.normal_price;
+  const discountPct = hasDiscount ? Math.round((1 - effectivePrice / listing.normal_price) * 100) : 0;
   const minQty = listing.quantity_settings?.min ?? 1;
   const maxQty = listing.quantity_settings?.max ?? (listing.stock ?? 99);
   const stepQty = listing.quantity_settings?.step ?? 1;
@@ -50,10 +61,10 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
   };
 
   const calculateTotal = () => {
-    let total = effectivePrice * quantity;
-    for (const addonId of selectedAddons) {
-      const addon = listing.addons?.find((a) => a.id === addonId);
-      if (addon) total += addon.price * quantity;
+    let total = unitPriceForQty(quantity) * quantity;
+    for (const addon of listing.addons ?? []) {
+      const included = addon.required || selectedAddons.includes(addon.id);
+      if (included) total += Number(addon.price) * quantity;
     }
     return total;
   };
@@ -161,6 +172,8 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
 
       if (checkoutData.authorization_url) {
         window.location.href = checkoutData.authorization_url;
+      } else if (checkoutData.tracking_url) {
+        window.location.href = checkoutData.tracking_url;
       }
     } catch (error) {
       setCartMessage({ type: 'error', text: error instanceof Error ? error.message : 'Checkout failed' });
@@ -367,8 +380,37 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                 </div>
               </div>
 
+              {/* Quantity-based price tiers */}
+              {priceTiers.length > 0 && (
+                <div className="border-t border-amber-100 pt-4">
+                  <h4 className="font-semibold text-ink mb-2">Quantity pricing</h4>
+                  <div className="overflow-hidden rounded-lg ring-1 ring-amber-100">
+                    <table className="w-full text-sm">
+                      <thead className="bg-amber-50 text-amber-800">
+                        <tr>
+                          <th className="text-left px-3 py-2 font-semibold">Quantity</th>
+                          <th className="text-right px-3 py-2 font-semibold">Price per unit</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {priceTiers.map((tier, i) => {
+                          const active = quantity >= Number(tier.min) && (tier.max === null || tier.max === undefined || quantity <= Number(tier.max));
+                          return (
+                            <tr key={i} className={`${active ? 'bg-amber-50 font-semibold' : ''} ${i > 0 ? 'border-t border-amber-100' : ''}`}>
+                              <td className="px-3 py-2">{tier.min}{tier.max === null || tier.max === undefined ? '+' : `–${tier.max}`}</td>
+                              <td className="px-3 py-2 text-right text-amber-700">{formatMoney(Number(tier.price))}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-xs text-muted mt-2">Price per unit at quantity {quantity}: <span className="font-semibold text-amber-700">{formatMoney(effectivePrice)}</span></p>
+                </div>
+              )}
+
               {/* Addons */}
-              {listing.addons?.length && (
+              {!!listing.addons?.length && (
                 <div className="border-t border-amber-100 pt-4 space-y-3">
                   <h4 className="font-semibold text-ink">Add-ons</h4>
                   {listing.addons.map((addon) => (
@@ -381,7 +423,7 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                         <span className="font-display font-bold text-amber-600">{formatMoney(addon.price)}</span>
                         <input
                           type="checkbox"
-                          checked={selectedAddons.includes(addon.id)}
+                          checked={addon.required || selectedAddons.includes(addon.id)}
                           onChange={() => handleAddonToggle(addon.id)}
                           disabled={addon.required}
                           className="w-5 h-5 accent-amber-500"
@@ -433,7 +475,7 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
               </div>
 
               {/* Required Fields */}
-              {listing.required_fields?.length && (
+              {!!listing.required_fields?.length && (
                 <div className="border-t border-amber-100 pt-4 space-y-3">
                   <h4 className="font-semibold text-ink">Required Information</h4>
                   {listing.required_fields.map((field) => (
@@ -500,6 +542,9 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                 >
                   Add to Cart
                 </button>
+                <Link href="/marketplace/cart" className="block text-center text-sm font-semibold text-amber-700 hover:underline">
+                  View cart & checkout →
+                </Link>
               </div>
 
               {cartMessage && (

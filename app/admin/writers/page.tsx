@@ -2,7 +2,7 @@ import Link from 'next/link';
 import ActionButton from '@/components/admin/ActionButton';
 import getPool from '@/lib/db';
 import { formatDate } from '@/lib/utils';
-import { PageHeader, Badge, EmptyState } from '@/components/app/UiKit';
+import { PageHeader, Badge, EmptyState, ui } from '@/components/app/UiKit';
 
 export const metadata = { title: 'Writers · ALITE' };
 
@@ -33,6 +33,11 @@ export default async function WritersPage({ searchParams }: { searchParams: Prom
         eyebrow="People"
         title="Writers"
         subtitle={`${writers.length} shown · ${countMap.pending ?? 0} pending review.`}
+        actions={
+          <Link href="/admin/notifications?type=writer" className={ui.btnGhost}>
+            🔔 Notifications
+          </Link>
+        }
       />
 
       <div className="flex flex-wrap gap-2">

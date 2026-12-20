@@ -81,12 +81,9 @@ export async function POST(request: NextRequest) {
         break;
 
       case 'coupon':
-        if (!couponCode) {
-          return NextResponse.json({ error: 'couponCode required' }, { status: 400 });
-        }
         cart = await applyCouponToCart(
           (await getOrCreateCart(sessionId, customerEmail)).id,
-          couponCode
+          typeof couponCode === 'string' ? couponCode : ''
         );
         break;
 

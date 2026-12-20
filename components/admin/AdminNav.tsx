@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 export const NAV = [
   { href: '/admin', label: 'Dashboard', icon: '🏠' },
   { href: '/admin/analytics', label: 'Analytics', icon: '📊' },
-  { href: '/admin/academy', label: 'Academy', icon: '🎓' },
   { href: '/admin/submissions', label: 'Submissions', icon: '📝' },
   { href: '/admin/students', label: 'Students', icon: '👥' },
   { href: '/admin/certificates', label: 'Course Certificates', icon: '🎓' },
@@ -14,7 +13,15 @@ export const NAV = [
   { href: '/admin/events', label: 'Events', icon: '📅' },
   { href: '/admin/ads', label: 'Ads', icon: '📣' },
   { href: '/admin/marketplace', label: 'Marketplace', icon: '🛍️' },
+  { href: '/admin/notifications', label: 'Notifications', icon: '🔔' },
+  { href: '/admin/rate-card', label: 'Rate Card', icon: '📋' },
+  { href: '/admin/offers', label: 'Offers', icon: '🏷️' },
+  { href: '/admin/delivery', label: 'Delivery Files', icon: '📦' },
+  { href: '/admin/affiliates', label: 'Affiliates', icon: '🤝' },
   { href: '/admin/coupons', label: 'Coupons', icon: '🎟️' },
+  { href: '/admin/customers', label: 'Customers', icon: '🧑‍💼' },
+  { href: '/admin/payments', label: 'Payments', icon: '💳' },
+  { href: '/admin/reports', label: 'Reports & Expenses', icon: '📈' },
   { href: '/admin/blog', label: 'Blog', icon: '📰' },
   { href: '/admin/writers', label: 'Writers', icon: '✍️' },
   { href: '/admin/stories', label: 'Stories', icon: '📖' },
@@ -26,30 +33,32 @@ export const NAV = [
   { href: '/admin/certifications', label: 'Certs & Awards', icon: '🏆' }
 ];
 
+const navItem = (href: string) => NAV.find((n) => n.href === href)!;
+
 export const NAV_GROUPS: { label: string; items: { href: string; label: string; icon: string }[] }[] = [
   {
     label: 'Overview',
-    items: [NAV[0], NAV[1]]
+    items: ['/admin', '/admin/analytics'].map(navItem)
   },
   {
-    label: 'Academy',
-    items: [NAV[2], NAV[3], NAV[4], NAV[5]]
+    label: 'Learning',
+    items: ['/admin/submissions', '/admin/students', '/admin/certificates'].map(navItem)
   },
   {
     label: 'People',
-    items: [NAV[6]]
+    items: ['/admin/customers', '/admin/messages'].map(navItem)
   },
   {
     label: 'Business',
-    items: [NAV[7], NAV[8], NAV[9], NAV[10]]
+    items: ['/admin/events', '/admin/ads', '/admin/marketplace', '/admin/notifications', '/admin/rate-card', '/admin/offers', '/admin/delivery', '/admin/affiliates', '/admin/coupons', '/admin/payments', '/admin/reports'].map(navItem)
   },
   {
     label: 'Content',
-    items: [NAV[11], NAV[12], NAV[13], NAV[14], NAV[15], NAV[19]]
+    items: ['/admin/blog', '/admin/writers', '/admin/stories', '/admin/projects', '/admin/education', '/admin/certifications'].map(navItem)
   },
   {
     label: 'System',
-    items: [NAV[16], NAV[17], NAV[18]]
+    items: ['/admin/birthday', '/admin/roles', '/admin/settings'].map(navItem)
   }
 ];
 

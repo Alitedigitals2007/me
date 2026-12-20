@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
 import type { MarketplaceCategory } from '@/lib/types';
+import { getAdmin } from '@/lib/admin-auth';
 
 export async function GET(request: NextRequest) {
   try {
@@ -47,20 +48,21 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    if (!(await getAdmin())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     await ensureMarketplaceSchema();
     const body = await request.json();
 
-    const { name, slug, description, parent_id, image_url, is_active, sort_order } = body;
+    const { name, slug, description, parent_id, image_url, is_active, sort_order, commission_rate } = body;
 
     if (!name || !slug) {
       return NextResponse.json({ error: 'name and slug required' }, { status: 400 });
     }
 
     const { rows } = await getPool().query(
-      `INSERT INTO marketplace_categories (name, slug, description, parent_id, image_url, is_active, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO marketplace_categories (name, slug, description, parent_id, image_url, is_active, sort_order, commission_rate)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [name, slug, description ?? '', parent_id ?? null, image_url ?? '', is_active ?? true, sort_order ?? 0]
+      [name, slug, description ?? '', parent_id ?? null, image_url ?? '', is_active ?? true, sort_order ?? 0, commission_rate ?? null]
     );
 
     return NextResponse.json({ category: rows[0] }, { status: 201 });

@@ -90,6 +90,13 @@ ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS sort_order INT NOT NUL
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS sku TEXT;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS price_tiers JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS show_on_rate_card BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS rate_card_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2);
+
+CREATE UNIQUE INDEX IF NOT EXISTS marketplace_listings_sku_key ON marketplace_listings (LOWER(sku)) WHERE sku IS NOT NULL AND sku <> '';
 
 UPDATE marketplace_listings SET slug = lower(regexp_replace(COALESCE(title,'listing'), '[^a-zA-Z0-9]+', '-', 'g')) || '-' || id WHERE slug IS NULL OR slug = '';
 CREATE UNIQUE INDEX IF NOT EXISTS marketplace_listings_slug_key ON marketplace_listings (slug);
@@ -125,6 +132,10 @@ CREATE TABLE IF NOT EXISTS marketplace_carts (
 CREATE INDEX IF NOT EXISTS marketplace_carts_session_idx ON marketplace_carts (session_id);
 CREATE INDEX IF NOT EXISTS marketplace_carts_email_idx ON marketplace_carts (customer_email);
 
+ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS subtotal NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS discount NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS total NUMERIC(12,2) NOT NULL DEFAULT 0;
+
 -- Orders
 CREATE TABLE IF NOT EXISTS marketplace_orders (
   id SERIAL PRIMARY KEY,
@@ -156,6 +167,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS marketplace_orders_tracking_key ON marketplace
 CREATE INDEX IF NOT EXISTS marketplace_orders_email_idx ON marketplace_orders (customer_email);
 CREATE INDEX IF NOT EXISTS marketplace_orders_ref_idx ON marketplace_orders (payment_ref);
 CREATE INDEX IF NOT EXISTS marketplace_orders_status_idx ON marketplace_orders (payment_status, processing_status);
+
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS affiliate_id INT;
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS affiliate_code TEXT NOT NULL DEFAULT '';
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS commission_status TEXT NOT NULL DEFAULT 'none';
 
 -- Order timeline events (for public tracker)
 CREATE TABLE IF NOT EXISTS marketplace_order_events (
@@ -233,6 +248,22 @@ DROP TRIGGER IF EXISTS update_marketplace_orders_updated_at ON marketplace_order
 CREATE TRIGGER update_marketplace_orders_updated_at
   BEFORE UPDATE ON marketplace_orders
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- Business expenses ledger (for financial reporting)
+CREATE TABLE IF NOT EXISTS business_expenses (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'general',
+  amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  incurred_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refund_amount NUMERIC(12,2);
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refund_reason TEXT;
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refund_reference TEXT;
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ;
 `;
 
 let ensured = false;
@@ -295,6 +326,35 @@ export async function seedDefaultCategories(): Promise<void> {
       );
     } catch (e) {
       console.error('seed category failed:', e);
+    }
+  }
+
+  const children: { parent: string; name: string; slug: string; sort_order: number }[] = [
+    { parent: 'website-solutions', name: 'School Websites', slug: 'school-websites', sort_order: 1 },
+    { parent: 'website-solutions', name: 'Faculty Websites', slug: 'faculty-websites', sort_order: 2 },
+    { parent: 'website-solutions', name: 'Association Websites', slug: 'association-websites', sort_order: 3 },
+    { parent: 'website-solutions', name: 'Business Websites', slug: 'business-websites', sort_order: 4 },
+    { parent: 'website-solutions', name: 'Hosting Plans', slug: 'hosting-plans', sort_order: 5 },
+    { parent: 'website-solutions', name: 'Domain Registration', slug: 'domain-registration', sort_order: 6 },
+    { parent: 'website-solutions', name: 'Website Add-ons', slug: 'website-addons', sort_order: 7 },
+    { parent: 'advertising', name: 'WhatsApp Status Ads', slug: 'whatsapp-status-ads', sort_order: 1 },
+    { parent: 'advertising', name: 'WhatsApp Channel Ads', slug: 'whatsapp-channel-ads', sort_order: 2 },
+    { parent: 'academic-services', name: 'COS Assignments', slug: 'cos-assignments', sort_order: 1 },
+    { parent: 'digital-products', name: 'NECO Token Checks', slug: 'neco-token-checks', sort_order: 1 },
+    { parent: 'digital-products', name: 'WordPress Themes', slug: 'wordpress-themes', sort_order: 2 },
+    { parent: 'digital-products', name: 'Plugins', slug: 'plugins', sort_order: 3 },
+    { parent: 'digital-products', name: 'PowerPoint Resources', slug: 'powerpoint-resources', sort_order: 4 },
+  ];
+  for (const child of children) {
+    try {
+      await getPool().query(
+        `INSERT INTO marketplace_categories (name, slug, sort_order, parent_id)
+         SELECT $1, $2, $3, id FROM marketplace_categories WHERE slug = $4
+         ON CONFLICT (slug) DO NOTHING`,
+        [child.name, child.slug, child.sort_order, child.parent]
+      );
+    } catch (e) {
+      console.error('seed subcategory failed:', e);
     }
   }
 }

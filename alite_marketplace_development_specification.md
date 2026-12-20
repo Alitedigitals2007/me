@@ -553,10 +553,11 @@ Expected AJAX behaviour:
 Use a consistent request layer and response format. Avoid scattered,
 duplicated or improvised JavaScript handlers.
 
-Use WordPress REST API endpoints or WordPress AJAX actions consistently.
-Choose a clear architecture and document it. Include authentication,
-nonces, capability checks, input validation, output escaping, rate
-limiting where appropriate and prepared database queries.
+Use Next.js Route Handlers under `app/api/*` consistently, with a shared
+JSON request/response convention. Choose a clear architecture and
+document it. Include session authentication, permission checks, input
+validation, output escaping, rate limiting where appropriate and
+parameterised SQL queries.
 
 AJAX is for the user experience; it is not a security boundary. All
 prices, permissions, commissions, coupon rules, payment status and
@@ -567,9 +568,9 @@ notifications, retry handling and accessible feedback.
 
 ## 15. Custom admin dashboard
 
-Build a complete custom admin application inside the Alite platform. Do
-not rely on default WordPress admin forms as the primary management
-experience.
+Build a complete custom admin application inside the Alite platform at
+`/admin`. Do not fall back to generic CRUD screens or a third-party admin
+panel as the primary management experience.
 
 ### Admin navigation
 
@@ -652,55 +653,67 @@ available, paid, reversed or rejected.
 
 ## 17. Technical architecture
 
-The existing website is WordPress-based. The implementation should be
-modular and maintainable.
+The existing website is a custom **Next.js 15** application with a
+PostgreSQL database — not WordPress. The implementation must stay within
+this stack and be modular and maintainable.
 
 Suggested separation:
 
-1.  **Custom theme:** Public website presentation and responsive
-    layouts.
-2.  **Marketplace plugin/module:** Categories, listings, cart, checkout
-    and coupons.
-3.  **Order module:** Orders, tracking, fulfilment and customer records.
-4.  **Affiliate module:** Attribution, commissions, affiliate accounts
-    and transfers.
-5.  **Admin application:** Custom management interface and reporting.
-6.  **Delivery module:** Protected files, download/access links and
-    delivery controls.
+1.  **Public site:** Next.js App Router pages and shared components
+    (portfolio, blog, stories, marketplace).
+2.  **Marketplace module:** listing/category logic in `lib/marketplace*.ts`
+    with API routes under `app/api/marketplace/*` (categories, listings,
+    cart, checkout, coupons).
+3.  **Order module:** orders, order items, tracking (`/track-order`,
+    `/api/track`), fulfilment and customer records.
+4.  **Affiliate module:** attribution, commissions, affiliate accounts,
+    ledger and transfers.
+5.  **Admin application:** the custom `/admin` dashboard (server
+    components plus client-side fetches to `/api/admin/*`).
+6.  **Delivery module:** protected downloads (`/api/download`), uploads
+    (`/api/upload`) and delivery controls.
 
 Suggested technology:
 
   -----------------------------------------------------------------------
   Layer                               Approach
   ----------------------------------- -----------------------------------
-  CMS/backend                         WordPress
+  App framework                       Next.js 15 App Router + TypeScript
 
-  Public/admin UI                     Custom responsive frontend
+  Styling/UI                          Tailwind CSS v4, custom components,
+                                      Framer Motion where useful
 
-  Asynchronous requests               AJAX / Fetch API
+  Asynchronous requests               Fetch API to Next.js Route Handlers
 
-  API                                 WordPress REST API or consistently
-                                      implemented WP AJAX
+  API                                 Route Handlers under `app/api/*`
+                                      with a consistent JSON contract
 
-  Data                                WordPress tables plus purpose-built
-                                      custom tables where appropriate
+  Data                                PostgreSQL (Neon) via `pg`; SQL
+                                      schema in `db/schema.sql`, with
+                                      purpose-built tables for
+                                      transactional data
 
-  Payments                            Paystack
+  Auth                                Signed JWT session cookies (`jose`)
+                                      enforced in `middleware.ts`
+
+  Payments                            Paystack (`lib/paystack.ts`,
+                                      verified webhook route)
 
   Affiliate payouts                   Paystack Transfers
 
-  Security                            Nonces, capabilities, validation,
-                                      escaping, rate limiting
+  Security                            Server-side validation, HTTP-only
+                                      cookies, rate limiting, parameterised
+                                      queries
 
-  Files                               Protected storage and controlled
-                                      delivery endpoints
+  Files                               Cloudinary uploads plus protected
+                                      application download endpoints
   -----------------------------------------------------------------------
 
-Use purpose-built database tables for high-volume transactional data
-such as orders, order items, payment events, commission ledger entries,
+Use purpose-built database tables for high-volume transactional data such
+as orders, order items, payment events, commission ledger entries,
 transfer records and referral events where appropriate. Use proper
 indexes, migrations and database constraints. Do not store the entire
-financial system as loosely structured post metadata.
+financial system as loosely structured JSON or metadata.
 
 ## 18. Financial reporting and reconciliation
 

@@ -8,6 +8,7 @@ import { getCourseProgress, getNextLesson, getLessonGates, getModuleUnlockState 
 import AppShell from '@/components/app/AppShell';
 import { Panel, StatCard, Badge, EmptyState, AnimatedBar, ui } from '@/components/app/UiKit';
 import CinematicImage from '@/components/site/CinematicImage';
+import NotificationsPanel from '@/components/notifications/NotificationsPanel';
 
 export const metadata: Metadata = { title: 'Dashboard · ALITE Academy' };
 export const dynamic = 'force-dynamic';
@@ -247,6 +248,10 @@ export default async function DashboardPage() {
           <StatCard label="Assignments pending" value={toSubmit.length} icon="📝" href="/student/assignments" alert={toSubmit.length > 0} />
           <StatCard label="Tests to take" value={testsToTake.length} icon="🧪" href="/student/assignments" alert={testsToTake.length > 0} />
         </div>
+
+        <Panel title="Notifications" subtitle="Tasks and messages from the ALITE team">
+          <NotificationsPanel />
+        </Panel>
 
         {enrollments.length === 0 ? (
           <Panel>

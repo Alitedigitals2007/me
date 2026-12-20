@@ -191,6 +191,20 @@ export default function MarketplaceClient() {
               <dd className="font-display text-2xl font-bold tabular-nums text-cyan-600">{offerListings.length}</dd>
             </div>
           </dl>
+          <div className="relative mt-6 flex flex-wrap gap-3">
+            <Link
+              href="/rate-card"
+              className="inline-flex items-center gap-2 rounded-xl bg-ink px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-ink/90"
+            >
+              📋 View Services Rate Card
+            </Link>
+            <Link
+              href="/configurator"
+              className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-amber-700 ring-1 ring-amber-200 transition-colors hover:bg-amber-50"
+            >
+              🌐 Build a website quote
+            </Link>
+          </div>
         </div>
       </Reveal>
 

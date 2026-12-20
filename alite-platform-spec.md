@@ -11,15 +11,15 @@ Matching what you already know so you're not learning a new stack mid build.
 
 | Layer | Choice | Why |
 |---|---|---|
-| Backend | Node.js + Express | Same as Prepium/Classmate |
-| Views | EJS | Fast to ship, SSR, good for SEO on portfolio/blog pages |
+| Backend | Next.js 15 (App Router) + TypeScript | The stack the site is actually built on |
+| Views | React Server Components (TSX) + Tailwind CSS v4 | SSR/SEO for portfolio/blog pages, component-driven UI |
 | Database | PostgreSQL (Neon) | Same as Prepium |
-| Auth | Session based (`req.session.user`), bcrypt | Reuse your hardened auth pattern |
+| Auth | Signed JWT session cookies (`jose`) + bcryptjs | Existing `middleware.ts` auth pattern |
 | Payments | Paystack | Already integrated in your other projects |
 | File/image storage | Cloudinary (free tier) | For project images, ad creatives, blog cover images |
 | Bot | Telegram Bot API (`node-telegram-bot-api` or raw `fetch`) | For admin notifications |
-| Blog auto-post | Internal scheduler (`node-cron`) + optional AI draft generation via Claude API | You write or generate, it publishes on schedule |
-| Hosting | Render / Railway (backend) + Neon (DB) | Free/cheap tier friendly, same pattern as Prepium |
+| Blog auto-post | Vercel Cron → `/api/cron` + optional AI draft generation via Claude API | You write or generate, it publishes on schedule |
+| Hosting | Vercel (app) + Neon (DB) | Matches the current deployment |
 
 ---
 
@@ -98,7 +98,7 @@ page_views (id, path, viewed_at)  -- basic analytics
 ## 8. Build Order (phased, since you chose "full spec, build in order")
 
 **Phase 1 — Core site**
-1. Project scaffold (Express + EJS + Postgres, reuse your Prepium boilerplate/auth)
+1. Project scaffold (Next.js 15 App Router + Postgres, existing repo baseline/auth)
 2. Home, About, Portfolio, Contact pages (static-ish, content from DB)
 3. Admin auth + dashboard shell
 4. Content manager: projects, education, roles (CRUD)
@@ -130,4 +130,4 @@ page_views (id, path, viewed_at)  -- basic analytics
 ---
 
 ## Next steps
-Tell me which piece to start coding first — I'd suggest Phase 1 (scaffold + portfolio + dashboard shell), since everything else plugs into it. I can generate the Express boilerplate, folder structure, and first migration/schema file whenever you're ready.
+Tell me which piece to start coding first — I'd suggest Phase 1 (scaffold + portfolio + dashboard shell), since everything else plugs into it. I can generate the Next.js boilerplate, folder structure, and first migration/schema file whenever you're ready.

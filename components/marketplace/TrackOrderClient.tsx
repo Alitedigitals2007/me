@@ -148,11 +148,12 @@ export default function TrackOrderClient() {
                   </div>
                 )}
 
-                <div className="border-t border-amber-100 pt-4">
-                  <p className="text-sm text-muted">Customer</p>
-                  <p className="font-medium">{order.customer_name ?? order.customer_email}</p>
-                  {order.customer_phone && <p className="text-sm text-muted">{order.customer_phone}</p>}
-                </div>
+                {order.customer_name && (
+                  <div className="border-t border-amber-100 pt-4">
+                    <p className="text-sm text-muted">Customer</p>
+                    <p className="font-medium">{order.customer_name}</p>
+                  </div>
+                )}
               </div>
             </div>
           </Reveal>
@@ -168,8 +169,10 @@ export default function TrackOrderClient() {
                     <div>
                       <p className="font-semibold">{item.listing_title}</p>
                       <p className="text-sm text-muted">{item.listing_type} • Qty: {item.quantity}</p>
-                      {item.addons.length > 0 && (
-                        <p className="text-xs text-muted mt-1">+ {item.addons.map((a) => a.title).join(', ')}</p>
+                      {(item.addons?.length ?? 0) > 0 && (
+                        <p className="text-xs text-muted mt-1">
+                          + {(item.addons as Array<string | { title: string }>).map((a) => (typeof a === 'string' ? a : a.title)).join(', ')}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -233,7 +236,7 @@ export default function TrackOrderClient() {
               <h2 className="font-display font-bold text-xl mb-4">Digital Delivery</h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 {deliveries.map((delivery) => (
-                  <div key={delivery.id} className="rounded-xl bg-white ring-1 ring-amber-100 p-5 hover:ring-amber-300 transition-colors">
+                  <div key={delivery.access_token} className="rounded-xl bg-white ring-1 ring-amber-100 p-5 hover:ring-amber-300 transition-colors">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-semibold">Delivery Access</p>

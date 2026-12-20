@@ -42,6 +42,10 @@ export default async function Footer({ settings }: { settings: Settings }) {
               <Link href="/portfolio" className="text-ink-soft hover:text-accent transition-colors">Portfolio</Link>
               <Link href="/blog" className="text-ink-soft hover:text-accent transition-colors">Blog</Link>
               <Link href="/marketplace" className="text-ink-soft hover:text-accent transition-colors">Marketplace</Link>
+              <Link href="/rate-card" className="text-ink-soft hover:text-accent transition-colors">Services Rate Card</Link>
+              <Link href="/configurator" className="text-ink-soft hover:text-accent transition-colors">Website Configurator</Link>
+              <Link href="/affiliates" className="text-ink-soft hover:text-accent transition-colors">Affiliates</Link>
+              <Link href="/track-order" className="text-ink-soft hover:text-accent transition-colors">Track Order</Link>
               <Link href="/awards" className="text-ink-soft hover:text-accent transition-colors">🏆 Award Wall</Link>
               <Link href="/advertise" className="text-ink-soft hover:text-accent transition-colors">Place your advert</Link>
               <Link href="/login?mode=signup&role=writer" className="text-ink-soft hover:text-accent transition-colors">

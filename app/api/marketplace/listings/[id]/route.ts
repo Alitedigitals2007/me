@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
 import { revalidatePath } from 'next/cache';
+import { getAdmin } from '@/lib/admin-auth';
 
 export async function GET(
   request: NextRequest,
@@ -37,6 +38,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await getAdmin())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     await ensureMarketplaceSchema();
     const { id } = await params;
     const body = await request.json();
@@ -48,7 +50,8 @@ export async function PUT(
       'cost', 'quantity_settings', 'stock', 'addons', 'required_fields',
       'instructions', 'delivery_method', 'delivery_config', 'featured',
       'offer', 'offer_starts_at', 'offer_ends_at', 'commission_eligible',
-      'commission_rate', 'status', 'sort_order', 'published_at'
+      'commission_rate', 'status', 'sort_order', 'published_at',
+      'sku', 'price_tiers', 'show_on_rate_card', 'rate_card_note'
     ];
 
     const updates: string[] = [];
@@ -90,7 +93,7 @@ export async function PUT(
   } catch (error) {
     console.error('Update listing error:', error);
     if (error instanceof Error && error.message.includes('duplicate key')) {
-      return NextResponse.json({ error: 'Slug already exists' }, { status: 409 });
+      return NextResponse.json({ error: 'Slug or SKU already exists' }, { status: 409 });
     }
     return NextResponse.json({ error: 'Failed to update listing' }, { status: 500 });
   }
@@ -101,19 +104,29 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await getAdmin())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     await ensureMarketplaceSchema();
     const { id } = await params;
 
-    // Check for orders referencing this listing
-    const { rows: orders } = await getPool().query(
-      `SELECT id FROM marketplace_orders WHERE items @> '[{"listing_id": $1}]'`,
-      [parseInt(id, 10)]
-    );
-    if (orders.length) {
-      return NextResponse.json({ error: 'Cannot delete listing with existing orders. Archive it instead.' }, { status: 400 });
+    const lid = parseInt(id, 10);
+    if (!Number.isFinite(lid) || lid <= 0) {
+      return NextResponse.json({ error: 'Invalid listing id' }, { status: 400 });
     }
 
-    const { rowCount } = await getPool().query('DELETE FROM marketplace_listings WHERE id=$1', [id]);
+    // Check for orders referencing this listing (items snapshot) or deliveries already handed out
+    const { rows: orders } = await getPool().query(
+      `SELECT id FROM marketplace_orders WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(items) it WHERE (it->>'listing_id')::int = $1) LIMIT 1`,
+      [lid]
+    );
+    const { rows: deliveries } = await getPool().query(
+      `SELECT id FROM marketplace_deliveries WHERE listing_id = $1 LIMIT 1`,
+      [lid]
+    );
+    if (orders.length || deliveries.length) {
+      return NextResponse.json({ error: 'Cannot delete listing with existing orders or deliveries. Archive it instead.' }, { status: 400 });
+    }
+
+    const { rowCount } = await getPool().query('DELETE FROM marketplace_listings WHERE id=$1', [lid]);
     if (!rowCount) {
       return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
     }

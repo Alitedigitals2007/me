@@ -56,6 +56,25 @@ async function refreshAdminSession(payload: AdminPayload): Promise<string | null
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // Affiliate referral capture: /any-page?ref=CODE -> cookie + clean URL
+  const ref = req.nextUrl.searchParams.get('ref');
+  if (ref && /^[A-Za-z0-9_-]{3,32}$/.test(ref) && !pathname.startsWith('/api')) {
+    const clean = req.nextUrl.clone();
+    clean.searchParams.delete('ref');
+    const track = req.nextUrl.clone();
+    track.pathname = '/api/affiliates/click';
+    track.search = `?ref=${encodeURIComponent(ref)}&next=${encodeURIComponent(clean.pathname + clean.search)}`;
+    const res = NextResponse.redirect(track);
+    res.cookies.set('alite_ref', ref.toUpperCase(), {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 60 * 60 * 24 * 30,
+      path: '/'
+    });
+    return res;
+  }
+
   const [adminPayload, writerPayload, studentPayload] = await Promise.all([
     verifyToken<AdminPayload>(req.cookies.get(ADMIN_COOKIE)?.value),
     verifyToken<WriterPayload>(req.cookies.get(WRITER_COOKIE)?.value),
@@ -142,12 +161,6 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    '/admin/:path*',
-    '/login',
-    '/writer/:path*',
-    '/writer/login',
-    '/writer/signup',
-    '/academy/login',
-    '/academy/signup'
+    '/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff2?)$).*)'
   ]
 };

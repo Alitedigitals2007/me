@@ -1,31 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
 import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
+import { getAdmin } from '@/lib/admin-auth';
 
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await getAdmin())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     await ensureMarketplaceSchema();
     const { id } = await params;
     const body = await request.json();
 
-    const { name, slug, description, parent_id, image_url, is_active, sort_order } = body;
+    const { name, slug, description, parent_id, image_url, is_active, sort_order, commission_rate } = body;
 
     const { rows } = await getPool().query(
       `UPDATE marketplace_categories
        SET name = COALESCE($1, name),
            slug = COALESCE($2, slug),
            description = COALESCE($3, description),
-           parent_id = $4,
+           parent_id = COALESCE($4, parent_id),
            image_url = COALESCE($5, image_url),
            is_active = COALESCE($6, is_active),
            sort_order = COALESCE($7, sort_order),
+           commission_rate = CASE WHEN $9::boolean THEN $10 ELSE commission_rate END,
            updated_at = now()
        WHERE id = $8
        RETURNING *`,
-      [name ?? null, slug ?? null, description ?? null, parent_id ?? null, image_url ?? null, is_active ?? null, sort_order ?? null, id]
+      [name ?? null, slug ?? null, description ?? null, parent_id ?? null, image_url ?? null, is_active ?? null, sort_order ?? null, id, commission_rate !== undefined, commission_rate ?? null]
     );
 
     if (!rows.length) {
@@ -47,6 +50,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await getAdmin())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     await ensureMarketplaceSchema();
     const { id } = await params;
 

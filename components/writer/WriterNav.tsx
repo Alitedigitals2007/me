@@ -8,6 +8,7 @@ export const WRITER_NAV = [
   { href: '/writer/stories/new', label: 'New Story', icon: '✍️' },
   { href: '/writer/stats', label: 'Stats', icon: '📊' },
   { href: '/writer/comments', label: 'Comments', icon: '💬' },
+  { href: '/writer/notifications', label: 'Notifications', icon: '🔔' },
   { href: '/writer/profile', label: 'Profile', icon: '👤' }
 ];
 

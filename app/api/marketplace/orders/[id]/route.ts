@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import getPool from '@/lib/db';
 import { ensureMarketplaceSchema, updateOrderProcessingStatus, addOrderEvent } from '@/lib/marketplace';
 import type { OrderProcessingStatus } from '@/lib/types';
+import { getAdmin } from '@/lib/admin-auth';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await getAdmin())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     await ensureMarketplaceSchema();
     const { id } = await params;
 
@@ -44,6 +46,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await getAdmin())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     await ensureMarketplaceSchema();
     const { id } = await params;
     const body = await request.json();

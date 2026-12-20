@@ -9,10 +9,11 @@ const LINKS = [
   { href: '/', label: 'Home' },
   { href: '/about', label: 'About' },
   { href: '/portfolio', label: 'Portfolio' },
-  { href: '/academy', label: 'Academy' },
   { href: '/blog', label: 'Blog' },
   { href: '/stories', label: 'Stories' },
   { href: '/marketplace', label: 'Marketplace' },
+  { href: '/rate-card', label: 'Rate Card' },
+  { href: '/affiliates', label: 'Affiliates' },
   { href: '/advertise', label: 'Advertise' },
   { href: '/contact', label: 'Contact' }
 ];
@@ -97,12 +98,12 @@ export default function Navbar() {
           </span>
         </Link>
 
-        <div className="hidden lg:flex items-center gap-1">
+        <div className="hidden xl:flex items-center gap-0.5">
           {LINKS.map((l) => (
             <Link
               key={l.href}
               href={l.href}
-              className={`relative px-3.5 py-2 text-sm font-medium rounded-full transition-colors ${isActive(l.href) ? (onDark ? 'text-white bg-white/15' : 'text-accent bg-accent/8') : onDark ? 'text-white/80 hover:text-white hover:bg-white/10' : 'text-ink-soft hover:text-ink hover:bg-ink/5'}`}
+              className={`relative px-3 py-2 text-sm font-medium rounded-full transition-colors ${isActive(l.href) ? (onDark ? 'text-white bg-white/15' : 'text-accent bg-accent/8') : onDark ? 'text-white/80 hover:text-white hover:bg-white/10' : 'text-ink-soft hover:text-ink hover:bg-ink/5'}`}
             >
               {isActive(l.href) && (
                 <motion.span
@@ -138,6 +139,14 @@ export default function Navbar() {
 
         <div className="flex items-center gap-2">
           <Link
+            href="/marketplace/cart"
+            aria-label="Cart"
+            title="Cart"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-ink/5 text-lg hover:bg-ink/10 transition-colors"
+          >
+            🛒
+          </Link>
+          <Link
             href="/contact"
             className="hidden sm:inline-flex bg-gradient-cta text-white text-sm font-semibold px-5 py-2.5 rounded-full shadow-[0_8px_24px_rgba(79,70,229,0.35)] hover:shadow-[0_10px_32px_rgba(79,70,229,0.45)] hover:-translate-y-0.5 transition-all"
           >
@@ -148,7 +157,7 @@ export default function Navbar() {
             aria-label="Menu"
             aria-expanded={open}
             aria-controls="mobile-menu"
-            className={`lg:hidden w-11 h-11 grid place-items-center rounded-full transition-colors ${onDark ? 'bg-white/10 text-white hover:bg-white/20' : 'bg-ink/5 text-ink'}`}
+            className={`xl:hidden w-11 h-11 grid place-items-center rounded-full transition-colors ${onDark ? 'bg-white/10 text-white hover:bg-white/20' : 'bg-ink/5 text-ink'}`}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h10" />}
@@ -165,10 +174,10 @@ export default function Navbar() {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:hidden overflow-hidden border-t border-line"
+            className="xl:hidden overflow-hidden border-t border-line"
           >
             <div className="px-5 py-4 flex flex-col gap-1">
-              {LINKS.map((l) => (
+              {[...LINKS, { href: '/track-order', label: 'Track Order' }, { href: '/marketplace/cart', label: 'Cart' }].map((l) => (
                 <Link
                   key={l.href}
                   href={l.href}

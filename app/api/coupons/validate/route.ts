@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
       amount = Number(rows[0].price) || 0;
     } else {
       const { rows } = await getPool().query(
-        "SELECT price FROM marketplace_listings WHERE id=$1 AND status='active'",
+        "SELECT COALESCE(discounted_price, normal_price) AS price FROM marketplace_listings WHERE id=$1 AND status='published'",
         [itemId]
       );
       if (!rows.length) return NextResponse.json({ error: 'Product not found.' }, { status: 404 });

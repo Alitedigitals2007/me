@@ -15,12 +15,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (isUuid) {
       const paidFile = await getPool().query(
         `SELECT EXISTS (
+           SELECT 1 FROM marketplace_deliveries d
+             JOIN marketplace_orders o ON o.id = d.order_id
+             JOIN marketplace_listings l ON l.id = d.listing_id
+            WHERE o.payment_status = 'completed'
+              AND d.revoked = false
+              AND l.delivery_config->>'file_id' = $1
+         ) OR EXISTS (
            SELECT 1 FROM marketplace_purchases p
-            WHERE p.listing_id = l.id AND p.status = 'completed'
-         ) AS purchased
-         FROM marketplace_listings l
-         WHERE l.file_id = $1::uuid AND l.delivery_type = 'file'
-         LIMIT 1`,
+             JOIN marketplace_listings l ON l.id = p.listing_id
+            WHERE p.status = 'completed'
+              AND l.file_id = $1::uuid
+         ) AS purchased`,
         [id]
       );
       if (paidFile.rows.length && !paidFile.rows[0].purchased) {

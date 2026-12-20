@@ -299,6 +299,7 @@ export interface MarketplaceCategory {
   parent_id: number | null;
   image_url: string;
   is_active: boolean;
+  commission_rate: number | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -337,6 +338,10 @@ export interface MarketplaceListing {
   offer_ends_at: string | null;
   commission_eligible: boolean;
   commission_rate: number | null;
+  sku: string | null;
+  price_tiers: PriceTier[];
+  show_on_rate_card: boolean;
+  rate_card_note: string;
   status: ListingStatus;
   sort_order: number;
   published_at: string | null;
@@ -348,11 +353,18 @@ export interface MarketplaceListing {
   in_stock: boolean;
 }
 
+export interface PriceTier {
+  min: number;
+  max: number | null;
+  price: number;
+}
+
 export interface MarketplaceAddon {
   id: string;
   title: string;
   price: number;
   required: boolean;
+  commissionable?: boolean;
 }
 
 export interface MarketplaceRequiredField {
@@ -368,10 +380,12 @@ export interface CartItem {
   quantity: number;
   addons: string[]; // addon IDs
   custom_data: Record<string, unknown>; // required_fields values
-  unit_price: number; // snapshot at add time
+  unit_price: number; // snapshot at add time (recalculated server-side)
   listing_title: string;
   listing_image: string;
   listing_slug: string;
+  addons_detail?: { id: string; title: string; price: number; required?: boolean }[];
+  line_total?: number;
 }
 
 export interface Cart {
@@ -401,6 +415,9 @@ export interface MarketplaceOrder {
   coupon_code: string | null;
   total: number;
   commission_total: number;
+  affiliate_id?: number | null;
+  affiliate_code?: string;
+  commission_status?: string;
   payment_ref: string | null;
   payment_status: OrderPaymentStatus;
   payment_method: string;
@@ -426,6 +443,7 @@ export interface OrderItem {
   total_price: number;
   commission_rate: number | null;
   commission_amount: number;
+  commission_base?: number;
   delivery_method: DeliveryMethod;
   delivery_config: Record<string, unknown>;
 }
