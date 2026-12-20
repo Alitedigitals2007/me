@@ -78,6 +78,7 @@ export default async function AdminMarketplacePage({
       : [],
     show_on_rate_card: l.show_on_rate_card !== false,
     rate_card_note: String(l.rate_card_note ?? ''),
+    negotiation_enabled: l.negotiation_enabled !== false,
     created_at: l.created_at ? new Date(l.created_at).toISOString() : undefined,
     updated_at: l.updated_at ? new Date(l.updated_at).toISOString() : undefined,
   }));

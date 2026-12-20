@@ -563,7 +563,10 @@ export async function addToCart(
     items = [...(cart.items as CartItem[])];
     items[existingIndex] = { ...items[existingIndex], quantity: items[existingIndex].quantity + qty };
   } else {
-    const effectivePrice = computeUnitPrice(listing, qty);
+    // Use negotiated price if an accepted negotiation exists for this cart
+    const effectivePrice = (cart.negotiation_status === 'accepted' && cart.negotiated_price != null)
+      ? Number(cart.negotiated_price)
+      : computeUnitPrice(listing, qty);
     items = [
       ...(cart.items as CartItem[]),
       {
@@ -575,6 +578,7 @@ export async function addToCart(
         listing_title: listing.title,
         listing_image: listing.images[0] ?? '',
         listing_slug: listing.slug,
+        negotiation_enabled: listing.negotiation_enabled,
       },
     ];
   }
@@ -625,6 +629,16 @@ export async function getCart(sessionId: string): Promise<Cart | null> {
   const { rows } = await POOL.query(
     `SELECT * FROM marketplace_carts WHERE session_id = $1 AND expires_at > now()`,
     [sessionId]
+  );
+  if (!rows.length) return null;
+  return { ...rows[0], items: rows[0].items as CartItem[] };
+}
+
+export async function getCartById(cartId: string): Promise<Cart | null> {
+  await ensureMarketplaceSchema();
+  const { rows } = await POOL.query(
+    `SELECT * FROM marketplace_carts WHERE id = $1 AND expires_at > now()`,
+    [cartId]
   );
   if (!rows.length) return null;
   return { ...rows[0], items: rows[0].items as CartItem[] };

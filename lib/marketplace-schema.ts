@@ -98,6 +98,33 @@ ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS sku TEXT;
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS price_tiers JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS show_on_rate_card BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS rate_card_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS negotiation_enabled BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS negotiation_status TEXT NOT NULL DEFAULT 'none';
+ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS negotiation_id UUID;
+ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS negotiated_price NUMERIC(12,2);
+
+-- Negotiations between customers and admin (pre-payment)
+CREATE TABLE IF NOT EXISTS marketplace_negotiations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  listing_id INT NOT NULL REFERENCES marketplace_listings(id) ON DELETE CASCADE,
+  customer_email TEXT NOT NULL,
+  customer_name TEXT,
+  customer_phone TEXT,
+  proposed_price NUMERIC(12,2) NOT NULL,
+  proposed_quantity INT NOT NULL DEFAULT 1,
+  customer_message TEXT,
+  admin_response TEXT,
+  status TEXT NOT NULL DEFAULT 'pending', -- pending, accepted, declined, closed, expired
+  admin_closed BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  responded_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '7 days')
+);
+
+CREATE INDEX IF NOT EXISTS marketplace_negotiations_listing_idx ON marketplace_negotiations (listing_id);
+CREATE INDEX IF NOT EXISTS marketplace_negotiations_customer_idx ON marketplace_negotiations (customer_email);
+CREATE INDEX IF NOT EXISTS marketplace_negotiations_status_idx ON marketplace_negotiations (status);
 ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2);
 
 CREATE UNIQUE INDEX IF NOT EXISTS marketplace_listings_sku_key ON marketplace_listings (LOWER(sku)) WHERE sku IS NOT NULL AND sku <> '';

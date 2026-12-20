@@ -295,6 +295,23 @@ export interface MarketplaceCategory {
   children?: MarketplaceCategory[];
 }
 
+export interface MarketplaceNegotiation {
+  id: string;
+  listing_id: number;
+  customer_email: string;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  proposed_price: number;
+  proposed_quantity: number;
+  customer_message?: string | null;
+  admin_response?: string | null;
+  status: 'pending' | 'accepted' | 'declined' | 'closed' | 'expired';
+  admin_closed: boolean;
+  created_at: string;
+  responded_at?: string | null;
+  expires_at: string;
+}
+
 export interface MarketplaceListing {
   id: number;
   title: string;
@@ -338,6 +355,7 @@ export interface MarketplaceListing {
   published_at: string | null;
   created_at: string;
   updated_at: string;
+  negotiation_enabled: boolean;
   // Computed fields for display
   effective_price: number;
   is_on_offer: boolean;
@@ -389,6 +407,7 @@ export interface CartItem {
   listing_slug: string;
   addons_detail?: { id: string; title: string; price: number; required?: boolean }[];
   line_total?: number;
+  negotiation_enabled?: boolean;
 }
 
 export interface Cart {
@@ -402,6 +421,9 @@ export interface Cart {
   subtotal: number;
   discount: number;
   total: number;
+  negotiation_status: 'none' | 'pending' | 'accepted' | 'declined' | 'closed';
+  negotiation_id: string | null;
+  negotiated_price: number | null;
   created_at: string;
   updated_at: string;
 }

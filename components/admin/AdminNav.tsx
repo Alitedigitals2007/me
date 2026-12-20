@@ -10,6 +10,7 @@ export const NAV = [
   { href: '/admin/events', label: 'Events', icon: '📅' },
   { href: '/admin/ads', label: 'Ads', icon: '📣' },
   { href: '/admin/marketplace', label: 'Marketplace', icon: '🛍️' },
+  { href: '/admin/negotiations', label: 'Negotiations', icon: '🤝' },
   { href: '/admin/notifications', label: 'Notifications', icon: '🔔' },
   { href: '/admin/rate-card', label: 'Rate Card', icon: '📋' },
   { href: '/admin/offers', label: 'Offers', icon: '🏷️' },
@@ -39,7 +40,7 @@ export const NAV_GROUPS: { label: string; items: { href: string; label: string; 
   },
   {
     label: 'Marketplace',
-    items: ['/admin/marketplace', '/admin/rate-card', '/admin/offers', '/admin/coupons', '/admin/delivery', '/admin/customers'].map(navItem)
+    items: ['/admin/marketplace', '/admin/negotiations', '/admin/rate-card', '/admin/offers', '/admin/coupons', '/admin/delivery', '/admin/customers'].map(navItem)
   },
   {
     label: 'Orders & payments',

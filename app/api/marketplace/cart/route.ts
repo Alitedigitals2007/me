@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import getPool from '@/lib/db';
 import { getOrCreateCart, updateCart, addToCart, removeFromCart, applyCouponToCart, getCart, saveCartContact } from '@/lib/marketplace';
 import { getAffiliate } from '@/lib/affiliate-session';
 
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
   try {
     const sessionId = getSessionId(request);
     const body = await request.json();
-    const { action, listingId, quantity, addons, customData, couponCode, customerEmail, customerName, customerPhone } = body;
+    const { action, listingId, quantity, addons, customData, couponCode, customerEmail, customerName, customerPhone, negotiationId } = body;
 
     let cart;
 
@@ -116,6 +117,21 @@ export async function POST(request: NextRequest) {
           typeof couponCode === 'string' ? couponCode : ''
         );
         break;
+
+      case 'negotiate': {
+        if (!negotiationId) {
+          return NextResponse.json({ error: 'negotiationId required' }, { status: 400 });
+        }
+        const existing = await getOrCreateCart(sessionId, customerEmail);
+        await getPool().query(
+          `UPDATE marketplace_carts
+           SET negotiation_status = 'pending', negotiation_id = $1
+           WHERE id = $2`,
+          [negotiationId, existing.id]
+        );
+        cart = (await getCart(sessionId)) ?? existing;
+        break;
+      }
 
       case 'clear':
         cart = await updateCart(

@@ -6,6 +6,7 @@ import Reveal from '@/components/site/Reveal';
 import type { MarketplaceListing } from '@/lib/types';
 import { formatMoney } from '@/lib/utils';
 import { readBuyerContact, saveBuyerContact } from '@/lib/buyer-contact';
+import NegotiationClient from '@/components/marketplace/NegotiationClient';
 
 interface ListingDetailProps {
   listing: MarketplaceListing;
@@ -20,6 +21,7 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
   );
   const [customFields, setCustomFields] = useState<Record<string, string>>({});
   const [addedToCart, setAddedToCart] = useState(false);
+  const [negotiationAccepted, setNegotiationAccepted] = useState(false);
   const [cartMessage, setCartMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
@@ -121,6 +123,12 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
 
     if (quantity > availableStock) {
       setCartMessage({ type: 'error', text: `Only ${availableStock} available` });
+      return;
+    }
+
+    // Negotiation enforcement: if listing requires negotiation, must be accepted first
+    if (listing.negotiation_enabled && !negotiationAccepted) {
+      setCartMessage({ type: 'error', text: 'Please negotiate with admin first before adding to cart.' });
       return;
     }
 
@@ -608,14 +616,40 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
 
               {/* Action Buttons */}
               <div className="space-y-3 pt-2">
-                <button
-                  type="button"
-                  onClick={handleAddToCart}
-                  disabled={loading || !inStock}
-                  className="w-full py-3.5 rounded-xl text-base font-bold bg-gradient-cta text-white disabled:opacity-50 hover:opacity-90 transition-all shadow-card"
-                >
-                  {loading ? 'Adding…' : addedToCart ? 'Add Another to Cart' : 'Add to Cart'}
-                </button>
+                {listing.negotiation_enabled ? (
+                  <>
+                    <NegotiationClient
+                      listingId={listing.id}
+                      listingTitle={listing.title}
+                      listingPrice={effectivePrice}
+                      onNegotiationAccepted={() => setNegotiationAccepted(true)}
+                    />
+                    {negotiationAccepted && (
+                      <button
+                        type="button"
+                        onClick={handleAddToCart}
+                        disabled={loading || !inStock}
+                        className="w-full py-3.5 rounded-xl text-base font-bold bg-gradient-cta text-white disabled:opacity-50 hover:opacity-90 transition-all shadow-card"
+                      >
+                        {loading ? 'Adding…' : addedToCart ? 'Add Another to Cart' : 'Add to Cart at Agreed Price'}
+                      </button>
+                    )}
+                    {!negotiationAccepted && (
+                      <p className="text-center text-xs text-muted">
+                        Negotiate your price with the admin before adding to cart.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleAddToCart}
+                    disabled={loading || !inStock}
+                    className="w-full py-3.5 rounded-xl text-base font-bold bg-gradient-cta text-white disabled:opacity-50 hover:opacity-90 transition-all shadow-card"
+                  >
+                    {loading ? 'Adding…' : addedToCart ? 'Add Another to Cart' : 'Add to Cart'}
+                  </button>
+                )}
                 <Link
                   href={addedToCart ? '/marketplace/cart' : '/marketplace/cart'}
                   className={`block w-full py-3.5 rounded-xl text-base font-semibold text-center ring-1 transition-colors ${addedToCart ? 'bg-success text-white ring-success hover:opacity-90' : 'bg-card text-accent ring-line hover:ring-accent/40'}`}

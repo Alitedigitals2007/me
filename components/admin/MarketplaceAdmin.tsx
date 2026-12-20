@@ -39,6 +39,7 @@ export interface AdminListing {
   price_tiers: { min: number; max: number | null; price: number }[];
   show_on_rate_card: boolean;
   rate_card_note: string;
+  negotiation_enabled: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -508,6 +509,7 @@ function ListingEditor({
   const [offer, setOffer] = useState(listing?.offer ?? false);
   const [offerStart, setOfferStart] = useState(toLocalInput(listing?.offer_starts_at ?? null));
   const [offerEnd, setOfferEnd] = useState(toLocalInput(listing?.offer_ends_at ?? null));
+  const [negotiationEnabled, setNegotiationEnabled] = useState(listing?.negotiation_enabled ?? false);
   const [deliveryMethod, setDeliveryMethod] = useState(listing?.delivery_method ?? 'manual');
   const [instructions, setInstructions] = useState(listing?.instructions ?? '');
   const [deliveryLink, setDeliveryLink] = useState(typeof initialConfig.link === 'string' ? initialConfig.link : '');
@@ -657,6 +659,7 @@ function ListingEditor({
         rate_card_note: rateCardNote,
         featured,
         offer,
+        negotiation_enabled: negotiationEnabled,
         offer_starts_at: offerStart ? new Date(offerStart).toISOString() : null,
         offer_ends_at: offerEnd ? new Date(offerEnd).toISOString() : null,
         delivery_method: deliveryMethod,
@@ -1023,6 +1026,7 @@ function ListingEditor({
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="accent-accent" /> Featured</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={offer} onChange={(e) => setOffer(e.target.checked)} className="accent-accent" /> Offer</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showOnRateCard} onChange={(e) => setShowOnRateCard(e.target.checked)} className="accent-accent" /> Show on rate card</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={negotiationEnabled} onChange={(e) => setNegotiationEnabled(e.target.checked)} className="accent-accent" /> Allow price negotiation</label>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
