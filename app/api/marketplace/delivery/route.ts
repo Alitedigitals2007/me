@@ -36,38 +36,67 @@ export async function GET(request: NextRequest) {
 
     let accessUrl = delivery.access_url;
 
+    const { rows: listingRows } = await getPool().query(
+      `SELECT delivery_config FROM marketplace_listings WHERE id=$1`,
+      [delivery.listing_id]
+    );
+    const config = (listingRows[0]?.delivery_config ?? {}) as Record<string, unknown>;
+
     if (delivery.delivery_type === 'file') {
-      const { rows: listingRows } = await getPool().query(
-        `SELECT delivery_config FROM marketplace_listings WHERE id=$1`,
-        [delivery.listing_id]
-      );
-      const config = (listingRows[0]?.delivery_config ?? {}) as Record<string, unknown>;
-      const fileId = typeof config.file_id === 'string' ? config.file_id : accessUrl;
-      if (!fileId) {
+      type DeliveryFile = { name?: string; url?: string };
+      const rawFiles: DeliveryFile[] = Array.isArray(config.files)
+        ? (config.files as unknown[]).filter((f): f is DeliveryFile => !!f && typeof f === 'object')
+        : [];
+      const files = rawFiles.filter((f) => typeof f.url === 'string' && /^(\/api\/image\/[A-Za-z0-9-]+|https?:\/\/)\S+$/.test(f.url as string));
+      let fileId = typeof config.file_id === 'string' && config.file_id
+        ? config.file_id
+        : (accessUrl && /^\/api\/image\/([A-Za-z0-9-]+)$/.test(accessUrl) ? accessUrl.replace('/api/image/', '') : null);
+
+      if (!files.length && !fileId) {
         return NextResponse.json({ error: 'No file attached to this delivery' }, { status: 404 });
       }
+
+      const chosenParam = searchParams.get('file');
+      if (files.length > 1 && chosenParam === null) {
+        const escape = (v: string) => v.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
+        const rows = files.map((f, i) => `
+          <li><a href="?token=${encodeURIComponent(token)}&amp;file=${i}">${escape(String(f.name || `File ${i + 1}`))}</a></li>`).join('');
+        const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Your files</title><style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.5}h1{font-size:1.3rem}li{margin:10px 0}a{color:#b45309}</style></head><body><h1>Your download files</h1><ul>${rows}</ul><p>These links are unique to your order. Do not share them.</p></body></html>`;
+        return new NextResponse(html, {
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+          },
+        });
+      }
+
+      const chosen = files.length ? files[Math.max(0, Math.min(files.length - 1, Number(chosenParam || 0) || 0))] : null;
+      const chosenUrl = chosen?.url || '';
+      const imageMatch = /^\/api\/image\/([A-Za-z0-9-]+)$/.exec(chosenUrl);
+      if (imageMatch) fileId = imageMatch[1];
+      else if (/^https?:\/\//.test(chosenUrl)) accessUrl = chosenUrl;
+
       const ok = await recordDeliveryDownload(token);
       if (!ok) return NextResponse.json({ error: 'Download limit exceeded' }, { status: 403 });
-      const file = await getImage(fileId);
-      if (!file) return NextResponse.json({ error: 'File not found' }, { status: 404 });
-      return new NextResponse(new Uint8Array(file.buffer), {
-        headers: {
-          'Content-Type': file.contentType,
-          'Content-Disposition': `attachment; filename="${file.filename.replace(/"/g, '')}"`,
-          'Cache-Control': 'private, no-cache, no-store, must-revalidate',
-        },
-      });
+
+      if (fileId) {
+        const file = await getImage(fileId);
+        if (!file) return NextResponse.json({ error: 'File not found' }, { status: 404 });
+        const safeName = file.filename.replace(/"/g, '');
+        return new NextResponse(new Uint8Array(file.buffer), {
+          headers: {
+            'Content-Type': file.contentType,
+            'Content-Disposition': `attachment; filename="${safeName}"`,
+            'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+          },
+        });
+      }
+      if (accessUrl) return NextResponse.redirect(accessUrl, 302);
+      return NextResponse.json({ error: 'No file attached to this delivery' }, { status: 404 });
     }
 
     // Link / external delivery
-    if (!accessUrl) {
-      const { rows: listingRows } = await getPool().query(
-        `SELECT delivery_config FROM marketplace_listings WHERE id=$1`,
-        [delivery.listing_id]
-      );
-      const config = (listingRows[0]?.delivery_config ?? {}) as Record<string, unknown>;
-      if (typeof config.link === 'string') accessUrl = config.link;
-    }
+    if (!accessUrl && typeof config.link === 'string') accessUrl = config.link;
     if (!accessUrl) {
       return NextResponse.json({ error: 'Delivery link is not available yet' }, { status: 404 });
     }

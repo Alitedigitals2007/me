@@ -1,9 +1,9 @@
 import getPool from './db';
 import { ensureCouponSchema } from './coupon-schema';
 
-export type CouponContext = 'course' | 'listing';
+export type CouponContext = 'listing';
 export type CouponDiscountType = 'percent' | 'fixed';
-export type CouponScope = 'all' | 'courses' | 'products';
+export type CouponScope = 'all' | 'products';
 
 export interface Coupon {
   id: number;
@@ -13,7 +13,6 @@ export interface Coupon {
   discount_value: string | number;
   max_discount: string | number;
   applies_to: CouponScope;
-  course_id: number | null;
   listing_id: number | null;
   starts_at: string | Date | null;
   expires_at: string | Date | null;
@@ -43,7 +42,6 @@ export interface CouponPayload {
   discount_value: number;
   max_discount: number;
   applies_to: CouponScope;
-  course_id: number | null;
   listing_id: number | null;
   starts_at: string | null;
   expires_at: string | null;
@@ -95,7 +93,7 @@ export function parseCouponPayload(
   }
 
   const scope = String(body.applies_to ?? 'all');
-  if (scope !== 'all' && scope !== 'courses' && scope !== 'products') {
+  if (scope !== 'all' && scope !== 'products') {
     return { ok: false, error: 'Choose a valid coupon scope.' };
   }
 
@@ -106,17 +104,8 @@ export function parseCouponPayload(
     return n;
   };
 
-  const courseId = optionalId(body.course_id);
-  if (courseId === undefined) return { ok: false, error: 'Selected course is invalid.' };
   const listingId = optionalId(body.listing_id);
   if (listingId === undefined) return { ok: false, error: 'Selected product is invalid.' };
-  if (courseId && listingId) return { ok: false, error: 'Choose either a course or a product, not both.' };
-  if (courseId && scope === 'products') {
-    return { ok: false, error: 'A products-only coupon cannot target a course.' };
-  }
-  if (listingId && scope === 'courses') {
-    return { ok: false, error: 'A courses-only coupon cannot target a product.' };
-  }
 
   const startsAt = parseOptionalDate(body.starts_at);
   if (startsAt === undefined) return { ok: false, error: 'Start date is invalid.' };
@@ -150,7 +139,6 @@ export function parseCouponPayload(
       discount_value: roundMoney(discountValue),
       max_discount: roundMoney(maxDiscount),
       applies_to: scope,
-      course_id: courseId,
       listing_id: listingId,
       starts_at: startsAt,
       expires_at: expiresAt,
@@ -163,10 +151,6 @@ export function parseCouponPayload(
 }
 
 export async function couponTargetError(payload: CouponPayload): Promise<string | null> {
-  if (payload.course_id) {
-    const { rows } = await getPool().query('SELECT id FROM courses WHERE id=$1', [payload.course_id]);
-    if (!rows.length) return 'Selected course was not found.';
-  }
   if (payload.listing_id) {
     const { rows } = await getPool().query('SELECT id FROM marketplace_listings WHERE id=$1', [payload.listing_id]);
     if (!rows.length) return 'Selected product was not found.';
@@ -184,15 +168,10 @@ function windowError(coupon: Coupon): string | null {
   return null;
 }
 
-function scopeError(coupon: Coupon, context: CouponContext, itemId: number, amount: number): string | null {
-  if (coupon.course_id && (context !== 'course' || Number(coupon.course_id) !== itemId)) {
-    return 'This coupon does not apply to this course.';
-  }
-  if (coupon.listing_id && (context !== 'listing' || Number(coupon.listing_id) !== itemId)) {
+function scopeError(coupon: Coupon, _context: CouponContext, itemId: number, amount: number): string | null {
+  if (coupon.listing_id && Number(coupon.listing_id) !== itemId) {
     return 'This coupon does not apply to this product.';
   }
-  if (coupon.applies_to === 'courses' && context !== 'course') return 'This coupon is for courses only.';
-  if (coupon.applies_to === 'products' && context !== 'listing') return 'This coupon is for products only.';
   const minOrder = Number(coupon.min_order) || 0;
   if (amount < minOrder) {
     return `This coupon needs a minimum purchase of ₦${minOrder.toLocaleString()}.`;
@@ -207,30 +186,19 @@ function validateCoupon(coupon: Coupon, context: CouponContext, itemId: number, 
 async function perCustomerError(
   query: QueryFn,
   coupon: Coupon,
-  context: CouponContext,
-  studentId: number | null | undefined,
+  _context: CouponContext,
   email: string | null | undefined,
   includePending: boolean
 ): Promise<string | null> {
   const limit = Math.floor(Number(coupon.max_uses_per_customer) || 0);
   if (limit <= 0) return null;
+  if (!email) return null;
   const statuses = includePending ? "('pending','completed')" : "('completed')";
-  let result;
-  if (context === 'course' && studentId) {
-    result = await query(
-      `SELECT COUNT(*)::int AS n FROM coupon_redemptions
-       WHERE coupon_id=$1 AND context='course' AND student_id=$2 AND status IN ${statuses}`,
-      [coupon.id, studentId]
-    );
-  } else if (context === 'listing' && email) {
-    result = await query(
-      `SELECT COUNT(*)::int AS n FROM coupon_redemptions
-       WHERE coupon_id=$1 AND context='listing' AND LOWER(email)=LOWER($2) AND status IN ${statuses}`,
-      [coupon.id, email]
-    );
-  } else {
-    return null;
-  }
+  const result = await query(
+    `SELECT COUNT(*)::int AS n FROM coupon_redemptions
+     WHERE coupon_id=$1 AND LOWER(email)=LOWER($2) AND status IN ${statuses}`,
+    [coupon.id, email]
+  );
   const used = Number(result.rows[0]?.n ?? 0);
   return used >= limit ? 'You have already used this coupon.' : null;
 }
@@ -262,36 +230,21 @@ function buildPreview(coupon: Coupon, amount: number): CouponPreview {
 async function releaseSameBuyerPending(
   query: QueryFn,
   couponId: number,
-  context: CouponContext,
+  _context: CouponContext,
   itemId: number,
-  studentId: number | null | undefined,
   email: string | null | undefined
 ): Promise<number> {
-  if (context === 'course' && studentId) {
-    const { rows } = await query(
-      `WITH released AS (
-         UPDATE coupon_redemptions SET status='cancelled'
-         WHERE coupon_id=$1 AND context='course' AND course_id=$2 AND student_id=$3 AND status='pending'
-         RETURNING coupon_id
-       )
-       SELECT COUNT(*)::int AS n FROM released`,
-      [couponId, itemId, studentId]
-    );
-    return Number(rows[0]?.n ?? 0);
-  }
-  if (context === 'listing' && email) {
-    const { rows } = await query(
-      `WITH released AS (
-         UPDATE coupon_redemptions SET status='cancelled'
-         WHERE coupon_id=$1 AND context='listing' AND listing_id=$2 AND LOWER(email)=LOWER($3) AND status='pending'
-         RETURNING coupon_id
-       )
-       SELECT COUNT(*)::int AS n FROM released`,
-      [couponId, itemId, email]
-    );
-    return Number(rows[0]?.n ?? 0);
-  }
-  return 0;
+  if (!email) return 0;
+  const { rows } = await query(
+    `WITH released AS (
+       UPDATE coupon_redemptions SET status='cancelled'
+       WHERE coupon_id=$1 AND listing_id=$2 AND LOWER(email)=LOWER($3) AND status='pending'
+       RETURNING coupon_id
+     )
+     SELECT COUNT(*)::int AS n FROM released`,
+    [couponId, itemId, email]
+  );
+  return Number(rows[0]?.n ?? 0);
 }
 
 export async function previewCoupon(input: {
@@ -299,7 +252,6 @@ export async function previewCoupon(input: {
   context: CouponContext;
   itemId: number;
   amount: number;
-  studentId?: number | null;
   email?: string | null;
 }): Promise<{ ok: true; preview: CouponPreview } | { ok: false; error: string }> {
   await ensureCouponSchema();
@@ -314,7 +266,6 @@ export async function previewCoupon(input: {
     getPool().query.bind(getPool()),
     coupon,
     input.context,
-    input.studentId,
     input.email,
     false
   );
@@ -328,7 +279,6 @@ export async function reserveCoupon(input: {
   itemId: number;
   amount: number;
   paymentRef: string;
-  studentId?: number | null;
   email?: string | null;
 }): Promise<{ ok: true; preview: CouponPreview; redemptionId: number } | { ok: false; error: string }> {
   await ensureCouponSchema();
@@ -350,7 +300,6 @@ export async function reserveCoupon(input: {
       coupon.id,
       input.context,
       input.itemId,
-      input.studentId,
       input.email
     );
     if (released > 0) {
@@ -367,7 +316,6 @@ export async function reserveCoupon(input: {
         (text, values) => client.query(text, values),
         coupon,
         input.context,
-        input.studentId,
         input.email,
         true
       ));
@@ -379,16 +327,14 @@ export async function reserveCoupon(input: {
     await client.query('UPDATE coupons SET used_count = used_count + 1 WHERE id=$1', [coupon.id]);
     const { rows: redemptionRows } = await client.query(
       `INSERT INTO coupon_redemptions
-        (coupon_id, context, course_id, listing_id, student_id, email, amount_before,
+        (coupon_id, context, listing_id, email, amount_before,
          discount_amount, amount_after, payment_ref, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending')
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending')
        RETURNING id`,
       [
         coupon.id,
         input.context,
-        input.context === 'course' ? input.itemId : null,
-        input.context === 'listing' ? input.itemId : null,
-        input.studentId ?? null,
+        input.itemId,
         String(input.email ?? '').trim(),
         roundMoney(input.amount),
         computeDiscount(coupon, input.amount),

@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation';
 import { getAffiliate } from '@/lib/affiliate-session';
 import { getAffiliateSettings } from '@/lib/affiliates';
 import { formatMoney } from '@/lib/utils';
-import AffiliateAuthForms from '@/components/marketplace/AffiliateAuthForms';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,8 +76,30 @@ export default async function AffiliatesPage() {
           </div>
         </div>
 
-        <div className="lg:sticky lg:top-24">
-          <AffiliateAuthForms />
+        <div className="lg:sticky lg:top-24 rounded-3xl bg-white p-6 ring-1 ring-amber-100 shadow-lg">
+          <p className="text-xs font-bold uppercase tracking-widest text-amber-600">Join the program</p>
+          <h2 className="mt-2 font-display text-2xl font-extrabold">Earn while you share</h2>
+          <p className="mt-2 text-sm text-muted leading-relaxed">
+            Register with the same ALITE account system used across the site. One login for your affiliate dashboard,
+            writer dashboard and marketplace orders.
+          </p>
+          <div className="mt-5 space-y-2">
+            <a
+              href="/login?mode=signup&role=affiliate"
+              className="block w-full rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 py-3 text-center text-sm font-bold text-white"
+            >
+              Create affiliate account
+            </a>
+            <a
+              href="/login?role=affiliate"
+              className="block w-full rounded-xl py-3 text-center text-sm font-bold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-50"
+            >
+              Affiliate login
+            </a>
+          </div>
+          <p className="mt-4 text-[11px] text-muted">
+            Already signed in? Open your <a href="/affiliates/dashboard" className="font-semibold text-amber-700">affiliate dashboard</a>.
+          </p>
         </div>
       </div>
     </div>

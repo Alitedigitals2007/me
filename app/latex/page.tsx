@@ -1,4 +1,4 @@
-import LatexEditor from '@/components/academy/LatexEditor';
+import LatexEditor from '@/components/site/LatexEditor';
 
 export default function LatexPage() {
   return (

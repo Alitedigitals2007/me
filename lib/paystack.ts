@@ -141,20 +141,6 @@ async function finalizeLocalPayment(reference: string): Promise<{ success: boole
       }
     };
   }
-  const { rows: courseRows } = await getPool().query(
-    `SELECT c.title FROM enrollments e JOIN courses c ON c.id=e.course_id
-     WHERE e.payment_ref=$1 AND e.status IN ('active','completed')`,
-    [reference]
-  );
-  if (courseRows.length) {
-    await completeCouponRedemption(reference);
-    return {
-      success: true,
-      message: 'Enrollment confirmed — start learning!',
-      type: 'course',
-      delivery: { type: 'link' as const, link: '/dashboard', title: 'Your Academy dashboard' }
-    };
-  }
   return { success: false, message: 'Payment could not be verified.' };
 }
 
@@ -181,8 +167,12 @@ export async function finalizePayment(reference: string): Promise<{ success: boo
     );
     if (!rows.length) return { success: false, message: 'Marketplace order not found for this payment.' };
     const expectedKobo = Math.round(Number(rows[0].total) * 100);
-    if (Number(txn.amount || 0) < expectedKobo) {
+    const paidKobo = Number(txn.amount || 0);
+    if (!Number.isFinite(paidKobo) || paidKobo !== expectedKobo) {
       return { success: false, message: 'Payment amount did not match the order total.' };
+    }
+    if (txn.currency && String(txn.currency).toUpperCase() !== 'NGN') {
+      return { success: false, message: 'Payment currency did not match.' };
     }
     const { completeMarketplaceOrderPayment } = await import('./marketplace');
     const result = await completeMarketplaceOrderPayment(reference, txn as unknown as Record<string, unknown>);
@@ -227,27 +217,6 @@ export async function finalizePayment(reference: string): Promise<{ success: boo
       type: 'listing',
       delivery
     };
-  }
-  if (meta.type === 'course') {
-    const courseId = Number(meta.course_id);
-    const studentId = Number(meta.student_id);
-    const { rowCount, rows } = await getPool().query(
-      `UPDATE enrollments SET status='active', amount_paid=$3, payment_ref=$4
-       WHERE course_id=$1 AND student_id=$2 AND status='pending'
-       RETURNING id`,
-      [courseId, studentId, amountNaira, reference]
-    );
-    if (rowCount) {
-      const { rows: cRows } = await getPool().query('SELECT title FROM courses WHERE id=$1', [courseId]);
-      sendTelegram(`🎓 <b>Paid course enrollment</b>\nCourse: ${cRows[0]?.title || courseId} — ₦${amountNaira.toLocaleString()}${meta.coupon_code ? ` (coupon ${meta.coupon_code})` : ''}\nRef: ${reference}\n🔗 ${siteUrl()}/admin/academy`);
-      await completeCouponRedemption(reference);
-      return { success: true, message: 'Enrollment confirmed — start learning!', type: 'course', delivery: { type: 'link' as const, link: '/dashboard', title: 'Your Academy dashboard' } };
-    }
-    const active = await getPool().query(`SELECT id FROM enrollments WHERE course_id=$1 AND student_id=$2 AND status IN ('active','completed')`, [courseId, studentId]);
-    if (active.rows.length) {
-      return { success: true, message: 'You are already enrolled in this course.', type: 'course', delivery: { type: 'link' as const, link: '/dashboard', title: 'Your Academy dashboard' } };
-    }
-    return { success: false, message: 'This payment could not be matched to an enrollment.', type: 'course' };
   }
   return { success: false, message: 'Payment reference is not recognised.' };
 }

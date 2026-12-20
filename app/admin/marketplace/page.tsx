@@ -56,6 +56,8 @@ export default async function AdminMarketplacePage({
     stock: l.stock != null ? Number(l.stock) : null,
     addons: Array.isArray(l.addons) ? l.addons : [],
     required_fields: Array.isArray(l.required_fields) ? l.required_fields : [],
+    attachments: Array.isArray(l.attachments) ? l.attachments : [],
+    links: Array.isArray(l.links) ? l.links : [],
     instructions: String(l.instructions ?? ''),
     delivery_method: String(l.delivery_method ?? 'manual'),
     delivery_config: l.delivery_config && typeof l.delivery_config === 'object' ? l.delivery_config : {},
@@ -95,6 +97,7 @@ export default async function AdminMarketplacePage({
     affiliate_code: o.affiliate_code || undefined,
     coupon_code: o.coupon_code ?? null,
     question: o.customer_data?.question ?? undefined,
+    customer_data: o.customer_data && typeof o.customer_data === 'object' ? (o.customer_data as Record<string, unknown>) : {},
   }));
 
   const paidOrders = orders.filter((o) => o.payment_status === 'completed');

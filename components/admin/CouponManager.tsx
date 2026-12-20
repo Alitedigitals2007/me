@@ -9,8 +9,7 @@ export interface AdminCoupon {
   discount_type: 'percent' | 'fixed';
   discount_value: number;
   max_discount: number;
-  applies_to: 'all' | 'courses' | 'products';
-  course_id: number | null;
+  applies_to: 'all' | 'products';
   listing_id: number | null;
   starts_at: string | null;
   expires_at: string | null;
@@ -33,8 +32,7 @@ interface FormState {
   discount_type: 'percent' | 'fixed';
   discount_value: string;
   max_discount: string;
-  applies_to: 'all' | 'courses' | 'products';
-  course_id: string;
+  applies_to: 'all' | 'products';
   listing_id: string;
   starts_at: string;
   expires_at: string;
@@ -56,7 +54,6 @@ const BLANK: FormState = {
   discount_value: '10',
   max_discount: '0',
   applies_to: 'all',
-  course_id: '',
   listing_id: '',
   starts_at: '',
   expires_at: '',
@@ -93,11 +90,9 @@ function couponState(c: AdminCoupon) {
 
 export default function CouponManager({
   coupons,
-  courses,
   listings
 }: {
   coupons: AdminCoupon[];
-  courses: Option[];
   listings: Option[];
 }) {
   const [form, setForm] = useState<FormState>(BLANK);
@@ -125,7 +120,6 @@ export default function CouponManager({
       discount_value: String(c.discount_value),
       max_discount: String(c.max_discount),
       applies_to: c.applies_to,
-      course_id: c.course_id ? String(c.course_id) : '',
       listing_id: c.listing_id ? String(c.listing_id) : '',
       starts_at: toLocalInput(c.starts_at),
       expires_at: toLocalInput(c.expires_at),
@@ -149,7 +143,6 @@ export default function CouponManager({
         discount_value: Number(form.discount_value) || 0,
         max_discount: Number(form.max_discount) || 0,
         applies_to: form.applies_to,
-        course_id: form.course_id ? Number(form.course_id) : null,
         listing_id: form.listing_id ? Number(form.listing_id) : null,
         starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : null,
         expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
@@ -211,15 +204,12 @@ export default function CouponManager({
     }
   }
 
-  const courseTitle = (id: number | null) => courses.find((c) => c.id === id)?.title;
   const listingTitle = (id: number | null) => listings.find((l) => l.id === id)?.title;
 
   function scopeLabel(c: AdminCoupon): string {
-    if (c.course_id) return `Course · ${courseTitle(c.course_id) || `#${c.course_id}`}`;
     if (c.listing_id) return `Product · ${listingTitle(c.listing_id) || `#${c.listing_id}`}`;
-    if (c.applies_to === 'courses') return 'All courses';
     if (c.applies_to === 'products') return 'All products';
-    return 'Courses & products';
+    return 'All products';
   }
 
   return (
@@ -311,28 +301,12 @@ export default function CouponManager({
                 setForm((f) => ({
                   ...f,
                   applies_to: value,
-                  course_id: value === 'products' ? '' : f.course_id,
-                  listing_id: value === 'courses' ? '' : f.listing_id
+                  listing_id: value === 'all' ? '' : f.listing_id
                 }));
               }}
             >
-              <option value="all">Courses &amp; products</option>
-              <option value="courses">Courses only</option>
-              <option value="products">Products only</option>
-            </select>
-          </label>
-          <label>
-            <span className={label}>Specific course (optional)</span>
-            <select
-              className={`${input} mt-1`}
-              value={form.course_id}
-              onChange={(e) => setForm((f) => ({ ...f, course_id: e.target.value, listing_id: e.target.value ? '' : f.listing_id }))}
-              disabled={form.applies_to === 'products'}
-            >
-              <option value="">Any course</option>
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>{c.title}</option>
-              ))}
+              <option value="all">All products</option>
+              <option value="products">Selected product only</option>
             </select>
           </label>
           <label className="sm:col-span-2">
@@ -340,8 +314,8 @@ export default function CouponManager({
             <select
               className={`${input} mt-1`}
               value={form.listing_id}
-              onChange={(e) => setForm((f) => ({ ...f, listing_id: e.target.value, course_id: e.target.value ? '' : f.course_id }))}
-              disabled={form.applies_to === 'courses'}
+              onChange={(e) => update('listing_id', e.target.value)}
+              disabled={form.applies_to !== 'products'}
             >
               <option value="">Any product</option>
               {listings.map((l) => (

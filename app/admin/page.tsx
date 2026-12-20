@@ -4,7 +4,6 @@ import getPool from '@/lib/db';
 import { formatDateTime } from '@/lib/utils';
 import { getAdmin } from '@/lib/admin-auth';
 import { getSettings } from '@/lib/settings';
-import { ensureAcademySchema } from '@/lib/academy-schema';
 import PageShell from '@/components/site/PageShell';
 import { PageHeader, Panel, StatCard, EmptyState, Badge, ui } from '@/components/app/UiKit';
 
@@ -22,9 +21,7 @@ async function safeQuery(query: string, params?: any[]) {
 interface AdminDashboardData {
   admin: { username?: string; email?: string; role?: string };
   stats: any[];
-  academyNav: any[];
   recentMsgs: any[];
-  academy: { students: number; pending: number; enrolled: number };
 }
 
 async function fetchAdminData(): Promise<AdminDashboardData> {
@@ -41,19 +38,6 @@ async function fetchAdminData(): Promise<AdminDashboardData> {
       safeQuery('SELECT * FROM contact_messages ORDER BY created_at DESC LIMIT 5')
     ]);
 
-  let academy = { students: 0, pending: 0, enrolled: 0 };
-  try {
-    await ensureAcademySchema();
-    const [st, ps, en] = await Promise.all([
-      safeQuery('SELECT COUNT(*)::int AS c FROM students'),
-      safeQuery(`SELECT COUNT(*)::int AS c FROM submissions WHERE status='pending'`),
-      safeQuery(`SELECT COUNT(*)::int AS c FROM enrollments WHERE status IN ('active','completed')`)
-    ]);
-    academy = { students: st[0]?.c ?? 0, pending: ps[0]?.c ?? 0, enrolled: en[0]?.c ?? 0 };
-  } catch {
-    // academy schema not ready
-  }
-
   const stats = [
     { label: 'Views today', value: viewsToday[0]?.c ?? 0, icon: '👁️', href: '/admin/analytics', alert: false },
     { label: 'Views 7 days', value: viewsWeek[0]?.c ?? 0, icon: '📈', href: '/admin/analytics', alert: false },
@@ -62,23 +46,13 @@ async function fetchAdminData(): Promise<AdminDashboardData> {
     { label: 'Pending listings', value: listings[0]?.c ?? 0, icon: '📦', href: '/admin/marketplace', alert: (listings[0]?.c ?? 0) > 0 },
     { label: 'Unread messages', value: messages[0]?.c ?? 0, icon: '💬', href: '/admin/messages', alert: (messages[0]?.c ?? 0) > 0 },
     { label: 'Scheduled posts', value: scheduled[0]?.c ?? 0, icon: '📰', href: '/admin/blog', alert: false },
-    { label: 'Upcoming events', value: upcomingEvents[0]?.c ?? 0, icon: '🎪', href: '/admin/events', alert: false },
-    { label: 'Academy students', value: academy.students, icon: '🎓', href: '/admin/students', alert: false },
-    { label: 'Submissions to grade', value: academy.pending, icon: '📝', href: '/admin/submissions', alert: academy.pending > 0 },
-    { label: 'Active enrollments', value: academy.enrolled, icon: '📚', href: '/admin/academy', alert: false }
-  ];
-
-  const academyNav = [
-    { label: 'Course studio', desc: 'Courses, lessons & quizzes', href: '/admin/academy', icon: '📚', alert: false },
-    { label: 'Grade submissions', desc: `${academy.pending} waiting`, href: '/admin/submissions', icon: '📝', alert: academy.pending > 0 },
-    { label: 'Students', desc: `${academy.students} registered`, href: '/admin/students', icon: '🎓', alert: false },
-    { label: 'Certificates', desc: 'Issue & revoke', href: '/admin/certificates', icon: '🏆', alert: false }
+    { label: 'Upcoming events', value: upcomingEvents[0]?.c ?? 0, icon: '🎪', href: '/admin/events', alert: false }
   ];
 
   const session = (await getAdmin()) as { username?: string; email?: string } | null;
   const admin = { username: session?.username || 'Admin', email: session?.email || '', role: 'admin' };
 
-  return { admin, stats, academyNav, recentMsgs, academy };
+  return { admin, stats, recentMsgs };
 }
 
 export default async function AdminDashboard() {
@@ -104,8 +78,8 @@ export default async function AdminDashboard() {
             <Link href="/" className={ui.btnGhost}>
               🌍 View site
             </Link>
-            <Link href="/dashboard" className={ui.btnSoft}>
-              Student view
+            <Link href="/admin/marketplace" className={ui.btnSoft}>
+              🛍️ Marketplace admin
             </Link>
           </>
         }
@@ -151,31 +125,6 @@ export default async function AdminDashboard() {
           />
         ))}
       </div>
-
-      {/* Academy shortcuts */}
-      <Panel title="Academy" subtitle="Manage courses, students, grades and certificates">
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {data.academyNav.map((n) => (
-            <Link
-              key={n.label}
-              href={n.href}
-              className={`group relative overflow-hidden rounded-2xl bg-paper ring-1 p-5 hover:shadow-lift hover:-translate-y-0.5 transition-all ${
-                n.alert ? 'ring-danger/40' : 'ring-line hover:ring-accent/40'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-3">
-                <span className="grid place-items-center w-10 h-10 rounded-xl bg-card ring-1 ring-line text-lg">
-                  {n.icon}
-                </span>
-                {n.alert && <Badge tone="danger">Action needed</Badge>}
-              </div>
-              <p className="font-display font-bold group-hover:text-accent transition-colors">{n.label}</p>
-              <p className="text-xs text-muted mt-1">{n.desc}</p>
-              <span className="inline-block text-xs font-semibold text-accent mt-3">Open →</span>
-            </Link>
-          ))}
-        </div>
-      </Panel>
 
       {/* Messages */}
       <Panel

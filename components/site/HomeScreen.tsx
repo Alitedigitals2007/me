@@ -25,7 +25,7 @@ interface AppItem {
 const APPS: AppItem[] = [
   { href: '/portfolio', label: 'Portfolio', icon: '💼', blurb: 'Systems & case studies' },
   { href: '/blog', label: 'Blog', icon: '📝', blurb: 'Notes & tutorials' },
-  { href: '/academy', label: 'Academy', icon: '🎓', blurb: 'Courses & certificates' },
+  { href: '/rate-card', label: 'Rate Card', icon: '📋', blurb: 'Services & packages' },
   { href: '/marketplace', label: 'Marketplace', icon: '🛍️', blurb: 'Tools & listings' },
   { href: '/stories', label: 'Stories', icon: '📖', blurb: 'Fiction by writers' },
   { href: '/advertise', label: 'Advertise', icon: '📢', blurb: 'Reach this audience' },

@@ -6,10 +6,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 
 type Mode = 'login' | 'signup';
-type SignupRole = 'student' | 'writer';
+type SignupRole = 'affiliate' | 'writer';
 
 const SIGNUP_ROLES: { value: SignupRole; label: string; icon: string; blurb: string }[] = [
-  { value: 'student', label: 'Student', icon: '🎓', blurb: 'Take courses, submit work, earn certificates' },
+  { value: 'affiliate', label: 'Affiliate', icon: '🤝', blurb: 'Share your link, earn commissions on every sale' },
   { value: 'writer', label: 'Writer', icon: '✍️', blurb: 'Write and publish stories (admin approval required)' }
 ];
 
@@ -18,14 +18,15 @@ function UnifiedAuth() {
   const params = useSearchParams();
 
   const roleParam = params.get('role');
-  const initialRole: SignupRole = roleParam === 'writer' ? 'writer' : 'student';
+  const initialRole: SignupRole = roleParam === 'writer' ? 'writer' : 'affiliate';
   const [mode, setMode] = useState<Mode>(
-    params.get('mode') === 'signup' && (roleParam === 'student' || roleParam === 'writer') ? 'signup' : 'login'
+    params.get('mode') === 'signup' ? 'signup' : 'login'
   );
   const [signupRole, setSignupRole] = useState<SignupRole>(initialRole);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -57,7 +58,7 @@ function UnifiedAuth() {
           : await fetch('/api/auth/signup', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ role: signupRole, name, email, password })
+              body: JSON.stringify({ role: signupRole, name, email, phone, password })
             });
 
       const data = await res.json();
@@ -82,7 +83,7 @@ function UnifiedAuth() {
       }
 
       const next = params.get('next');
-      const redirectTo = next && next.startsWith('/') ? next : data.redirect || '/';
+      const redirectTo = next && next.startsWith('/') && !next.startsWith('//') ? next : data.redirect || '/';
       router.push(redirectTo);
       router.refresh();
     } catch (err) {
@@ -201,7 +202,11 @@ function UnifiedAuth() {
                     </button>
                   ))}
                 </div>
-                {signupRole === 'writer' && (
+                {signupRole === 'affiliate' ? (
+                  <p className="mt-2 text-xs text-muted">
+                    You get a unique referral link instantly. Commissions are tracked automatically.
+                  </p>
+                ) : (
                   <p className="mt-2 text-xs text-muted">
                     Writer accounts are reviewed by an admin before you can publish.
                   </p>
@@ -220,6 +225,20 @@ function UnifiedAuth() {
                   autoComplete="name"
                   className="mt-1.5 w-full rounded-xl bg-paper ring-1 ring-line px-4 py-3 outline-none focus:ring-2 focus:ring-accent transition-shadow"
                   placeholder="Your name"
+                />
+              </label>
+            )}
+
+            {mode === 'signup' && signupRole === 'affiliate' && (
+              <label className="block">
+                <span className="text-sm font-semibold text-ink-soft">Phone / WhatsApp <span className="font-normal text-muted">(optional)</span></span>
+                <input
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  type="tel"
+                  autoComplete="tel"
+                  className="mt-1.5 w-full rounded-xl bg-paper ring-1 ring-line px-4 py-3 outline-none focus:ring-2 focus:ring-accent transition-shadow"
+                  placeholder="080..."
                 />
               </label>
             )}
@@ -248,10 +267,10 @@ function UnifiedAuth() {
                   onChange={(e) => setPassword(e.target.value)}
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={6}
+                  minLength={mode === 'signup' ? 8 : 6}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   className="w-full rounded-xl bg-paper ring-1 ring-line px-4 py-3 pr-16 outline-none focus:ring-2 focus:ring-accent transition-shadow"
-                  placeholder={mode === 'signup' ? 'At least 6 characters' : 'Your password'}
+                  placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'}
                 />
                 <button
                   type="button"
@@ -276,7 +295,7 @@ function UnifiedAuth() {
                   : 'Creating account…'
                 : mode === 'login'
                   ? 'Sign in'
-                  : `Sign up as ${signupRole === 'writer' ? 'a writer' : 'a student'}`}
+                  : `Sign up as ${signupRole === 'writer' ? 'a writer' : 'an affiliate'}`}
             </button>
           </form>
 

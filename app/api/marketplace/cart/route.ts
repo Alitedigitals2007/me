@@ -65,7 +65,8 @@ export async function POST(request: NextRequest) {
           // We need cartId - get it from session
           (await getOrCreateCart(sessionId, customerEmail)).id,
           listingId,
-          addons ?? []
+          addons ?? [],
+          body.customData && typeof body.customData === 'object' ? body.customData : undefined
         );
         break;
 

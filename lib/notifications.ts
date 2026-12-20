@@ -1,7 +1,6 @@
 import getPool from '@/lib/db';
 import { getAffiliate } from '@/lib/affiliate-session';
 import { getWriter } from '@/lib/writer-session';
-import { getStudent } from '@/lib/student-session';
 import { ensureAffiliateSchema } from '@/lib/affiliate-schema';
 import { ensureWriterSchema } from '@/lib/writer-schema';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
@@ -162,10 +161,6 @@ export async function getCurrentNotificationRecipient(): Promise<NotificationSes
   const writer = await getWriter();
   if (writer) {
     return { type: 'writer', id: String(writer.id), label: writer.name || writer.email };
-  }
-  const student = await getStudent();
-  if (student?.email) {
-    return { type: 'user', id: student.email.toLowerCase(), label: student.name || student.email };
   }
   return null;
 }

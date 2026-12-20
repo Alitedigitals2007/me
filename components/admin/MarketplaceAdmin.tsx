@@ -23,6 +23,8 @@ export interface AdminListing {
   stock: number | null;
   addons: unknown[];
   required_fields: unknown[];
+  attachments?: { name: string; url: string; size?: number; type?: string }[];
+  links?: { label: string; url: string }[];
   instructions: string;
   delivery_method: string;
   delivery_config: Record<string, unknown>;
@@ -57,7 +59,8 @@ export interface AdminOrder {
   tracking_id: string;
   customer_email: string;
   customer_name: string | null;
-  items: { title?: string; quantity?: number; unit_price?: number; price?: number; line_total?: number }[];
+  items: { title?: string; quantity?: number; unit_price?: number; price?: number; line_total?: number; custom_data?: Record<string, unknown> }[];
+  customer_data?: Record<string, unknown>;
   total: number;
   payment_status: string;
   processing_status: string;
@@ -449,6 +452,24 @@ export default function MarketplaceAdmin({
 
 /* ---------------------------- Listing editor ---------------------------- */
 
+type StoredFile = { name: string; url: string; size?: number; type?: string };
+type LinkRow = { label: string; url: string };
+type AddonRow = { id: string; title: string; price: string; required: boolean; commissionable: boolean };
+type QuestionRow = { key: string; label: string; type: string; options: string; required: boolean };
+
+const QUESTION_TYPES: { value: string; label: string }[] = [
+  { value: 'text', label: 'Short text' },
+  { value: 'textarea', label: 'Long text' },
+  { value: 'number', label: 'Number' },
+  { value: 'email', label: 'Email' },
+  { value: 'phone', label: 'Phone' },
+  { value: 'select', label: 'Dropdown' },
+  { value: 'radio', label: 'Radio choice' },
+  { value: 'checkbox', label: 'Checkbox' },
+  { value: 'date', label: 'Date' },
+  { value: 'file', label: 'File upload' },
+];
+
 function ListingEditor({
   listing,
   categories,
@@ -462,6 +483,7 @@ function ListingEditor({
   onCancel: () => void;
   onSaved: (msg: string) => void;
 }) {
+  const initialConfig = listing?.delivery_config ?? {};
   const [title, setTitle] = useState(listing?.title ?? '');
   const [slug, setSlug] = useState(listing?.slug ?? '');
   const [sku, setSku] = useState(listing?.sku ?? '');
@@ -486,39 +508,132 @@ function ListingEditor({
   const [offerEnd, setOfferEnd] = useState(toLocalInput(listing?.offer_ends_at ?? null));
   const [deliveryMethod, setDeliveryMethod] = useState(listing?.delivery_method ?? 'manual');
   const [instructions, setInstructions] = useState(listing?.instructions ?? '');
-  const [imagesText, setImagesText] = useState((listing?.images ?? []).join('\n'));
-  const [addonsJson, setAddonsJson] = useState(JSON.stringify(listing?.addons ?? [], null, 2));
-  const [deliveryConfigJson, setDeliveryConfigJson] = useState(JSON.stringify(listing?.delivery_config ?? {}, null, 2));
+  const [deliveryLink, setDeliveryLink] = useState(typeof initialConfig.link === 'string' ? initialConfig.link : '');
+  const [deliveryFiles, setDeliveryFiles] = useState<StoredFile[]>(
+    Array.isArray(initialConfig.files) ? (initialConfig.files as StoredFile[]) : []
+  );
+  const [expiryDays, setExpiryDays] = useState(initialConfig.expiry_days != null ? String(initialConfig.expiry_days) : '');
+  const [maxDownloads, setMaxDownloads] = useState(initialConfig.max_downloads != null ? String(initialConfig.max_downloads) : '');
+  const [extraConfig] = useState<Record<string, unknown>>(() => {
+    const copy: Record<string, unknown> = { ...initialConfig };
+    delete copy.link;
+    delete copy.files;
+    delete copy.expiry_days;
+    delete copy.max_downloads;
+    delete copy.instructions;
+    return copy;
+  });
+
+  const [images, setImages] = useState<string[]>(listing?.images ?? []);
+  const [imageUrl, setImageUrl] = useState('');
+  const [attachments, setAttachments] = useState<StoredFile[]>(listing?.attachments ?? []);
+  const [links, setLinks] = useState<LinkRow[]>(listing?.links ?? []);
+  const [addons, setAddons] = useState<AddonRow[]>(() =>
+    (listing?.addons ?? []).map((raw) => {
+      const a = raw as Record<string, unknown>;
+      return {
+        id: String(a.id ?? ''),
+        title: String(a.title ?? ''),
+        price: String(a.price ?? ''),
+        required: a.required === true,
+        commissionable: a.commissionable !== false,
+      };
+    })
+  );
+  const [questions, setQuestions] = useState<QuestionRow[]>(() =>
+    (listing?.required_fields ?? []).map((raw) => {
+      const q = raw as Record<string, unknown>;
+      return {
+        key: String(q.key ?? ''),
+        label: String(q.label ?? ''),
+        type: String(q.type ?? 'text'),
+        options: Array.isArray(q.options) ? (q.options as unknown[]).map(String).join(', ') : '',
+        required: q.required === true,
+      };
+    })
+  );
   const [tiers, setTiers] = useState<{ min: string; max: string; price: string }[]>(
     (listing?.price_tiers ?? []).map((t) => ({ min: String(t.min), max: t.max != null ? String(t.max) : '', price: String(t.price) }))
   );
+
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const deliveryInputRef = useRef<HTMLInputElement>(null);
 
   const roots = categories.filter((c) => !c.parent_id);
   const subcats = categories.filter((c) => c.parent_id === Number(categoryId));
 
+  async function uploadMany(fileList: FileList | null, folder: string): Promise<StoredFile[]> {
+    const files = Array.from(fileList ?? []);
+    if (!files.length) return [];
+    const out: StoredFile[] = [];
+    for (const file of files) {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('folder', folder);
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Upload failed: ${file.name}`);
+      out.push({ name: file.name, url: String(data.url), size: file.size, type: file.type });
+    }
+    return out;
+  }
+
+  async function handleUpload(kind: 'image' | 'attachment' | 'delivery', fileList: FileList | null) {
+    if (!fileList || !fileList.length) return;
+    setError(null);
+    setUploading(kind);
+    try {
+      const uploaded = await uploadMany(fileList, kind === 'image' ? 'marketplace' : 'deliveries');
+      if (kind === 'image') setImages((prev) => [...prev, ...uploaded.map((f) => f.url)]);
+      else if (kind === 'attachment') setAttachments((prev) => [...prev, ...uploaded]);
+      else setDeliveryFiles((prev) => [...prev, ...uploaded]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploading(null);
+    }
+  }
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    let addons: unknown;
-    let deliveryConfig: unknown;
-    try {
-      addons = JSON.parse(addonsJson || '[]');
-      deliveryConfig = JSON.parse(deliveryConfigJson || '{}');
-    } catch {
-      setError('Add-ons and delivery config must be valid JSON.');
-      return;
-    }
-    if (!Array.isArray(addons)) {
-      setError('Add-ons must be a JSON array.');
+    const basePrice = Number(normalPrice);
+    if (!Number.isFinite(basePrice) || basePrice < 0) {
+      setError('Enter a valid base price.');
       return;
     }
     const parsedTiers = tiers
-      .filter((t) => t.min !== '' || t.price !== '')
-      .map((t) => ({ min: Number(t.min), max: t.max === '' ? null : Number(t.max), price: Number(t.price) }));
+      .filter((t) => t.min !== '' && t.price !== '')
+      .map((t) => ({ min: Number(t.min), max: t.max === '' ? null : Number(t.max), price: Number(t.price) }))
+      .filter((t) => Number.isFinite(t.min) && t.min > 0 && Number.isFinite(t.price) && t.price >= 0);
+    const cleanQuestions = questions
+      .map((q) => {
+        const label = q.label.trim();
+        const key = (q.key.trim() || slugify(label).replace(/-/g, '_') || `question_${Math.random().toString(36).slice(2, 7)}`).slice(0, 60);
+        const options = q.options.split(/[,\n]/).map((o) => o.trim()).filter(Boolean);
+        return {
+          key,
+          label,
+          type: q.type,
+          required: q.required,
+          ...(q.type === 'select' || q.type === 'radio' ? { options } : {}),
+        };
+      })
+      .filter((q) => q.label);
+
     setBusy(true);
     try {
+      const deliveryConfig: Record<string, unknown> = {
+        ...extraConfig,
+        ...(deliveryLink.trim() ? { link: deliveryLink.trim() } : {}),
+        ...(deliveryFiles.length ? { files: deliveryFiles } : {}),
+        ...(expiryDays !== '' && Number.isFinite(Number(expiryDays)) ? { expiry_days: Number(expiryDays) } : {}),
+        ...(maxDownloads !== '' && Number.isFinite(Number(maxDownloads)) ? { max_downloads: Number(maxDownloads) } : {}),
+      };
       const payload: Record<string, unknown> = {
         title: title.trim(),
         slug: slug.trim() || slugify(title),
@@ -529,7 +644,7 @@ function ListingEditor({
         subcategory_id: subcategoryId ? Number(subcategoryId) : null,
         short_description: shortDesc,
         full_description: fullDesc,
-        normal_price: Number(normalPrice),
+        normal_price: basePrice,
         discounted_price: discountedPrice === '' ? null : Number(discountedPrice),
         cost: cost === '' ? null : Number(cost),
         stock: stock === '' ? null : Math.floor(Number(stock)),
@@ -545,11 +660,23 @@ function ListingEditor({
         delivery_method: deliveryMethod,
         delivery_config: deliveryConfig,
         instructions,
-        images: imagesText.split('\n').map((s) => s.trim()).filter(Boolean),
-        addons,
+        images,
+        attachments,
+        links: links
+          .map((l) => ({ label: l.label.trim() || l.url.trim(), url: l.url.trim() }))
+          .filter((l) => /^https?:\/\//.test(l.url)),
+        addons: addons
+          .map((a, i) => ({
+            id: a.id.trim() || `${slugify(a.title).slice(0, 40) || 'addon'}_${i + 1}`,
+            title: a.title.trim(),
+            price: Number(a.price) || 0,
+            required: a.required,
+            commissionable: a.commissionable,
+          }))
+          .filter((a) => a.title),
+        required_fields: cleanQuestions,
         price_tiers: parsedTiers,
       };
-      if (listing) payload.required_fields = listing.required_fields ?? [];
       const res = await fetch(listing ? `/api/marketplace/listings/${listing.id}` : '/api/marketplace/listings', {
         method: listing ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -565,6 +692,11 @@ function ListingEditor({
     }
   };
 
+  const summaryCls = 'cursor-pointer list-none flex items-center justify-between gap-2 text-xs font-black uppercase tracking-wider text-muted';
+  const subCard = 'rounded-xl bg-card ring-1 ring-line p-4 space-y-3';
+  const tinyBtn = 'rounded-lg bg-card px-3 py-1.5 text-xs font-bold ring-1 ring-line hover:ring-accent/50 disabled:opacity-50';
+  const removeBtn = 'rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200';
+
   return (
     <form onSubmit={submit} className="rounded-2xl bg-paper ring-1 ring-accent/30 p-5 space-y-4">
       <div className="flex items-center justify-between">
@@ -572,179 +704,347 @@ function ListingEditor({
         <button type="button" onClick={onCancel} className="text-xs font-semibold text-muted hover:text-ink">Close</button>
       </div>
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        <div className="sm:col-span-2">
-          <label className={labelCls}>Title *</label>
-          <input value={title} onChange={(e) => { setTitle(e.target.value); if (!listing && !slug) { /* keep manual */ } }} required className={inputCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Slug (auto from title if empty)</label>
-          <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder={slugify(title) || 'my-listing'} className={inputCls} />
-        </div>
-        <div>
-          <label className={labelCls}>SKU</label>
-          <input value={sku} onChange={(e) => setSku(e.target.value)} className={inputCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Type</label>
-          <select value={listingType} onChange={(e) => setListingType(e.target.value)} className={inputCls}>
-            {TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className={labelCls}>Status</label>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className={inputCls}>
-            {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className={labelCls}>Category</label>
-          <select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setSubcategoryId(''); }} className={inputCls}>
-            <option value="">— None —</option>
-            {roots.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className={labelCls}>Subcategory</label>
-          <select value={subcategoryId} onChange={(e) => setSubcategoryId(e.target.value)} className={inputCls} disabled={!categoryId}>
-            <option value="">— None —</option>
-            {subcats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className={labelCls}>Sort order</label>
-          <input type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className={inputCls} />
-        </div>
-      </div>
-
-      <div className="grid sm:grid-cols-2 gap-3">
-        <div>
-          <label className={labelCls}>Short description</label>
-          <textarea rows={2} value={shortDesc} onChange={(e) => setShortDesc(e.target.value)} className={inputCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Full description</label>
-          <textarea rows={2} value={fullDesc} onChange={(e) => setFullDesc(e.target.value)} className={inputCls} />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div>
-          <label className={labelCls}>Base price (₦) *</label>
-          <input type="number" step="0.01" min="0" value={normalPrice} onChange={(e) => setNormalPrice(e.target.value)} required className={inputCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Discounted price (₦)</label>
-          <input type="number" step="0.01" min="0" value={discountedPrice} onChange={(e) => setDiscountedPrice(e.target.value)} className={inputCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Cost (internal)</label>
-          <input type="number" step="0.01" min="0" value={cost} onChange={(e) => setCost(e.target.value)} className={inputCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Stock (empty = unlimited)</label>
-          <input type="number" min="0" value={stock} onChange={(e) => setStock(e.target.value)} className={inputCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Delivery method</label>
-          <select value={deliveryMethod} onChange={(e) => setDeliveryMethod(e.target.value)} className={inputCls}>
-            {DELIVERY_OPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
-          </select>
-        </div>
-      </div>
-
-      <div className="rounded-xl bg-card ring-1 ring-line p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted">Price tiers (optional — overrides base price)</p>
-          <button
-            type="button"
-            onClick={() => setTiers((t) => [...t, { min: '', max: '', price: '' }])}
-            className="rounded-lg bg-paper px-3 py-1 text-xs font-bold ring-1 ring-line hover:ring-accent/50"
-          >
-            + Add tier
-          </button>
-        </div>
-        {tiers.length === 0 && <p className="text-xs text-muted">No tiers — single price applies to every quantity.</p>}
-        {tiers.map((t, i) => (
-          <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
-            <div>
-              <label className={labelCls}>Min qty</label>
-              <input type="number" min="1" value={t.min} onChange={(e) => setTiers((arr) => arr.map((x, j) => j === i ? { ...x, min: e.target.value } : x))} className={inputCls} />
+      <details open className="rounded-xl bg-card/60 ring-1 ring-line p-4">
+        <summary className={summaryCls}>Basics <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">title, category, description</span></summary>
+        <div className="mt-4 space-y-3">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className={labelCls}>Title *</label>
+              <input value={title} onChange={(e) => setTitle(e.target.value)} required className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Max qty (blank = ∞)</label>
-              <input type="number" min="1" value={t.max} onChange={(e) => setTiers((arr) => arr.map((x, j) => j === i ? { ...x, max: e.target.value } : x))} className={inputCls} />
+              <label className={labelCls}>Slug (auto from title if empty)</label>
+              <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder={slugify(title) || 'my-listing'} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Unit price (₦)</label>
-              <input type="number" min="0" step="0.01" value={t.price} onChange={(e) => setTiers((arr) => arr.map((x, j) => j === i ? { ...x, price: e.target.value } : x))} className={inputCls} />
+              <label className={labelCls}>SKU</label>
+              <input value={sku} onChange={(e) => setSku(e.target.value)} className={inputCls} />
             </div>
-            <button type="button" onClick={() => setTiers((arr) => arr.filter((_, j) => j !== i))} className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 ring-1 ring-red-200">Remove</button>
+            <div>
+              <label className={labelCls}>Type</label>
+              <select value={listingType} onChange={(e) => setListingType(e.target.value)} className={inputCls}>
+                {TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Status</label>
+              <select value={status} onChange={(e) => setStatus(e.target.value)} className={inputCls}>
+                {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Category</label>
+              <select value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setSubcategoryId(''); }} className={inputCls}>
+                <option value="">— None —</option>
+                {roots.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Subcategory</label>
+              <select value={subcategoryId} onChange={(e) => setSubcategoryId(e.target.value)} className={inputCls} disabled={!categoryId}>
+                <option value="">— None —</option>
+                {subcats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Sort order</label>
+              <input type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className={inputCls} />
+            </div>
           </div>
-        ))}
-      </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Short description</label>
+              <textarea rows={2} value={shortDesc} onChange={(e) => setShortDesc(e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className={labelCls}>Full description</label>
+              <textarea rows={2} value={fullDesc} onChange={(e) => setFullDesc(e.target.value)} className={inputCls} />
+            </div>
+          </div>
+        </div>
+      </details>
 
-      <div className="grid sm:grid-cols-2 gap-3">
-        <div className="rounded-xl bg-card ring-1 ring-line p-4 space-y-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted">Affiliate commission</p>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={commissionEligible} onChange={(e) => setCommissionEligible(e.target.checked)} className="accent-accent" />
-            Eligible for affiliate commission
-          </label>
+      <details open className="rounded-xl bg-card/60 ring-1 ring-line p-4">
+        <summary className={summaryCls}>Pricing &amp; inventory <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">base price, quantity tiers, stock</span></summary>
+        <div className="mt-4 space-y-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className={labelCls}>Base price (₦) *</label>
+              <input type="number" step="0.01" min="0" value={normalPrice} onChange={(e) => setNormalPrice(e.target.value)} required className={inputCls} />
+            </div>
+            <div>
+              <label className={labelCls}>Discounted price (₦)</label>
+              <input type="number" step="0.01" min="0" value={discountedPrice} onChange={(e) => setDiscountedPrice(e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className={labelCls}>Cost (internal)</label>
+              <input type="number" step="0.01" min="0" value={cost} onChange={(e) => setCost(e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className={labelCls}>Stock (empty = unlimited)</label>
+              <input type="number" min="0" value={stock} onChange={(e) => setStock(e.target.value)} className={inputCls} />
+            </div>
+          </div>
+          <div className="rounded-xl bg-paper ring-1 ring-line p-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted">Price tiers (quantity discounts / per-unit pricing)</p>
+              <button type="button" onClick={() => setTiers((t) => [...t, { min: '', max: '', price: '' }])} className={tinyBtn}>+ Add tier</button>
+            </div>
+            {tiers.length === 0 && <p className="text-xs text-muted">No tiers — the base / discounted price applies to every quantity.</p>}
+            {tiers.map((t, i) => (
+              <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
+                <div>
+                  <label className={labelCls}>Min qty</label>
+                  <input type="number" min="1" value={t.min} onChange={(e) => setTiers((arr) => arr.map((x, j) => j === i ? { ...x, min: e.target.value } : x))} className={inputCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Max qty (blank = ∞)</label>
+                  <input type="number" min="1" value={t.max} onChange={(e) => setTiers((arr) => arr.map((x, j) => j === i ? { ...x, max: e.target.value } : x))} className={inputCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Unit price (₦)</label>
+                  <input type="number" min="0" step="0.01" value={t.price} onChange={(e) => setTiers((arr) => arr.map((x, j) => j === i ? { ...x, price: e.target.value } : x))} className={inputCls} />
+                </div>
+                <button type="button" onClick={() => setTiers((arr) => arr.filter((_, j) => j !== i))} className={removeBtn}>Remove</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </details>
+
+      <details open className="rounded-xl bg-card/60 ring-1 ring-line p-4">
+        <summary className={summaryCls}>Media, links &amp; attachments <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">real uploads and URLs</span></summary>
+        <div className="mt-4 grid lg:grid-cols-3 gap-3">
+          <div className={subCard}>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted">Images</p>
+              <button type="button" disabled={uploading !== null} onClick={() => imageInputRef.current?.click()} className={tinyBtn}>
+                {uploading === 'image' ? 'Uploading…' : '+ Upload images'}
+              </button>
+              <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { const files = e.target.files; void handleUpload('image', files).then(() => { if (imageInputRef.current) imageInputRef.current.value = ''; }); }} />
+            </div>
+            {images.length > 0 ? (
+              <div className="grid grid-cols-3 gap-2">
+                {images.map((url, i) => (
+                  <div key={`${url}-${i}`} className="relative group overflow-hidden rounded-lg ring-1 ring-line bg-paper">
+                    <img src={url} alt="" className="h-16 w-full object-cover" />
+                    <button type="button" onClick={() => setImages((arr) => arr.filter((_, j) => j !== i))} className="absolute right-1 top-1 rounded-full bg-black/70 px-1.5 text-[10px] font-bold text-white opacity-90 hover:bg-red-600" aria-label="Remove image">✕</button>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="text-xs text-muted">No images yet.</p>}
+            <div className="flex gap-2">
+              <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="or paste image URL" className={inputCls} />
+              <button type="button" onClick={() => { const v = imageUrl.trim(); if (v) { setImages((arr) => [...arr, v]); setImageUrl(''); } }} className={tinyBtn}>Add</button>
+            </div>
+          </div>
+
+          <div className={subCard}>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted">External links</p>
+              <button type="button" onClick={() => setLinks((arr) => [...arr, { label: '', url: '' }])} className={tinyBtn}>+ Add link</button>
+            </div>
+            {links.length === 0 && <p className="text-xs text-muted">No links yet. Add a label and URL (e.g. live preview, documentation, demo).</p>}
+            {links.map((l, i) => (
+              <div key={i} className="space-y-1.5 rounded-lg bg-paper p-2 ring-1 ring-line">
+                <input value={l.label} onChange={(e) => setLinks((arr) => arr.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} placeholder="Link label" className={inputCls} />
+                <div className="flex gap-2">
+                  <input value={l.url} onChange={(e) => setLinks((arr) => arr.map((x, j) => j === i ? { ...x, url: e.target.value } : x))} placeholder="https://…" className={inputCls} />
+                  <button type="button" onClick={() => setLinks((arr) => arr.filter((_, j) => j !== i))} className={removeBtn}>✕</button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className={subCard}>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-muted">File attachments</p>
+              <button type="button" disabled={uploading !== null} onClick={() => attachmentInputRef.current?.click()} className={tinyBtn}>
+                {uploading === 'attachment' ? 'Uploading…' : '+ Upload files'}
+              </button>
+              <input ref={attachmentInputRef} type="file" multiple className="hidden" onChange={(e) => { const files = e.target.files; void handleUpload('attachment', files).then(() => { if (attachmentInputRef.current) attachmentInputRef.current.value = ''; }); }} />
+            </div>
+            {attachments.length === 0 && <p className="text-xs text-muted">No attachments yet. Upload PDFs, ZIPs, docs, etc.</p>}
+            <ul className="space-y-1.5">
+              {attachments.map((f, i) => (
+                <li key={`${f.url}-${i}`} className="flex items-center gap-2 rounded-lg bg-paper px-2.5 py-2 text-xs ring-1 ring-line">
+                  <a href={f.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-semibold text-accent hover:underline">{f.name}</a>
+                  <button type="button" onClick={() => setAttachments((arr) => arr.filter((_, j) => j !== i))} className="font-bold text-red-600">✕</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </details>
+
+      <details className="rounded-xl bg-card/60 ring-1 ring-line p-4">
+        <summary className={summaryCls}>Add-ons <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">{addons.length} configured</span></summary>
+        <div className="mt-4 space-y-3">
+          <div className="flex justify-end">
+            <button type="button" onClick={() => setAddons((arr) => [...arr, { id: '', title: '', price: '', required: false, commissionable: true }])} className={tinyBtn}>+ Add add-on</button>
+          </div>
+          {addons.length === 0 && <p className="text-xs text-muted">No add-ons yet. Add-ons are optional extras customers can tick at checkout.</p>}
+          {addons.map((a, i) => (
+            <div key={i} className="grid sm:grid-cols-[1.3fr_1fr_auto_auto_auto] gap-2 items-end rounded-lg bg-paper p-3 ring-1 ring-line">
+              <div>
+                <label className={labelCls}>Title *</label>
+                <input value={a.title} onChange={(e) => setAddons((arr) => arr.map((x, j) => j === i ? { ...x, title: e.target.value } : x))} placeholder="e.g. Extra revision" className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Price (₦)</label>
+                <input type="number" min="0" step="0.01" value={a.price} onChange={(e) => setAddons((arr) => arr.map((x, j) => j === i ? { ...x, price: e.target.value } : x))} className={inputCls} />
+              </div>
+              <label className="flex items-center gap-1.5 text-xs font-semibold">
+                <input type="checkbox" checked={a.required} onChange={(e) => setAddons((arr) => arr.map((x, j) => j === i ? { ...x, required: e.target.checked } : x))} className="accent-accent" />
+                Required
+              </label>
+              <label className="flex items-center gap-1.5 text-xs font-semibold">
+                <input type="checkbox" checked={a.commissionable} onChange={(e) => setAddons((arr) => arr.map((x, j) => j === i ? { ...x, commissionable: e.target.checked } : x))} className="accent-accent" />
+                Commissionable
+              </label>
+              <button type="button" onClick={() => setAddons((arr) => arr.filter((_, j) => j !== i))} className={removeBtn}>Remove</button>
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <details open className="rounded-xl bg-card/60 ring-1 ring-line p-4">
+        <summary className={summaryCls}>Custom questions <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">{questions.length} saved with each order</span></summary>
+        <div className="mt-4 space-y-3">
+          <div className="flex justify-end">
+            <button type="button" onClick={() => setQuestions((arr) => [...arr, { key: '', label: '', type: 'text', options: '', required: false }])} className={tinyBtn}>+ Add question</button>
+          </div>
+          {questions.length === 0 && <p className="text-xs text-muted">No custom questions yet. Answers are stored against the order item and shown to the admin.</p>}
+          {questions.map((q, i) => (
+            <div key={i} className="space-y-2 rounded-lg bg-paper p-3 ring-1 ring-line">
+              <div className="grid sm:grid-cols-[1.2fr_1fr_1fr_auto] gap-2 items-end">
+                <div>
+                  <label className={labelCls}>Question label *</label>
+                  <input value={q.label} onChange={(e) => setQuestions((arr) => arr.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} placeholder="e.g. Preferred delivery date" className={inputCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Type</label>
+                  <select value={q.type} onChange={(e) => setQuestions((arr) => arr.map((x, j) => j === i ? { ...x, type: e.target.value } : x))} className={inputCls}>
+                    {QUESTION_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelCls}>Key (auto if blank)</label>
+                  <input value={q.key} onChange={(e) => setQuestions((arr) => arr.map((x, j) => j === i ? { ...x, key: e.target.value } : x))} placeholder={slugify(q.label).replace(/-/g, '_') || 'answer_key'} className={inputCls} />
+                </div>
+                <button type="button" onClick={() => setQuestions((arr) => arr.filter((_, j) => j !== i))} className={removeBtn}>Remove</button>
+              </div>
+              {(q.type === 'select' || q.type === 'radio') && (
+                <div>
+                  <label className={labelCls}>Options (comma or new line separated) *</label>
+                  <input value={q.options} onChange={(e) => setQuestions((arr) => arr.map((x, j) => j === i ? { ...x, options: e.target.value } : x))} placeholder="Option A, Option B, Option C" className={inputCls} />
+                </div>
+              )}
+              <label className="flex items-center gap-2 text-xs font-semibold">
+                <input type="checkbox" checked={q.required} onChange={(e) => setQuestions((arr) => arr.map((x, j) => j === i ? { ...x, required: e.target.checked } : x))} className="accent-accent" />
+                Required before checkout
+              </label>
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <details open className="rounded-xl bg-card/60 ring-1 ring-line p-4">
+        <summary className={summaryCls}>Delivery <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">method, files, link &amp; instructions</span></summary>
+        <div className="mt-4 space-y-3">
+          <div className="grid sm:grid-cols-3 gap-3">
+            <div>
+              <label className={labelCls}>Delivery method</label>
+              <select value={deliveryMethod} onChange={(e) => setDeliveryMethod(e.target.value)} className={inputCls}>
+                {DELIVERY_OPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Access link (optional)</label>
+              <input value={deliveryLink} onChange={(e) => setDeliveryLink(e.target.value)} placeholder="https://…" className={inputCls} />
+            </div>
+            <div className="flex items-end gap-2">
+              <div className="flex-1">
+                <label className={labelCls}>Delivery files</label>
+                <button type="button" disabled={uploading !== null} onClick={() => deliveryInputRef.current?.click()} className={`${tinyBtn} w-full py-2.5`}>
+                  {uploading === 'delivery' ? 'Uploading…' : '+ Upload delivery files'}
+                </button>
+              </div>
+              <input ref={deliveryInputRef} type="file" multiple className="hidden" onChange={(e) => { const files = e.target.files; void handleUpload('delivery', files).then(() => { if (deliveryInputRef.current) deliveryInputRef.current.value = ''; }); }} />
+            </div>
+          </div>
+          {deliveryFiles.length > 0 && (
+            <ul className="space-y-1.5">
+              {deliveryFiles.map((f, i) => (
+                <li key={`${f.url}-${i}`} className="flex items-center gap-2 rounded-lg bg-paper px-2.5 py-2 text-xs ring-1 ring-line">
+                  <a href={f.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-semibold text-accent hover:underline">{f.name}</a>
+                  <button type="button" onClick={() => setDeliveryFiles((arr) => arr.filter((_, j) => j !== i))} className="font-bold text-red-600">✕</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Access expiry (days, optional)</label>
+              <input type="number" min="1" value={expiryDays} onChange={(e) => setExpiryDays(e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className={labelCls}>Max downloads (optional)</label>
+              <input type="number" min="1" value={maxDownloads} onChange={(e) => setMaxDownloads(e.target.value)} className={inputCls} />
+            </div>
+          </div>
           <div>
-            <label className={labelCls}>Commission rate % override (blank = category / default)</label>
-            <input type="number" step="0.01" min="0" max="100" value={commissionRate} onChange={(e) => setCommissionRate(e.target.value)} disabled={!commissionEligible} className={inputCls} />
+            <label className={labelCls}>Instructions (shown after purchase and on order tracking)</label>
+            <textarea rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} className={inputCls} />
           </div>
         </div>
-        <div className="rounded-xl bg-card ring-1 ring-line p-4 space-y-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted">Merchandising</p>
-          <div className="flex flex-wrap gap-4">
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="accent-accent" /> Featured</label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={offer} onChange={(e) => setOffer(e.target.checked)} className="accent-accent" /> Offer</label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showOnRateCard} onChange={(e) => setShowOnRateCard(e.target.checked)} className="accent-accent" /> Show on rate card</label>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
+      </details>
+
+      <details className="rounded-xl bg-card/60 ring-1 ring-line p-4">
+        <summary className={summaryCls}>Affiliate &amp; merchandising <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">commission, offers, rate card</span></summary>
+        <div className="mt-4 grid sm:grid-cols-2 gap-3">
+          <div className={subCard}>
+            <p className="text-xs font-bold uppercase tracking-wider text-muted">Affiliate commission</p>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={commissionEligible} onChange={(e) => setCommissionEligible(e.target.checked)} className="accent-accent" />
+              Eligible for affiliate commission
+            </label>
             <div>
-              <label className={labelCls}>Offer starts</label>
-              <input type="datetime-local" value={offerStart} onChange={(e) => setOfferStart(e.target.value)} className={inputCls} />
+              <label className={labelCls}>Commission rate % override (blank = category / default)</label>
+              <input type="number" step="0.01" min="0" max="100" value={commissionRate} onChange={(e) => setCommissionRate(e.target.value)} disabled={!commissionEligible} className={inputCls} />
+            </div>
+            <p className="text-[11px] text-muted">Hosting &amp; domain listings should stay non-commissionable (0%).</p>
+          </div>
+          <div className={subCard}>
+            <p className="text-xs font-bold uppercase tracking-wider text-muted">Merchandising</p>
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="accent-accent" /> Featured</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={offer} onChange={(e) => setOffer(e.target.checked)} className="accent-accent" /> Offer</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showOnRateCard} onChange={(e) => setShowOnRateCard(e.target.checked)} className="accent-accent" /> Show on rate card</label>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className={labelCls}>Offer starts</label>
+                <input type="datetime-local" value={offerStart} onChange={(e) => setOfferStart(e.target.value)} className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Offer ends</label>
+                <input type="datetime-local" value={offerEnd} onChange={(e) => setOfferEnd(e.target.value)} className={inputCls} />
+              </div>
             </div>
             <div>
-              <label className={labelCls}>Offer ends</label>
-              <input type="datetime-local" value={offerEnd} onChange={(e) => setOfferEnd(e.target.value)} className={inputCls} />
+              <label className={labelCls}>Rate card note</label>
+              <input value={rateCardNote} onChange={(e) => setRateCardNote(e.target.value)} placeholder="e.g. per page, per month…" className={inputCls} />
             </div>
           </div>
-          <div>
-            <label className={labelCls}>Rate card note</label>
-            <input value={rateCardNote} onChange={(e) => setRateCardNote(e.target.value)} placeholder="e.g. per page, per month…" className={inputCls} />
-          </div>
         </div>
-      </div>
-
-      <div className="grid sm:grid-cols-3 gap-3">
-        <div>
-          <label className={labelCls}>Image URLs (one per line)</label>
-          <textarea rows={4} value={imagesText} onChange={(e) => setImagesText(e.target.value)} className={`${inputCls} font-mono text-xs`} />
-        </div>
-        <div>
-          <label className={labelCls}>Add-ons JSON (field: commissionable)</label>
-          <textarea rows={4} value={addonsJson} onChange={(e) => setAddonsJson(e.target.value)} className={`${inputCls} font-mono text-xs`} />
-        </div>
-        <div>
-          <label className={labelCls}>Delivery config JSON</label>
-          <textarea rows={4} value={deliveryConfigJson} onChange={(e) => setDeliveryConfigJson(e.target.value)} className={`${inputCls} font-mono text-xs`} />
-        </div>
-      </div>
-
-      <div>
-        <label className={labelCls}>Instructions (shown after purchase)</label>
-        <textarea rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} className={inputCls} />
-      </div>
+      </details>
 
       {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700 ring-1 ring-red-200">{error}</p>}
 
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="rounded-lg bg-card px-4 py-2 text-sm font-semibold ring-1 ring-line">Cancel</button>
-        <button type="submit" disabled={busy} className="rounded-lg bg-accent px-5 py-2 text-sm font-bold text-white disabled:opacity-50">
+        <button type="submit" disabled={busy || uploading !== null} className="rounded-lg bg-accent px-5 py-2 text-sm font-bold text-white disabled:opacity-50">
           {busy ? 'Saving…' : listing ? 'Save changes' : 'Create listing'}
         </button>
       </div>
@@ -1175,6 +1475,16 @@ function OrderRows({
   };
 
   const items = Array.isArray(order.items) ? order.items : [];
+  const displayValue = (v: unknown): string => {
+    if (v == null) return '';
+    if (typeof v === 'string') return v;
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    try { return JSON.stringify(v); } catch { return String(v); }
+  };
+  const customerEntries = Object.entries(order.customer_data ?? {}).filter(([, v]) => displayValue(v).trim());
+  const itemEntries = items
+    .map((it, idx) => ({ idx, title: it.title ?? `Item ${idx + 1}`, entries: Object.entries(it.custom_data ?? {}).filter(([, v]) => displayValue(v).trim()) }))
+    .filter((it) => it.entries.length > 0);
 
   return (
     <>
@@ -1204,6 +1514,39 @@ function OrderRows({
       {open && (
         <tr className="bg-paper/50">
           <td colSpan={8} className="px-4 py-4 border-t border-line">
+            {(customerEntries.length > 0 || itemEntries.length > 0) && (
+              <div className="mb-4 rounded-xl bg-card p-4 ring-1 ring-line space-y-3">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted">Customer answers &amp; requirements</p>
+                {customerEntries.length > 0 && (
+                  <div className="space-y-1 text-sm">
+                    {customerEntries.map(([k, v]) => (
+                      <p key={k} className="break-words"><span className="font-semibold text-ink">{k.replace(/_/g, ' ')}:</span> <span className="text-muted whitespace-pre-wrap">{displayValue(v)}</span></p>
+                    ))}
+                  </div>
+                )}
+                {itemEntries.map((it) => (
+                  <div key={it.idx} className="rounded-lg bg-paper p-3 ring-1 ring-line">
+                    <p className="text-xs font-bold text-ink mb-1.5">{it.title}</p>
+                    <div className="space-y-1 text-sm">
+                      {it.entries.map(([k, v]) => {
+                        const text = displayValue(v);
+                        const isLink = /^(https?:\/\/|\/api\/image\/)/.test(text);
+                        return (
+                          <p key={k} className="break-words">
+                            <span className="font-semibold text-ink">{k.replace(/_/g, ' ')}:</span>{' '}
+                            {isLink ? (
+                              <a href={text} target="_blank" rel="noopener noreferrer" className="text-accent underline break-all">{text}</a>
+                            ) : (
+                              <span className="text-muted whitespace-pre-wrap">{text}</span>
+                            )}
+                          </p>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="grid lg:grid-cols-3 gap-4">
               <div className="space-y-3">
                 <div>

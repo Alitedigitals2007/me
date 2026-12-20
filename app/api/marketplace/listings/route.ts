@@ -4,6 +4,7 @@ import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
 import { getAdmin } from '@/lib/admin-auth';
 import { getListings, getListing, getFeaturedListings, getOfferListings, getCategories } from '@/lib/marketplace';
+import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons } from '@/lib/marketplace-input';
 
 export async function GET(request: NextRequest) {
   try {
@@ -84,6 +85,7 @@ function slugify(input: string): string {
     .slice(0, 90);
 }
 
+
 export async function POST(request: NextRequest) {
   try {
     if (!(await getAdmin())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -117,15 +119,21 @@ export async function POST(request: NextRequest) {
           .filter((t: { min: number; price: number }) => Number.isFinite(t.min) && t.min > 0 && Number.isFinite(t.price) && t.price >= 0)
       : [];
 
+    const images = cleanListingStrings(body.images);
+    const attachments = cleanAttachments(body.attachments);
+    const links = cleanLinks(body.links);
+    const requiredFields = cleanQuestions(body.required_fields);
+    const addons = cleanAddons(body.addons);
+
     const { rows } = await getPool().query(
       `INSERT INTO marketplace_listings
         (title, slug, category_id, subcategory_id, short_description, full_description, images,
          listing_type, normal_price, discounted_price, cost, quantity_settings, stock, addons,
-         required_fields, instructions, delivery_method, delivery_config, featured, offer,
+         required_fields, attachments, links, instructions, delivery_method, delivery_config, featured, offer,
          offer_starts_at, offer_ends_at, commission_eligible, commission_rate, status, sort_order,
          sku, price_tiers, show_on_rate_card, rate_card_note, published_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12::jsonb,$13,$14::jsonb,$15::jsonb,$16,$17,$18::jsonb,
-               $19,$20,$21,$22,$23,$24,$25,$26,$27,$28::jsonb,$29,$30, CASE WHEN $25='published' THEN now() ELSE NULL END)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$18,$19,$20::jsonb,
+               $21,$22,$23,$24,$25,$26,$27,$28,$29,$30::jsonb,$31,$32, CASE WHEN $27='published' THEN now() ELSE NULL END)
        RETURNING *`,
       [
         title,
@@ -134,15 +142,17 @@ export async function POST(request: NextRequest) {
         body.subcategory_id ? Number(body.subcategory_id) : null,
         String(body.short_description ?? ''),
         String(body.full_description ?? ''),
-        JSON.stringify(Array.isArray(body.images) ? body.images : []),
+        images,
         ['digital','service','physical','course','advertising','package','other'].includes(body.listing_type) ? body.listing_type : 'digital',
         normalPrice,
         discounted,
         cost,
         JSON.stringify(body.quantity_settings ?? { min: 1, max: null, step: 1 }),
         stock,
-        JSON.stringify(Array.isArray(body.addons) ? body.addons : []),
-        JSON.stringify(Array.isArray(body.required_fields) ? body.required_fields : []),
+        JSON.stringify(addons),
+        JSON.stringify(requiredFields),
+        JSON.stringify(attachments),
+        JSON.stringify(links),
         String(body.instructions ?? ''),
         ['link', 'file', 'external', 'manual'].includes(body.delivery_method) ? body.delivery_method : 'manual',
         JSON.stringify(body.delivery_config ?? {}),

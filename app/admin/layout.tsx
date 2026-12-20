@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation';
-import DashboardShell from '@/components/app/DashboardShell';
-import { NAV } from '@/components/admin/AdminNav';
+import AdminShell from '@/components/admin/AdminShell';
 import { readSession } from '@/lib/session';
+
+export const dynamic = 'force-dynamic';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await readSession();
@@ -10,19 +11,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const displayName = user.username || user.email || 'Admin';
 
   return (
-    <DashboardShell
-      brandTitle="Admin."
-      brandCaption="Control center"
-      brandHref="/admin"
-      userName={displayName}
-      userRole={user.role || 'admin'}
-      navItems={NAV}
-      exactHref="/admin"
-      viewSite={{ href: '/', label: '🌍 View site' }}
-      logoutApi="/api/admin/logout"
-      logoutRedirect="/login"
-    >
+    <AdminShell user={{ name: displayName, role: user.role || 'admin' }}>
       {children}
-    </DashboardShell>
+    </AdminShell>
   );
 }

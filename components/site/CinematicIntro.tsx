@@ -123,7 +123,7 @@ export default function CinematicIntro({ siteName, tagline }: { siteName: string
               SYSTEM ONLINE
             </p>
             <p className="absolute bottom-9 left-10 font-mono text-[10px] sm:text-xs text-accent/90 tracking-widest animate-intro-hud">
-              &gt; ACADEMY ONLINE
+              &gt; MARKETPLACE ONLINE
             </p>
 
             <div className="absolute inset-0 grid grid-rows-[1fr_auto_1fr]">

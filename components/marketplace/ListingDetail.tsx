@@ -13,12 +13,14 @@ interface ListingDetailProps {
 
 export default function ListingDetail({ listing, related }: ListingDetailProps) {
   const [quantity, setQuantity] = useState(1);
+  const [activeImage, setActiveImage] = useState(0);
   const [selectedAddons, setSelectedAddons] = useState<string[]>(() =>
     (listing.addons ?? []).filter((a) => a.required).map((a) => a.id)
   );
   const [customFields, setCustomFields] = useState<Record<string, string>>({});
   const [cartMessage, setCartMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
 
   const priceTiers = [...(Array.isArray(listing.price_tiers) ? listing.price_tiers : [])].sort((a, b) => Number(a.min) - Number(b.min));
   const basePrice = listing.discounted_price ?? listing.normal_price;
@@ -58,6 +60,25 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
 
   const handleCustomFieldChange = (key: string, value: string) => {
     setCustomFields((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleQuestionFile = async (key: string, fileList: FileList | null) => {
+    const file = fileList?.[0];
+    if (!file) return;
+    setUploadingField(key);
+    setCartMessage(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/marketplace/upload', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      setCustomFields((prev) => ({ ...prev, [key]: String(data.url) }));
+    } catch (err) {
+      setCartMessage({ type: 'error', text: err instanceof Error ? err.message : 'Upload failed' });
+    } finally {
+      setUploadingField(null);
+    }
   };
 
   const calculateTotal = () => {
@@ -211,8 +232,8 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
             {listing.images.length > 0 ? (
               <>
                 <img
-                  src={listing.images[0]}
-                  alt={listing.title}
+                  src={listing.images[activeImage] ?? listing.images[0]}
+                  alt={`${listing.title} — image ${Math.min(activeImage + 1, listing.images.length)}`}
                   className="w-full aspect-[16/10] object-cover"
                 />
                 {listing.images.length > 1 && (
@@ -220,10 +241,13 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                     {listing.images.map((img, i) => (
                       <button
                         key={i}
-                        className={`w-2 h-2 rounded-full transition-all ${
-                          i === 0 ? 'bg-amber-500 w-6' : 'bg-white/50 hover:bg-white'
+                        type="button"
+                        onClick={() => setActiveImage(i)}
+                        className={`h-2 rounded-full transition-all ${
+                          i === activeImage ? 'bg-amber-500 w-6' : 'bg-white/70 hover:bg-white w-2'
                         }`}
                         aria-label={`View image ${i + 1}`}
+                        aria-pressed={i === activeImage}
                       />
                     ))}
                   </div>
@@ -293,6 +317,47 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
           {listing.full_description && (
             <div className="prose prose-amber max-w-none">
               <div className="whitespace-pre-wrap">{listing.full_description}</div>
+            </div>
+          )}
+
+          {/* Links & attachments */}
+          {((listing.links && listing.links.length > 0) || (listing.attachments && listing.attachments.length > 0)) && (
+            <div className="rounded-xl bg-white p-6 ring-1 ring-amber-100 space-y-4">
+              <h3 className="font-display font-bold text-lg flex items-center gap-2">
+                <span className="text-amber-600">🔗</span> Links &amp; resources
+              </h3>
+              {listing.links && listing.links.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {listing.links.map((l) => (
+                    <a
+                      key={`${l.url}-${l.label}`}
+                      href={l.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100 transition-colors"
+                    >
+                      {l.label} <span aria-hidden>↗</span>
+                    </a>
+                  ))}
+                </div>
+              )}
+              {listing.attachments && listing.attachments.length > 0 && (
+                <ul className="space-y-2">
+                  {listing.attachments.map((a) => (
+                    <li key={`${a.url}-${a.name}`}>
+                      <a
+                        href={a.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between gap-3 rounded-lg bg-amber-50/60 px-4 py-2.5 text-sm font-semibold text-ink ring-1 ring-amber-100 hover:ring-amber-300 transition-all"
+                      >
+                        <span className="min-w-0 truncate">📎 {a.name}</span>
+                        <span className="shrink-0 text-xs font-bold text-amber-700">Download</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 
@@ -478,43 +543,92 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
               {!!listing.required_fields?.length && (
                 <div className="border-t border-amber-100 pt-4 space-y-3">
                   <h4 className="font-semibold text-ink">Required Information</h4>
-                  {listing.required_fields.map((field) => (
-                    <div key={field.key}>
-                      <label className="block text-sm font-medium text-ink mb-1">
-                        {field.label} {field.required && <span className="text-amber-500">*</span>}
-                      </label>
-                      {field.type === 'select' && field.options ? (
-                        <select
-                          value={customFields[field.key] || ''}
-                          onChange={(e) => handleCustomFieldChange(field.key, e.target.value)}
-                          required={field.required}
-                          className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
-                        >
-                          <option value="">Select…</option>
-                          {field.options.map((opt) => (
-                            <option key={opt} value={opt}>{opt}</option>
-                          ))}
-                        </select>
-                      ) : field.type === 'textarea' ? (
-                        <textarea
-                          value={customFields[field.key] || ''}
-                          onChange={(e) => handleCustomFieldChange(field.key, e.target.value)}
-                          required={field.required}
-                          rows={3}
-                          className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
-                        />
-                      ) : (
-                        <input
-                          type={field.type}
-                          value={customFields[field.key] || ''}
-                          onChange={(e) => handleCustomFieldChange(field.key, e.target.value)}
-                          required={field.required}
-                          placeholder={field.label}
-                          className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
-                        />
-                      )}
-                    </div>
-                  ))}
+                  {listing.required_fields.map((field) => {
+                    const value = customFields[field.key] || '';
+                    const baseInput = "w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400";
+                    return (
+                      <div key={field.key}>
+                        <label className="block text-sm font-medium text-ink mb-1">
+                          {field.label} {field.required && <span className="text-amber-500">*</span>}
+                        </label>
+                        {field.type === 'select' && field.options ? (
+                          <select
+                            value={value}
+                            onChange={(e) => handleCustomFieldChange(field.key, e.target.value)}
+                            required={field.required}
+                            className={baseInput}
+                          >
+                            <option value="">Select…</option>
+                            {field.options.map((opt) => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
+                        ) : field.type === 'radio' && field.options ? (
+                          <div className="space-y-1.5" role="radiogroup" aria-label={field.label}>
+                            {field.options.map((opt) => (
+                              <label key={opt} className="flex items-center gap-2 rounded-lg bg-amber-50/50 px-3 py-2 text-sm ring-1 ring-amber-100 cursor-pointer">
+                                <input
+                                  type="radio"
+                                  name={field.key}
+                                  value={opt}
+                                  checked={value === opt}
+                                  onChange={() => handleCustomFieldChange(field.key, opt)}
+                                  required={field.required}
+                                  className="accent-amber-500"
+                                />
+                                {opt}
+                              </label>
+                            ))}
+                          </div>
+                        ) : field.type === 'checkbox' ? (
+                          <label className="flex items-center gap-2 rounded-lg bg-amber-50/50 px-3 py-2 text-sm ring-1 ring-amber-100 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={value === 'Yes'}
+                              onChange={(e) => handleCustomFieldChange(field.key, e.target.checked ? 'Yes' : '')}
+                              required={field.required}
+                              className="accent-amber-500"
+                            />
+                            {field.label}
+                          </label>
+                        ) : field.type === 'textarea' ? (
+                          <textarea
+                            value={value}
+                            onChange={(e) => handleCustomFieldChange(field.key, e.target.value)}
+                            required={field.required}
+                            rows={3}
+                            className={baseInput}
+                          />
+                        ) : field.type === 'file' ? (
+                          <div className="space-y-1.5">
+                            <input
+                              type="file"
+                              required={field.required && !value}
+                              disabled={uploadingField === field.key}
+                              onChange={(e) => { const files = e.target.files; void handleQuestionFile(field.key, files); }}
+                              className="block w-full text-xs text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-amber-100 file:px-3 file:py-2 file:text-xs file:font-bold file:text-amber-800"
+                            />
+                            {uploadingField === field.key && <p className="text-xs text-amber-700">Uploading…</p>}
+                            {value && (
+                              <p className="flex items-center gap-2 text-xs text-emerald-700">
+                                ✓ Uploaded
+                                <a href={value} target="_blank" rel="noreferrer" className="font-semibold underline">View file</a>
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <input
+                            type={field.type === 'phone' ? 'tel' : field.type === 'date' ? 'date' : field.type === 'number' ? 'number' : field.type === 'email' ? 'email' : 'text'}
+                            value={value}
+                            onChange={(e) => handleCustomFieldChange(field.key, e.target.value)}
+                            required={field.required}
+                            placeholder={field.type === 'date' ? '' : field.label}
+                            className={baseInput}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 

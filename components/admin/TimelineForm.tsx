@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { EducationItem, RoleItem, Course } from '@/lib/types';
+import type { EducationItem, RoleItem } from '@/lib/types';
 
 export interface TimelineField {
   name: string;
@@ -16,9 +16,9 @@ export default function TimelineForm({
   editing,
   onDone
 }: {
-  table: 'education' | 'roles' | 'courses';
+  table: 'education' | 'roles';
   fields: TimelineField[];
-  editing?: EducationItem | RoleItem | Course | null;
+  editing?: EducationItem | RoleItem | null;
   onDone: () => void;
 }) {
   const [busy, setBusy] = useState(false);

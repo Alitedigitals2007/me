@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import getPool from '@/lib/db';
 import { createSession, destroySession } from '@/lib/session';
-import { ensureAcademySchema } from '@/lib/academy-schema';
-import { createStudentSession, destroyStudentSession } from '@/lib/student-session';
+import { ensureAffiliateSchema } from '@/lib/affiliate-schema';
+import {
+  createAffiliateSession,
+  destroyAffiliateSession,
+} from '@/lib/affiliate-session';
 import { ensureWriterSchema } from '@/lib/writer-schema';
 import { createWriterSession, destroyWriterSession } from '@/lib/writer-session';
 import { rateLimit, clientIp } from '@/lib/rate-limit';
@@ -12,8 +15,8 @@ export const runtime = 'nodejs';
 
 const REDIRECTS = {
   admin: '/admin',
-  student: '/dashboard',
-  writer: '/writer/dashboard'
+  affiliate: '/affiliates/dashboard',
+  writer: '/writer/dashboard',
 } as const;
 
 export async function POST(req: NextRequest) {
@@ -29,30 +32,35 @@ export async function POST(req: NextRequest) {
     }
 
     const lower = id.toLowerCase();
-    await Promise.all([ensureAcademySchema(), ensureWriterSchema()]);
+    await Promise.all([ensureAffiliateSchema(), ensureWriterSchema()]);
     const pool = getPool();
 
-    const [admins, students, writers] = await Promise.all([
+    const [admins, affiliates, writers] = await Promise.all([
       pool.query('SELECT * FROM users WHERE LOWER(username) = $1 OR LOWER(email) = $1', [lower]),
-      pool.query('SELECT * FROM students WHERE LOWER(email) = $1', [lower]),
+      pool.query('SELECT * FROM affiliates WHERE LOWER(email) = $1', [lower]),
       pool.query('SELECT * FROM writer_users WHERE LOWER(email) = $1', [lower])
     ]);
 
     for (const user of admins.rows) {
       if (!(await bcrypt.compare(String(password), user.password_hash))) continue;
-      await Promise.all([destroyStudentSession(), destroyWriterSession()]);
+      await Promise.all([destroyAffiliateSession(), destroyWriterSession()]);
       await createSession({ id: user.id, email: user.email, username: user.username, role: user.role });
       return NextResponse.json({ ok: true, role: 'admin', redirect: REDIRECTS.admin });
     }
 
-    for (const student of students.rows) {
-      if (!(await bcrypt.compare(String(password), student.password_hash))) continue;
-      if (student.status !== 'active') {
-        return NextResponse.json({ error: 'This account is disabled. Contact support.' }, { status: 403 });
+    for (const affiliate of affiliates.rows) {
+      if (!(await bcrypt.compare(String(password), affiliate.password_hash))) continue;
+      if (affiliate.status !== 'active') {
+        return NextResponse.json({ error: 'This affiliate account is not active. Contact support.' }, { status: 403 });
       }
       await Promise.all([destroySession(), destroyWriterSession()]);
-      await createStudentSession({ id: student.id, name: student.name, email: student.email });
-      return NextResponse.json({ ok: true, role: 'student', redirect: REDIRECTS.student });
+      await createAffiliateSession({
+        id: affiliate.id,
+        name: affiliate.name,
+        email: affiliate.email,
+        referral_code: affiliate.referral_code,
+      });
+      return NextResponse.json({ ok: true, role: 'affiliate', redirect: REDIRECTS.affiliate });
     }
 
     for (const writer of writers.rows) {
@@ -66,7 +74,7 @@ export async function POST(req: NextRequest) {
       if (writer.status !== 'approved') {
         return NextResponse.json({ error: 'This account is not active. Contact support.' }, { status: 403 });
       }
-      await Promise.all([destroySession(), destroyStudentSession()]);
+      await Promise.all([destroySession(), destroyAffiliateSession()]);
       await createWriterSession({ id: writer.id, name: writer.name, email: writer.email });
       return NextResponse.json({ ok: true, role: 'writer', redirect: REDIRECTS.writer });
     }

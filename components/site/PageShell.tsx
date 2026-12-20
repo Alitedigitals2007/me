@@ -14,7 +14,7 @@ interface AppItem {
 const APPS: AppItem[] = [
   { href: '/portfolio', label: 'Portfolio', icon: '💼' },
   { href: '/blog', label: 'Blog', icon: '📝' },
-  { href: '/academy', label: 'Academy', icon: '🎓' },
+  { href: '/rate-card', label: 'Rate Card', icon: '📋' },
   { href: '/marketplace', label: 'Marketplace', icon: '🛍️' },
   { href: '/stories', label: 'Stories', icon: '📖' },
   { href: '/advertise', label: 'Advertise', icon: '📢' },

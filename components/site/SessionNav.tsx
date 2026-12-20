@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-type Session = { kind: 'student' | 'admin' | 'writer'; name: string } | null;
+type Session = { kind: 'affiliate' | 'admin' | 'writer'; name: string } | null;
 
 export default function SessionNav() {
   const pathname = usePathname();
@@ -15,14 +15,14 @@ export default function SessionNav() {
     let alive = true;
     (async () => {
       try {
-        const [s, a, w] = await Promise.all([
-          fetch('/api/student/me').then((r) => r.json()),
+        const [a, af, w] = await Promise.all([
           fetch('/api/admin/me').then((r) => r.json()),
+          fetch('/api/affiliates/me').then((r) => r.json()),
           fetch('/api/writer/me').then((r) => r.json())
         ]);
         if (!alive) return;
         if (a?.admin) setSession({ kind: 'admin', name: a.admin.username });
-        else if (s?.student) setSession({ kind: 'student', name: s.student.name });
+        else if (af?.affiliate) setSession({ kind: 'affiliate', name: af.affiliate.name });
         else if (w?.writer) setSession({ kind: 'writer', name: w.writer.name });
         else setSession(null);
       } catch {
@@ -39,7 +39,7 @@ export default function SessionNav() {
     setBusy(true);
     try {
       if (session.kind === 'admin') await fetch('/api/admin/logout', { method: 'POST' });
-      else if (session.kind === 'student') await fetch('/api/student/logout', { method: 'POST' });
+      else if (session.kind === 'affiliate') await fetch('/api/affiliates/logout', { method: 'POST' });
       else if (session.kind === 'writer') await fetch('/api/writer/logout', { method: 'POST' });
     } catch {
       // ignore
@@ -62,7 +62,7 @@ export default function SessionNav() {
           href="/login?mode=signup"
           className="inline-flex items-center rounded-full bg-gradient-cta text-white text-sm font-semibold px-3.5 sm:px-4 py-2 shadow-[0_8px_24px_rgba(79,70,229,0.3)] hover:-translate-y-0.5 transition-all"
         >
-          Sign up
+          Register
         </Link>
       </div>
     );
@@ -70,7 +70,7 @@ export default function SessionNav() {
 
   const routes = {
     admin: { href: '/admin', label: 'Admin' },
-    student: { href: '/dashboard', label: 'Dashboard' },
+    affiliate: { href: '/affiliates/dashboard', label: 'Affiliate' },
     writer: { href: '/writer/dashboard', label: 'Writer' }
   };
   const route = routes[session.kind];

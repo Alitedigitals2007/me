@@ -73,17 +73,6 @@ export interface RoleItem {
   order_index: number;
 }
 
-export interface Course {
-  id: number;
-  title: string;
-  description: string;
-  link: string;
-  price: string;
-  is_own_product: boolean;
-  image_url: string;
-  order_index: number;
-}
-
 export interface BlogPost {
   id: number;
   title: string;
@@ -329,6 +318,8 @@ export interface MarketplaceListing {
   stock: number | null;
   addons: MarketplaceAddon[];
   required_fields: MarketplaceRequiredField[];
+  attachments?: MarketplaceAttachment[];
+  links?: MarketplaceLink[];
   instructions: string;
   delivery_method: DeliveryMethod;
   delivery_config: Record<string, unknown>;
@@ -367,11 +358,23 @@ export interface MarketplaceAddon {
   commissionable?: boolean;
 }
 
+export interface MarketplaceAttachment {
+  name: string;
+  url: string;
+  size?: number;
+  type?: string;
+}
+
+export interface MarketplaceLink {
+  label: string;
+  url: string;
+}
+
 export interface MarketplaceRequiredField {
   key: string;
   label: string;
-  type: 'text' | 'textarea' | 'file' | 'select' | 'email' | 'phone';
-  options?: string[]; // for select type
+  type: 'text' | 'textarea' | 'number' | 'email' | 'phone' | 'select' | 'radio' | 'checkbox' | 'date' | 'file';
+  options?: string[]; // for select/radio
   required: boolean;
 }
 

@@ -6,9 +6,6 @@ import { usePathname } from 'next/navigation';
 export const NAV = [
   { href: '/admin', label: 'Dashboard', icon: '🏠' },
   { href: '/admin/analytics', label: 'Analytics', icon: '📊' },
-  { href: '/admin/submissions', label: 'Submissions', icon: '📝' },
-  { href: '/admin/students', label: 'Students', icon: '👥' },
-  { href: '/admin/certificates', label: 'Course Certificates', icon: '🎓' },
   { href: '/admin/messages', label: 'Messages', icon: '💬' },
   { href: '/admin/events', label: 'Events', icon: '📅' },
   { href: '/admin/ads', label: 'Ads', icon: '📣' },
@@ -41,20 +38,24 @@ export const NAV_GROUPS: { label: string; items: { href: string; label: string; 
     items: ['/admin', '/admin/analytics'].map(navItem)
   },
   {
-    label: 'Learning',
-    items: ['/admin/submissions', '/admin/students', '/admin/certificates'].map(navItem)
+    label: 'Marketplace',
+    items: ['/admin/marketplace', '/admin/rate-card', '/admin/offers', '/admin/coupons', '/admin/delivery', '/admin/customers'].map(navItem)
   },
   {
-    label: 'People',
-    items: ['/admin/customers', '/admin/messages'].map(navItem)
+    label: 'Orders & payments',
+    items: ['/admin/payments', '/admin/reports'].map(navItem)
   },
   {
-    label: 'Business',
-    items: ['/admin/events', '/admin/ads', '/admin/marketplace', '/admin/notifications', '/admin/rate-card', '/admin/offers', '/admin/delivery', '/admin/affiliates', '/admin/coupons', '/admin/payments', '/admin/reports'].map(navItem)
+    label: 'Affiliates',
+    items: ['/admin/affiliates'].map(navItem)
   },
   {
     label: 'Content',
     items: ['/admin/blog', '/admin/writers', '/admin/stories', '/admin/projects', '/admin/education', '/admin/certifications'].map(navItem)
+  },
+  {
+    label: 'Engagement',
+    items: ['/admin/messages', '/admin/events', '/admin/ads', '/admin/notifications'].map(navItem)
   },
   {
     label: 'System',

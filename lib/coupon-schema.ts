@@ -1,5 +1,4 @@
 import getPool from './db';
-import { ensureAcademySchema } from './academy-schema';
 
 export const COUPON_DDL = `
 CREATE TABLE IF NOT EXISTS coupons (
@@ -10,7 +9,6 @@ CREATE TABLE IF NOT EXISTS coupons (
   discount_value NUMERIC(12,2) NOT NULL DEFAULT 0,
   max_discount NUMERIC(12,2) NOT NULL DEFAULT 0,
   applies_to TEXT NOT NULL DEFAULT 'all',
-  course_id INT REFERENCES courses(id) ON DELETE CASCADE,
   listing_id INT REFERENCES marketplace_listings(id) ON DELETE CASCADE,
   starts_at TIMESTAMPTZ,
   expires_at TIMESTAMPTZ,
@@ -27,7 +25,6 @@ ALTER TABLE coupons ADD COLUMN IF NOT EXISTS discount_type TEXT NOT NULL DEFAULT
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS discount_value NUMERIC(12,2) NOT NULL DEFAULT 0;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS max_discount NUMERIC(12,2) NOT NULL DEFAULT 0;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS applies_to TEXT NOT NULL DEFAULT 'all';
-ALTER TABLE coupons ADD COLUMN IF NOT EXISTS course_id INT REFERENCES courses(id) ON DELETE CASCADE;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS listing_id INT REFERENCES marketplace_listings(id) ON DELETE CASCADE;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
@@ -43,9 +40,7 @@ CREATE TABLE IF NOT EXISTS coupon_redemptions (
   id SERIAL PRIMARY KEY,
   coupon_id INT NOT NULL REFERENCES coupons(id) ON DELETE CASCADE,
   context TEXT NOT NULL,
-  course_id INT,
   listing_id INT,
-  student_id INT,
   email TEXT NOT NULL DEFAULT '',
   amount_before NUMERIC(12,2) NOT NULL DEFAULT 0,
   discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -57,7 +52,6 @@ CREATE TABLE IF NOT EXISTS coupon_redemptions (
 
 CREATE INDEX IF NOT EXISTS coupon_redemptions_coupon_idx ON coupon_redemptions (coupon_id);
 CREATE INDEX IF NOT EXISTS coupon_redemptions_ref_idx ON coupon_redemptions (payment_ref);
-CREATE INDEX IF NOT EXISTS coupon_redemptions_student_idx ON coupon_redemptions (student_id);
 CREATE INDEX IF NOT EXISTS coupon_redemptions_email_idx ON coupon_redemptions (LOWER(email));
 
 ALTER TABLE marketplace_purchases ADD COLUMN IF NOT EXISTS original_amount NUMERIC(12,2) NOT NULL DEFAULT 0;
@@ -75,7 +69,7 @@ async function schemaReady(): Promise<boolean> {
     );
     if (!rows[0]?.coupons || !rows[0]?.redemptions) return false;
     await getPool().query(
-      `SELECT code, description, discount_type, discount_value, max_discount, applies_to, course_id,
+      `SELECT code, description, discount_type, discount_value, max_discount, applies_to,
               listing_id, starts_at, expires_at, max_uses, used_count, max_uses_per_customer,
               min_order, is_active FROM coupons LIMIT 0`
     );
@@ -89,7 +83,6 @@ async function schemaReady(): Promise<boolean> {
 export async function ensureCouponSchema(): Promise<void> {
   if (ensured) return;
   try {
-    await ensureAcademySchema();
     const statements = COUPON_DDL.split(';')
       .map((s) => s.trim())
       .filter(Boolean)

@@ -3,7 +3,7 @@ import { SignJWT, jwtVerify } from 'jose';
 
 const ADMIN_COOKIE = 'alite_session';
 const WRITER_COOKIE = 'alite_writer';
-const STUDENT_COOKIE = 'alite_student';
+const AFFILIATE_COOKIE = 'alite_affiliate';
 const ADMIN_MAX_AGE = 30 * 60; // 30 minutes
 const WRITER_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
@@ -25,8 +25,8 @@ interface WriterPayload {
   iat?: number;
 }
 
-interface StudentPayload {
-  student?: { id: number; email: string; name: string };
+interface AffiliatePayload {
+  affiliate?: { id: number; email: string; name: string; referral_code: string };
   exp?: number;
   iat?: number;
 }
@@ -75,19 +75,19 @@ export async function middleware(req: NextRequest) {
     return res;
   }
 
-  const [adminPayload, writerPayload, studentPayload] = await Promise.all([
+  const [adminPayload, writerPayload, affiliatePayload] = await Promise.all([
     verifyToken<AdminPayload>(req.cookies.get(ADMIN_COOKIE)?.value),
     verifyToken<WriterPayload>(req.cookies.get(WRITER_COOKIE)?.value),
-    verifyToken<StudentPayload>(req.cookies.get(STUDENT_COOKIE)?.value)
+    verifyToken<AffiliatePayload>(req.cookies.get(AFFILIATE_COOKIE)?.value)
   ]);
   const hasAdminSession = !!adminPayload?.user;
   const hasWriterSession = !!writerPayload?.writer;
-  const hasStudentSession = !!studentPayload?.student;
+  const hasAffiliateSession = !!affiliatePayload?.affiliate;
 
   // Unified auth page: signed-in visitors go straight to their dashboard.
   if (pathname === '/login') {
     if (hasAdminSession) return NextResponse.redirect(new URL('/admin', req.url));
-    if (hasStudentSession) return NextResponse.redirect(new URL('/dashboard', req.url));
+    if (hasAffiliateSession) return NextResponse.redirect(new URL('/affiliates/dashboard', req.url));
     if (hasWriterSession) return NextResponse.redirect(new URL('/writer/dashboard', req.url));
     return NextResponse.next();
   }
@@ -135,21 +135,22 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(login);
   }
 
-  if (pathname === '/academy/login' || pathname === '/academy/signup') {
-    if (hasStudentSession) return NextResponse.redirect(new URL('/dashboard', req.url));
-    const login = new URL('/login', req.url);
-    login.searchParams.set('role', 'student');
-    login.searchParams.set('mode', pathname === '/academy/signup' ? 'signup' : 'login');
-    if (req.nextUrl.searchParams.get('next')) {
-      login.searchParams.set('next', req.nextUrl.searchParams.get('next')!);
+  // Affiliate dashboard
+  if (pathname.startsWith('/affiliates/dashboard')) {
+    if (!hasAffiliateSession) {
+      const login = new URL('/login', req.url);
+      login.searchParams.set('role', 'affiliate');
+      login.searchParams.set('next', pathname);
+      return NextResponse.redirect(login);
     }
-    return NextResponse.redirect(login);
+    return NextResponse.next();
   }
 
   // Writer routes
   if (pathname.startsWith('/writer')) {
     if (!hasWriterSession) {
-      const login = new URL('/writer/login', req.url);
+      const login = new URL('/login', req.url);
+      login.searchParams.set('role', 'writer');
       login.searchParams.set('next', pathname);
       return NextResponse.redirect(login);
     }

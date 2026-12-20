@@ -3,6 +3,7 @@ import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
 import { revalidatePath } from 'next/cache';
 import { getAdmin } from '@/lib/admin-auth';
+import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons } from '@/lib/marketplace-input';
 
 export async function GET(
   request: NextRequest,
@@ -26,6 +27,11 @@ export async function GET(
       return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
     }
 
+    // Drafts and archived listings are only visible to admins.
+    if (rows[0].status !== 'published' && !(await getAdmin())) {
+      return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
+    }
+
     return NextResponse.json({ listing: rows[0] });
   } catch (error) {
     console.error('Get listing error:', error);
@@ -43,12 +49,40 @@ export async function PUT(
     const { id } = await params;
     const body = await request.json();
 
+    if (body.images !== undefined) body.images = cleanListingStrings(body.images);
+    if (body.attachments !== undefined) body.attachments = cleanAttachments(body.attachments);
+    if (body.links !== undefined) body.links = cleanLinks(body.links);
+    if (body.required_fields !== undefined) body.required_fields = cleanQuestions(body.required_fields);
+    if (body.addons !== undefined) body.addons = cleanAddons(body.addons);
+    if (body.price_tiers !== undefined) {
+      body.price_tiers = Array.isArray(body.price_tiers)
+        ? body.price_tiers
+            .map((t: { min?: unknown; max?: unknown; price?: unknown }) => ({
+              min: Number(t.min),
+              max: t.max === null || t.max === undefined || t.max === '' ? null : Number(t.max),
+              price: Number(t.price),
+            }))
+            .filter((t: { min: number; price: number }) => Number.isFinite(t.min) && t.min > 0 && Number.isFinite(t.price) && t.price >= 0)
+        : [];
+    }
+    if (body.delivery_config !== undefined) {
+      body.delivery_config = body.delivery_config && typeof body.delivery_config === 'object' && !Array.isArray(body.delivery_config) ? body.delivery_config : {};
+    }
+    if (body.quantity_settings !== undefined) {
+      body.quantity_settings = body.quantity_settings && typeof body.quantity_settings === 'object' && !Array.isArray(body.quantity_settings) ? body.quantity_settings : { min: 1, max: null, step: 1 };
+    }
+    for (const numField of ['normal_price', 'discounted_price', 'cost', 'stock', 'commission_rate', 'sort_order']) {
+      if (body[numField] !== undefined && body[numField] !== null && body[numField] !== '' && !Number.isFinite(Number(body[numField]))) {
+        return NextResponse.json({ error: `${numField.replace(/_/g, ' ')} must be a number` }, { status: 400 });
+      }
+    }
+
     // Build dynamic update query
     const allowedFields = [
       'title', 'slug', 'category_id', 'subcategory_id', 'short_description',
       'full_description', 'images', 'listing_type', 'normal_price', 'discounted_price',
       'cost', 'quantity_settings', 'stock', 'addons', 'required_fields',
-      'instructions', 'delivery_method', 'delivery_config', 'featured',
+      'attachments', 'links', 'instructions', 'delivery_method', 'delivery_config', 'featured',
       'offer', 'offer_starts_at', 'offer_ends_at', 'commission_eligible',
       'commission_rate', 'status', 'sort_order', 'published_at',
       'sku', 'price_tiers', 'show_on_rate_card', 'rate_card_note'
@@ -58,10 +92,18 @@ export async function PUT(
     const values: unknown[] = [];
     let idx = 1;
 
+    const jsonFields = new Set(['quantity_settings', 'addons', 'required_fields', 'attachments', 'links', 'delivery_config', 'price_tiers']);
+
     for (const field of allowedFields) {
       if (body[field] !== undefined) {
-        updates.push(`${field} = $${idx++}`);
-        values.push(body[field]);
+        let value = body[field];
+        if (jsonFields.has(field)) {
+          value = JSON.stringify(value ?? null);
+        } else if (field === 'images') {
+          value = Array.isArray(value) ? value.map((v: unknown) => String(v ?? '').trim()).filter(Boolean).slice(0, 30) : [];
+        }
+        updates.push(`${field} = $${idx++}${jsonFields.has(field) ? '::jsonb' : ''}`);
+        values.push(value);
       }
     }
 
@@ -88,6 +130,7 @@ export async function PUT(
 
     revalidatePath('/marketplace');
     revalidatePath(`/marketplace/${rows[0].slug}`);
+    revalidatePath('/rate-card');
 
     return NextResponse.json({ listing: rows[0] });
   } catch (error) {

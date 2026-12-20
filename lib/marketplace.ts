@@ -62,6 +62,75 @@ export function computeUnitPrice(
   return roundMoney(Number(listing.normal_price) || 0);
 }
 
+export function validateListingAnswers(
+  listing: { required_fields?: unknown },
+  raw: unknown
+): Record<string, string> {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : {};
+  const fields = Array.isArray(listing.required_fields)
+    ? (listing.required_fields as Array<{
+        key?: string;
+        label?: string;
+        type?: string;
+        options?: string[];
+        required?: boolean;
+      }>)
+    : [];
+  const out: Record<string, string> = {};
+  const fieldKeys = new Set<string>();
+
+  for (const field of fields) {
+    const key = String(field.key || '').trim();
+    if (!key) continue;
+    fieldKeys.add(key);
+    const label = String(field.label || key);
+    const type = String(field.type || 'text');
+    const rawVal = source[key];
+    const val = typeof rawVal === 'string' ? rawVal.trim() : rawVal == null ? '' : String(rawVal).trim();
+
+    if (!val) {
+      if (field.required) throw new Error(`Please answer: ${label}`);
+      continue;
+    }
+    if (val.length > 5000) throw new Error(`${label} is too long`);
+
+    if (type === 'select' || type === 'radio') {
+      const opts = Array.isArray(field.options) ? field.options.map((o) => String(o).trim()).filter(Boolean) : [];
+      if (!opts.includes(val)) throw new Error(`Choose a valid option for: ${label}`);
+    } else if (type === 'checkbox') {
+      if (!['Yes', 'true', '1', 'on'].includes(val)) throw new Error(`Check the box for: ${label}`);
+      out[key] = 'Yes';
+      continue;
+    } else if (type === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) throw new Error(`Enter a valid email for: ${label}`);
+    } else if (type === 'phone') {
+      if (!/^[+()\d\s-]{6,25}$/.test(val)) throw new Error(`Enter a valid phone number for: ${label}`);
+    } else if (type === 'number') {
+      if (!Number.isFinite(Number(val))) throw new Error(`Enter a valid number for: ${label}`);
+    } else if (type === 'date') {
+      if (Number.isNaN(Date.parse(val))) throw new Error(`Enter a valid date for: ${label}`);
+    } else if (type === 'file') {
+      if (!/^(\/api\/image\/[A-Za-z0-9-]+|https?:\/\/)\S+$/.test(val)) {
+        throw new Error(`Upload a valid file for: ${label}`);
+      }
+    }
+    out[key] = val;
+  }
+
+  // Preserve standard cart details and any legacy notes, but only as bounded strings.
+  for (const [k, v] of Object.entries(source)) {
+    if (fieldKeys.has(k)) continue;
+    if (typeof v !== 'string') continue;
+    const val = v.trim();
+    if (!val) continue;
+    const key = k.slice(0, 80);
+    out[key] = val.slice(0, 2000);
+  }
+  return out;
+}
+
 function addonsFor(listing: { addons?: unknown }, selectedIds: string[]): { id: string; title: string; price: number; required: boolean }[] {
   const list = Array.isArray(listing.addons)
     ? (listing.addons as { id: string; title: string; price: number; required?: boolean }[])
@@ -450,14 +519,23 @@ export async function addToCart(
   if (settings.max && qty > settings.max) throw new Error(`Maximum quantity is ${settings.max}`);
 
   const cart = await getOrCreateCart(sessionId, customerEmail);
+  const safeCustomData = validateListingAnswers(listing, customData);
+  const safeAddons = Array.isArray(addons) ? addons.filter((a): a is string => typeof a === 'string') : [];
+  const knownAddonIds = new Set((listing.addons ?? []).map((a) => a.id));
 
   // Required add-ons are always included
   const requiredAddons = (listing.addons ?? []).filter((a) => a.required).map((a) => a.id);
-  const mergedAddons = Array.from(new Set([...(addons ?? []), ...requiredAddons])).sort();
+  const mergedAddons = Array.from(new Set([...safeAddons.filter((a) => knownAddonIds.has(a)), ...requiredAddons])).sort();
   const existingAddonsKey = (i: CartItem) => [...(i.addons ?? [])].sort().join(',');
-
+  const answersKey = (value: unknown) => {
+    const obj = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+    return JSON.stringify(Object.keys(obj).sort().map((k) => [k, obj[k]]));
+  };
+  const requestedAnswersKey = answersKey(safeCustomData);
   const existingIndex = cart.items.findIndex(
-    (i) => i.listing_id === listingId && existingAddonsKey(i) === mergedAddons.join(',')
+    (i) => i.listing_id === listingId
+      && existingAddonsKey(i) === mergedAddons.join(',')
+      && answersKey(i.custom_data) === requestedAnswersKey
   );
 
   let items: CartItem[];
@@ -472,7 +550,7 @@ export async function addToCart(
         listing_id: listing.id,
         quantity: qty,
         addons: mergedAddons,
-        custom_data: customData,
+        custom_data: safeCustomData,
         unit_price: effectivePrice,
         listing_title: listing.title,
         listing_image: listing.images[0] ?? '',
@@ -484,16 +562,29 @@ export async function addToCart(
   return updateCart(cart.id, items, cart.coupon_code);
 }
 
-export async function removeFromCart(cartId: string, listingId: number, addons: string[] = []): Promise<Cart> {
+export async function removeFromCart(
+  cartId: string,
+  listingId: number,
+  addons: string[] = [],
+  customData?: Record<string, unknown>
+): Promise<Cart> {
   await ensureMarketplaceSchema();
 
   const { rows: cartRows } = await POOL.query('SELECT * FROM marketplace_carts WHERE id=$1', [cartId]);
   if (!cartRows.length) throw new Error('Cart not found');
 
   const cart = cartRows[0] as Cart;
-  const items = (cart.items as CartItem[]).filter(
-    (i) => !(i.listing_id === listingId && JSON.stringify(i.addons) === JSON.stringify(addons))
-  );
+  const sortedAddons = [...addons].sort().join(',');
+  const answersKey = (value: unknown) => {
+    const obj = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+    return JSON.stringify(Object.keys(obj).sort().map((k) => [k, obj[k]]));
+  };
+  const targetAnswers = customData === undefined ? null : answersKey(customData);
+  const items = (cart.items as CartItem[]).filter((i) => {
+    if (i.listing_id !== listingId || [...(i.addons ?? [])].sort().join(',') !== sortedAddons) return true;
+    if (targetAnswers === null) return false;
+    return answersKey(i.custom_data) !== targetAnswers;
+  });
 
   return updateCart(cartId, items, cart.coupon_code);
 }
@@ -579,6 +670,7 @@ export async function createOrderFromCart(
     const qsettings = listing.quantity_settings ?? { min: 1, max: null, step: 1 };
     if (qsettings.min && quantity < qsettings.min) throw new Error(`Minimum quantity for ${listing.title} is ${qsettings.min}`);
     if (qsettings.max && quantity > qsettings.max) throw new Error(`Maximum quantity for ${listing.title} is ${qsettings.max}`);
+    const safeAnswers = validateListingAnswers(listing, cartItem.custom_data ?? {});
 
     const unitPrice = effectiveBase(listing, quantity);
     const addonDetails = addonsFor(listing, cartItem.addons ?? []);
@@ -608,7 +700,7 @@ export async function createOrderFromCart(
       quantity,
       unit_price: unitPrice,
       addons: addonDetails.map((a) => ({ id: a.id, title: a.title, price: a.price })),
-      custom_data: cartItem.custom_data ?? {},
+      custom_data: safeAnswers,
       total_price: itemTotal,
       commission_rate: commissionRate,
       commission_amount: 0,

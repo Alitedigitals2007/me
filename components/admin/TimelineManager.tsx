@@ -4,9 +4,9 @@ import { useState } from 'react';
 import TimelineForm, { type TimelineField } from '@/components/admin/TimelineForm';
 import ActionButton from '@/components/admin/ActionButton';
 import AdminHeader from '@/components/admin/AdminHeader';
-import type { EducationItem, RoleItem, Course } from '@/lib/types';
+import type { EducationItem, RoleItem } from '@/lib/types';
 
-type Item = EducationItem | RoleItem | Course;
+type Item = EducationItem | RoleItem;
 
 export default function TimelineManager({
   table,
@@ -14,7 +14,7 @@ export default function TimelineManager({
   fields,
   items
 }: {
-  table: 'education' | 'roles' | 'courses';
+  table: 'education' | 'roles';
   title: string;
   fields: TimelineField[];
   items: Item[];

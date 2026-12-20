@@ -15,7 +15,8 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { customer } = body as {
-      customer?: { email?: string; name?: string; phone?: string; custom_fields?: Record<string, unknown> };
+      affiliate_code?: string;
+      customer?: { email?: string; name?: string; phone?: string; custom_fields?: Record<string, unknown>; affiliate_code?: string };
     };
 
     let cartId = typeof body.cartId === 'string' ? body.cartId : '';
@@ -48,6 +49,9 @@ export async function POST(request: NextRequest) {
     }
     if (!affiliateCode && typeof body.affiliate_code === 'string') {
       affiliateCode = body.affiliate_code;
+    }
+    if (!affiliateCode && typeof customer.affiliate_code === 'string') {
+      affiliateCode = customer.affiliate_code;
     }
 
     const { order, reference } = await createOrderFromCart(cartId, {

@@ -76,7 +76,7 @@ export default function CartClient() {
   };
 
   const removeItem = async (item: CartItem) => {
-    await postCart({ action: 'remove', listingId: item.listing_id, addons: item.addons ?? [] });
+    await postCart({ action: 'remove', listingId: item.listing_id, addons: item.addons ?? [], customData: item.custom_data ?? {} });
   };
 
   const applyCoupon = async (e: React.FormEvent) => {
@@ -119,6 +119,7 @@ export default function CartClient() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           cartId: cart.id,
+          affiliate_code: referralCode.trim() || undefined,
           customer: {
             email: email.trim(),
             name: name.trim(),
@@ -126,8 +127,6 @@ export default function CartClient() {
             custom_fields: notes || question
               ? { notes, question: question || undefined }
               : undefined,
-            // pass referral code so the order records it
-            affiliate_code: referralCode.trim() || undefined,
           },
         }),
       });

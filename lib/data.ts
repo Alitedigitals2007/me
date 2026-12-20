@@ -3,7 +3,7 @@ import { ensureWriterSchema } from './writer-schema';
 import { livePostCondition } from './blog';
 import { parseTags } from './utils';
 import type {
-  Project, EducationItem, RoleItem, Course, BlogPost, Listing, AdSlot, AdPackage, AdSubmission, Message, SocialAccount, Story, StoryComment, WriterUser
+  Project, EducationItem, RoleItem, BlogPost, Listing, AdSlot, AdPackage, AdSubmission, Message, SocialAccount, Story, StoryComment, WriterUser
 } from './types';
 
 export async function getFeaturedProjects(limit = 3): Promise<Project[]> {
@@ -48,15 +48,6 @@ export async function getEducation(): Promise<EducationItem[]> {
 export async function getRoles(): Promise<RoleItem[]> {
   try {
     const { rows } = await getPool().query('SELECT * FROM roles ORDER BY order_index ASC');
-    return rows;
-  } catch {
-    return [];
-  }
-}
-
-export async function getCourses(): Promise<Course[]> {
-  try {
-    const { rows } = await getPool().query('SELECT * FROM courses ORDER BY order_index ASC');
     return rows;
   } catch {
     return [];

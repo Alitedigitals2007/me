@@ -8,9 +8,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function CouponsPage() {
   await ensureCouponSchema();
-  const [{ rows: coupons }, { rows: courses }, { rows: listings }] = await Promise.all([
+  const [{ rows: coupons }, { rows: listings }] = await Promise.all([
     getPool().query('SELECT * FROM coupons ORDER BY created_at DESC'),
-    getPool().query('SELECT id, title FROM courses ORDER BY title ASC'),
     getPool().query("SELECT id, title FROM marketplace_listings WHERE status='published' ORDER BY title ASC")
   ]);
 
@@ -40,7 +39,7 @@ export default async function CouponsPage() {
       <PageHeader
         eyebrow="Business"
         title="Coupons"
-        subtitle={`${serialized.length} discount code${serialized.length === 1 ? '' : 's'} for products and courses, with expiry windows and usage limits.`}
+        subtitle={`${serialized.length} discount code${serialized.length === 1 ? '' : 's'} for marketplace products, with expiry windows and usage limits.`}
       />
 
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -52,7 +51,6 @@ export default async function CouponsPage() {
       <Panel title="Coupon manager" subtitle="Create, edit, and manage discount codes">
         <CouponManager
           coupons={serialized}
-          courses={courses.map((c) => ({ id: Number(c.id), title: String(c.title) }))}
           listings={listings.map((l) => ({ id: Number(l.id), title: String(l.title) }))}
         />
       </Panel>

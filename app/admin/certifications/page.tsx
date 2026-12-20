@@ -39,9 +39,6 @@ export default async function AdminCertificationsPage({
         subtitle="Add, edit and remove the certifications and awards shown on /certifications and the About page — with logos."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Link href="/admin/certificates" className={ui.btnGhost}>
-              🏅 Course certificates →
-            </Link>
             <Link href="/certifications" target="_blank" rel="noopener noreferrer" className={ui.btn}>
               View public page ↗
             </Link>

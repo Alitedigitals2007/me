@@ -21,9 +21,9 @@ export async function POST(req: NextRequest) {
     const { rows } = await getPool().query(
       `INSERT INTO coupons
         (code, description, discount_type, discount_value, max_discount, applies_to,
-         course_id, listing_id, starts_at, expires_at, max_uses, max_uses_per_customer,
+         listing_id, starts_at, expires_at, max_uses, max_uses_per_customer,
          min_order, is_active)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
        RETURNING *`,
       [
         c.code,
@@ -32,7 +32,6 @@ export async function POST(req: NextRequest) {
         c.discount_value,
         c.max_discount,
         c.applies_to,
-        c.course_id,
         c.listing_id,
         c.starts_at,
         c.expires_at,

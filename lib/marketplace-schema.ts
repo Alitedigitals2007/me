@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS marketplace_listings (
   quantity_settings JSONB NOT NULL DEFAULT '{"min": 1, "max": null, "step": 1}'::jsonb,
   stock INT, -- null = unlimited
   addons JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{title, price, required: boolean}]
-  required_fields JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{key, label, type: text|textarea|file|select, options, required}]
+  required_fields JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{key, label, type, options, required}]
+  attachments JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{name, url, size, type}]
+  links JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{label, url}]
   instructions TEXT NOT NULL DEFAULT '',
   delivery_method TEXT NOT NULL DEFAULT 'link', -- link, file, external, manual
   delivery_config JSONB NOT NULL DEFAULT '{}'::jsonb, -- {link, file_id, expiry_days, max_downloads, instructions}
@@ -76,6 +78,8 @@ ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS quantity_settings JSON
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS stock INT;
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS addons JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS required_fields JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS attachments JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS links JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS instructions TEXT NOT NULL DEFAULT '';
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS delivery_method TEXT NOT NULL DEFAULT 'link';
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS delivery_config JSONB NOT NULL DEFAULT '{}'::jsonb;
