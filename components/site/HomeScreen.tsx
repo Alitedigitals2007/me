@@ -28,7 +28,6 @@ const APPS: AppItem[] = [
   { href: '/rate-card', label: 'Rate Card', icon: '📋', blurb: 'Services & packages' },
   { href: '/marketplace', label: 'Marketplace', icon: '🛍️', blurb: 'Tools & listings' },
   { href: '/stories', label: 'Stories', icon: '📖', blurb: 'Fiction by writers' },
-  { href: '/advertise', label: 'Advertise', icon: '📢', blurb: 'Reach this audience' },
   { href: '/about', label: 'About', icon: 'ℹ️', blurb: 'The person behind ALITE' },
   { href: '/contact', label: 'Contact', icon: '📞', blurb: 'Start a conversation' }
 ];

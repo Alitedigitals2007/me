@@ -261,15 +261,38 @@ export default async function OrderConfirmationPage({ params, searchParams }: Pr
         </ol>
       </section>
 
-      <div className="mt-8 flex flex-wrap gap-3">
-        <Link href={`/track-order?tracking_id=${encodeURIComponent(order.tracking_id)}`} className="rounded-lg bg-card px-5 py-2.5 text-sm font-semibold text-accent ring-1 ring-line hover:bg-paper">
-          Track this order
-        </Link>
+      <div className="mt-8 rounded-2xl bg-gradient-to-r from-accent/10 to-cyan-accent/10 ring-1 ring-line p-6 shadow-card">
+        <h2 className="font-display font-bold text-lg mb-3">Need help with your order?</h2>
+        <p className="text-muted text-sm mb-4">
+          Message the admin with your tracking ID: <span className="font-mono font-bold text-ink">{order.tracking_id}</span>
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href={`https://wa.me/?text=Hello%2C%20I%20am%20contacting%20about%20my%20order%20${encodeURIComponent(order.tracking_id)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-xl bg-gradient-cta px-5 py-3 text-sm font-bold text-white shadow-card hover:opacity-90 transition"
+          >
+            Message Admin on WhatsApp →
+          </Link>
+          <Link
+            href="/contact"
+            className="rounded-xl bg-card px-5 py-3 text-sm font-bold text-accent ring-1 ring-line hover:bg-paper transition"
+          >
+            Or use Contact Form →
+          </Link>
+          <Link
+            href={`/track-order?tracking_id=${encodeURIComponent(order.tracking_id)}`}
+            className="rounded-xl bg-card px-5 py-3 text-sm font-semibold text-muted ring-1 ring-line hover:bg-paper transition"
+          >
+            View Tracking →
+          </Link>
+        </div>
+      </div>
+
+      <div className="mt-6 flex justify-center">
         <Link href="/marketplace" className="rounded-lg bg-gradient-cta px-5 py-2.5 text-sm font-bold text-white">
           Continue shopping
-        </Link>
-        <Link href="/contact" className="rounded-lg px-5 py-2.5 text-sm font-semibold text-muted hover:text-ink">
-          Need help?
         </Link>
       </div>
     </div>

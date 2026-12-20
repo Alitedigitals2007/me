@@ -17,7 +17,6 @@ const APPS: AppItem[] = [
   { href: '/rate-card', label: 'Rate Card', icon: '📋' },
   { href: '/marketplace', label: 'Marketplace', icon: '🛍️' },
   { href: '/stories', label: 'Stories', icon: '📖' },
-  { href: '/advertise', label: 'Advertise', icon: '📢' },
   { href: '/about', label: 'About', icon: 'ℹ️' },
   { href: '/contact', label: 'Contact', icon: '📞' }
 ];
