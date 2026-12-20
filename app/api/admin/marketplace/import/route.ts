@@ -1,3 +1,4 @@
+import { cleanListingStrings, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
 import { NextRequest, NextResponse } from 'next/server';
 import getPool from '@/lib/db';
 import { getAdmin } from '@/lib/admin-auth';
@@ -143,7 +144,11 @@ export async function POST(request: NextRequest) {
       const statusRaw = get(row, 'status').trim().toLowerCase();
       const status = ['draft', 'published', 'archived'].includes(statusRaw) ? statusRaw : 'draft';
       const typeRaw = get(row, 'listing_type').trim().toLowerCase();
-      const listingType = ['digital', 'service', 'physical', 'course', 'advertising', 'package', 'other'].includes(typeRaw) ? typeRaw : 'digital';
+      if (typeRaw === 'advertising') {
+        errors.push(`Row ${i + 1}: advertising is managed through the Advertise platform, not marketplace listings`);
+        continue;
+      }
+      const listingType = normalizeListingType(typeRaw);
       const dmRaw = get(row, 'delivery_method').trim().toLowerCase();
       const deliveryMethod = ['link', 'file', 'external', 'manual'].includes(dmRaw) ? dmRaw : 'manual';
       const skuRaw = get(row, 'sku').trim();
@@ -158,6 +163,22 @@ export async function POST(request: NextRequest) {
       const stock = parseOptionalNumber(get(row, 'stock'));
       const offerStart = get(row, 'offer_starts_at').trim() || null;
       const offerEnd = get(row, 'offer_ends_at').trim() || null;
+      if (status === 'published') {
+        const readiness = validateListingPublishReadiness({
+          title,
+          listing_type: listingType,
+          category_id: categoryId,
+          short_description: get(row, 'short_description'),
+          full_description: get(row, 'full_description'),
+          images: cleanListingStrings(images),
+          delivery_method: deliveryMethod,
+          normal_price: normalPrice,
+        });
+        if (readiness) {
+          errors.push(`Row ${i + 1}: ${readiness}`);
+          continue;
+        }
+      }
 
       try {
         const { rows: res } = await getPool().query(

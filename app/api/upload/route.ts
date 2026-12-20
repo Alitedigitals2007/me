@@ -1,5 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isAllowedUpload, saveUploadFile } from '@/lib/uploads';
+import {
+  isAllowedUpload,
+  saveUploadFile,
+  validatesUploadKind,
+  uploadKindLabel,
+  maxBytesForKind,
+  IMAGE_UPLOAD_MAX_BYTES,
+  VIDEO_UPLOAD_MAX_BYTES,
+  type UploadKind,
+} from '@/lib/uploads';
 import { getAdmin } from '@/lib/admin-auth';
 import { getWriter } from '@/lib/writer-session';
 
@@ -13,8 +22,13 @@ export async function POST(req: NextRequest) {
     if (!file) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
     }
+    const rawKind = String(fd.get('kind') || '').toLowerCase();
+    const requestedKind: UploadKind | null = ['image', 'video', 'file'].includes(rawKind) ? (rawKind as UploadKind) : null;
     if (!isAllowedUpload(file)) {
-      return NextResponse.json({ error: 'File type not allowed. Allowed: images (not SVG), PDF, ZIP, RAR, EPUB, Office documents.' }, { status: 400 });
+      return NextResponse.json({ error: 'File type not allowed. Allowed: images (not SVG), videos, PDF, ZIP, RAR, EPUB, Office documents.' }, { status: 400 });
+    }
+    if (requestedKind && !validatesUploadKind(file, requestedKind)) {
+      return NextResponse.json({ error: `File type not allowed. Allowed: ${uploadKindLabel(requestedKind)}.` }, { status: 400 });
     }
 
     // Admins and signed-in writers may upload any allowed file. Anonymous
@@ -22,16 +36,21 @@ export async function POST(req: NextRequest) {
     // folder) so the public ad form works without opening a general upload.
     const admin = await getAdmin();
     const writer = admin ? null : await getWriter();
-    const mime = (file.type || '').toLowerCase();
-    const isImage =
-      (mime.startsWith('image/') && mime !== 'image/svg+xml') ||
-      /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i.test(file.name || '');
     if (!admin && !writer) {
-      if (!isImage || file.size > 10 * 1024 * 1024) {
+      if (requestedKind === 'image' || !requestedKind) {
+        if (!validatesUploadKind(file, 'image') || file.size > IMAGE_UPLOAD_MAX_BYTES) {
+          return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+        }
+      } else {
         return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
       }
-    } else if (file.size > 50 * 1024 * 1024) {
-      return NextResponse.json({ error: 'File must be 50MB or smaller' }, { status: 400 });
+    } else if (requestedKind) {
+      const maxBytes = maxBytesForKind(requestedKind);
+      if (file.size > maxBytes) {
+        return NextResponse.json({ error: `File must be ${Math.round(maxBytes / (1024 * 1024))}MB or smaller.` }, { status: 400 });
+      }
+    } else if (file.size > VIDEO_UPLOAD_MAX_BYTES) {
+      return NextResponse.json({ error: 'File must be 25MB or smaller.' }, { status: 400 });
     }
 
     const requestedFolder = String(fd.get('folder') || 'general').replace(/[^a-z0-9_-]/gi, '');

@@ -4,7 +4,7 @@ import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
 import { getAdmin } from '@/lib/admin-auth';
 import { getListings, getListing, getFeaturedListings, getOfferListings, getCategories } from '@/lib/marketplace';
-import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons } from '@/lib/marketplace-input';
+import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
 
 export async function GET(request: NextRequest) {
   try {
@@ -124,6 +124,23 @@ export async function POST(request: NextRequest) {
     const links = cleanLinks(body.links);
     const requiredFields = cleanQuestions(body.required_fields);
     const addons = cleanAddons(body.addons);
+    const listingType = normalizeListingType(body.listing_type);
+    if (String(body.listing_type ?? '').toLowerCase() === 'advertising') {
+      return NextResponse.json({ error: 'Advertising is managed through the separate Advertise platform, not marketplace listings.' }, { status: 400 });
+    }
+    if (status === 'published') {
+      const readiness = validateListingPublishReadiness({
+        title,
+        listing_type: listingType,
+        category_id: body.category_id,
+        short_description: String(body.short_description ?? ''),
+        full_description: String(body.full_description ?? ''),
+        images,
+        delivery_method: ['link', 'file', 'external', 'manual'].includes(body.delivery_method) ? body.delivery_method : 'manual',
+        normal_price: normalPrice,
+      });
+      if (readiness) return NextResponse.json({ error: readiness }, { status: 400 });
+    }
 
     const { rows } = await getPool().query(
       `INSERT INTO marketplace_listings
@@ -143,7 +160,7 @@ export async function POST(request: NextRequest) {
         String(body.short_description ?? ''),
         String(body.full_description ?? ''),
         images,
-        ['digital','service','physical','course','advertising','package','other'].includes(body.listing_type) ? body.listing_type : 'digital',
+        listingType,
         normalPrice,
         discounted,
         cost,

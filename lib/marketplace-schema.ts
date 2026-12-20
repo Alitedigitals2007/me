@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS marketplace_listings (
   short_description TEXT NOT NULL DEFAULT '',
   full_description TEXT NOT NULL DEFAULT '',
   images TEXT[] NOT NULL DEFAULT '{}',
-  listing_type TEXT NOT NULL DEFAULT 'product', -- product, service, course, advertising, package, other
+  listing_type TEXT NOT NULL DEFAULT 'product', -- product, digital, physical, service, course, package, other
   normal_price NUMERIC(12,2) NOT NULL DEFAULT 0,
   discounted_price NUMERIC(12,2),
   cost NUMERIC(12,2), -- internal cost for admin reporting
@@ -139,6 +139,8 @@ CREATE INDEX IF NOT EXISTS marketplace_carts_email_idx ON marketplace_carts (cus
 ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS subtotal NUMERIC(12,2) NOT NULL DEFAULT 0;
 ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS discount NUMERIC(12,2) NOT NULL DEFAULT 0;
 ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS total NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS customer_name TEXT;
+ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS customer_phone TEXT;
 
 -- Orders
 CREATE TABLE IF NOT EXISTS marketplace_orders (
@@ -268,6 +270,11 @@ ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refund_amount NUMERIC(12
 ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refund_reason TEXT;
 ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refund_reference TEXT;
 ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ;
+
+-- Advertising is managed by the separate /advertise platform, not sold as marketplace products.
+UPDATE marketplace_categories
+SET is_active = false, updated_at = now()
+WHERE slug IN ('advertising', 'whatsapp-status-ads', 'whatsapp-channel-ads');
 `;
 
 let ensured = false;
@@ -315,11 +322,10 @@ export async function seedDefaultCategories(): Promise<void> {
   await ensureMarketplaceSchema();
   const defaults = [
     { name: 'Website Solutions', slug: 'website-solutions', sort_order: 1 },
-    { name: 'Advertising', slug: 'advertising', sort_order: 2 },
-    { name: 'Academic Services', slug: 'academic-services', sort_order: 3 },
-    { name: 'Digital Products & Services', slug: 'digital-products', sort_order: 4 },
-    { name: 'Courses', slug: 'courses', sort_order: 5 },
-    { name: 'Offers', slug: 'offers', sort_order: 6 },
+    { name: 'Academic Services', slug: 'academic-services', sort_order: 2 },
+    { name: 'Digital Products & Services', slug: 'digital-products', sort_order: 3 },
+    { name: 'Courses', slug: 'courses', sort_order: 4 },
+    { name: 'Offers', slug: 'offers', sort_order: 5 },
   ];
   for (const cat of defaults) {
     try {
@@ -341,8 +347,6 @@ export async function seedDefaultCategories(): Promise<void> {
     { parent: 'website-solutions', name: 'Hosting Plans', slug: 'hosting-plans', sort_order: 5 },
     { parent: 'website-solutions', name: 'Domain Registration', slug: 'domain-registration', sort_order: 6 },
     { parent: 'website-solutions', name: 'Website Add-ons', slug: 'website-addons', sort_order: 7 },
-    { parent: 'advertising', name: 'WhatsApp Status Ads', slug: 'whatsapp-status-ads', sort_order: 1 },
-    { parent: 'advertising', name: 'WhatsApp Channel Ads', slug: 'whatsapp-channel-ads', sort_order: 2 },
     { parent: 'academic-services', name: 'COS Assignments', slug: 'cos-assignments', sort_order: 1 },
     { parent: 'digital-products', name: 'NECO Token Checks', slug: 'neco-token-checks', sort_order: 1 },
     { parent: 'digital-products', name: 'WordPress Themes', slug: 'wordpress-themes', sort_order: 2 },

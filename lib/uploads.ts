@@ -2,6 +2,19 @@ import { randomUUID } from 'crypto';
 import getPool from './db';
 
 const MAX_BYTES = 50 * 1024 * 1024;
+export const IMAGE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+export const VIDEO_UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
+export const DOCUMENT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i;
+const VIDEO_EXT_RE = /\.(mp4|m4v|webm|mov|ogv|ogg)$/i;
+const DOC_EXT_RE = /\.(pdf|zip|rar|epub|docx?|xlsx?|pptx?|txt)$/i;
+const VIDEO_TYPES = [
+  'video/mp4',
+  'video/x-m4v',
+  'video/webm',
+  'video/quicktime',
+  'video/ogg',
+];
 const DOC_TYPES = [
   'application/pdf',
   'application/zip',
@@ -16,16 +29,45 @@ const DOC_TYPES = [
   'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 ];
 
-export function isAllowedUpload(file: { type?: string; name?: string }): boolean {
+export function isImageUpload(file: { type?: string; name?: string }): boolean {
   const type = (file.type || '').toLowerCase();
-  const name = (file.name || '').toLowerCase();
   if (type.startsWith('image/')) return type !== 'image/svg+xml' && type !== 'image/html';
+  return !type || type === 'application/octet-stream' ? IMAGE_EXT_RE.test(file.name || '') : false;
+}
+
+export function isVideoUpload(file: { type?: string; name?: string }): boolean {
+  const type = (file.type || '').toLowerCase();
+  if (VIDEO_TYPES.includes(type)) return true;
+  return !type || type === 'application/octet-stream' ? VIDEO_EXT_RE.test(file.name || '') : false;
+}
+
+export function isDocumentUpload(file: { type?: string; name?: string }): boolean {
+  const type = (file.type || '').toLowerCase();
   if (DOC_TYPES.includes(type)) return true;
-  if (!type || type === 'application/octet-stream') {
-    return /\.(pdf|zip|rar|epub|docx?|xlsx?|pptx?|txt)$/i.test(name) ||
-      /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)$/i.test(name);
-  }
-  return false;
+  return (!type || type === 'application/octet-stream') && DOC_EXT_RE.test(file.name || '');
+}
+
+export function isAllowedUpload(file: { type?: string; name?: string }): boolean {
+  return isImageUpload(file) || isVideoUpload(file) || isDocumentUpload(file);
+}
+
+export type UploadKind = 'image' | 'video' | 'file';
+export function uploadKindLabel(kind: UploadKind): string {
+  if (kind === 'image') return 'JPG, PNG, WebP, GIF, AVIF, BMP, HEIC or HEIF images (no SVG)';
+  if (kind === 'video') return 'MP4, M4V, WebM, MOV, OGG or OGV videos';
+  return 'images (no SVG), PDF, ZIP, RAR, EPUB or Office documents';
+}
+
+export function validatesUploadKind(file: File, kind: UploadKind): boolean {
+  if (kind === 'image') return isImageUpload(file);
+  if (kind === 'video') return isVideoUpload(file);
+  return isDocumentUpload(file);
+}
+
+export function maxBytesForKind(kind: UploadKind): number {
+  if (kind === 'image') return IMAGE_UPLOAD_MAX_BYTES;
+  if (kind === 'video') return VIDEO_UPLOAD_MAX_BYTES;
+  return DOCUMENT_UPLOAD_MAX_BYTES;
 }
 
 let idMode: 'uuid' | 'serial' | null = null;
@@ -52,7 +94,7 @@ export async function saveUploadFile(file: File | null, folder = 'general'): Pro
     throw new Error('File must be 50MB or smaller');
   }
   if (!isAllowedUpload(file)) {
-    throw new Error('File type not allowed. Allowed: images (not SVG), PDF, ZIP, RAR, EPUB, Office documents.');
+    throw new Error('File type not allowed. Upload an image, MP4/WebM/MOV video, PDF, ZIP, RAR, EPUB or Office document.');
   }
 
   const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';

@@ -77,7 +77,7 @@ const inputCls =
 const labelCls = 'block text-xs font-semibold text-ink-soft mb-1';
 
 const PROCESSING_STATUSES = ['received', 'confirmed', 'processing', 'awaiting_info', 'on_hold', 'completed', 'cancelled', 'refunded'];
-const TYPE_OPTIONS = ['digital', 'service', 'physical', 'course', 'advertising', 'package', 'other'];
+const TYPE_OPTIONS = ['product', 'digital', 'physical', 'service', 'course', 'package', 'other'];
 const DELIVERY_OPTIONS = ['manual', 'link', 'file', 'external'];
 const STATUS_OPTIONS = ['draft', 'published', 'archived'];
 
@@ -468,6 +468,8 @@ const QUESTION_TYPES: { value: string; label: string }[] = [
   { value: 'checkbox', label: 'Checkbox' },
   { value: 'date', label: 'Date' },
   { value: 'file', label: 'File upload' },
+  { value: 'image', label: 'Image upload' },
+  { value: 'video', label: 'Video upload' },
 ];
 
 function ListingEditor({

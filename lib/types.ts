@@ -274,7 +274,7 @@ export interface CertItem {
 
 // ==================== MARKETPLACE TYPES ====================
 
-export type ListingType = 'product' | 'service' | 'course' | 'advertising' | 'package' | 'other';
+export type ListingType = 'product' | 'digital' | 'physical' | 'service' | 'course' | 'package' | 'other';
 export type DeliveryMethod = 'link' | 'file' | 'external' | 'manual';
 export type ListingStatus = 'draft' | 'published' | 'scheduled' | 'archived';
 export type OrderPaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded';
@@ -373,7 +373,7 @@ export interface MarketplaceLink {
 export interface MarketplaceRequiredField {
   key: string;
   label: string;
-  type: 'text' | 'textarea' | 'number' | 'email' | 'phone' | 'select' | 'radio' | 'checkbox' | 'date' | 'file';
+  type: 'text' | 'textarea' | 'number' | 'email' | 'phone' | 'select' | 'radio' | 'checkbox' | 'date' | 'file' | 'image' | 'video';
   options?: string[]; // for select/radio
   required: boolean;
 }
@@ -395,6 +395,8 @@ export interface Cart {
   id: string;
   session_id: string;
   customer_email: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
   items: CartItem[];
   coupon_code: string | null;
   subtotal: number;

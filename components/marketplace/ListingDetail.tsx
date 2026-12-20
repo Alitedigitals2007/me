@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Reveal from '@/components/site/Reveal';
 import type { MarketplaceListing } from '@/lib/types';
 import { formatMoney } from '@/lib/utils';
+import { readBuyerContact, saveBuyerContact } from '@/lib/buyer-contact';
 
 interface ListingDetailProps {
   listing: MarketplaceListing;
@@ -18,6 +19,7 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
     (listing.addons ?? []).filter((a) => a.required).map((a) => a.id)
   );
   const [customFields, setCustomFields] = useState<Record<string, string>>({});
+  const [addedToCart, setAddedToCart] = useState(false);
   const [cartMessage, setCartMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
@@ -40,13 +42,18 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
   const inStock = listing.stock === null || listing.stock > 0;
   const availableStock = listing.stock ?? maxQty;
   const deliveryConfig = (listing.delivery_config ?? {}) as Record<string, unknown>;
+  const shortDescription = listing.short_description?.trim() ||
+    `Get ${listing.title} from ALITE Marketplace${listing.category_name ? ` in ${listing.category_name}` : ''}. Review the pricing, options and delivery details, then add it to your cart.`;
+  const fullDescription = listing.full_description?.trim() ||
+    `${listing.title} is available through ALITE Marketplace. Choose your quantity and any available add-ons above, submit the information needed for delivery, and complete checkout securely. Order details and delivery updates will be available on your order tracking page.`;
 
-  // Initialize custom fields
+  // Initialize custom fields and reuse previously saved buyer contact details.
   useEffect(() => {
+    const existing = readBuyerContact();
     const initial: Record<string, string> = {
-      email: '',
-      name: '',
-      phone: '',
+      email: existing.email,
+      name: existing.name,
+      phone: existing.phone,
     };
     for (const field of listing.required_fields ?? []) {
       if (!(field.key in initial)) initial[field.key] = '';
@@ -59,10 +66,17 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
   };
 
   const handleCustomFieldChange = (key: string, value: string) => {
-    setCustomFields((prev) => ({ ...prev, [key]: value }));
+    setCustomFields((prev) => {
+      const next = { ...prev, [key]: value };
+      if (key === 'email' || key === 'name' || key === 'phone') {
+        saveBuyerContact({ email: next.email ?? '', name: next.name ?? '', phone: next.phone ?? '' });
+      }
+      return next;
+    });
+    setAddedToCart(false);
   };
 
-  const handleQuestionFile = async (key: string, fileList: FileList | null) => {
+  const handleQuestionFile = async (key: string, fileList: FileList | null, kind: 'image' | 'video' | 'file' = 'file') => {
     const file = fileList?.[0];
     if (!file) return;
     setUploadingField(key);
@@ -70,6 +84,7 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
     try {
       const fd = new FormData();
       fd.append('file', file);
+      fd.append('kind', kind);
       const res = await fetch('/api/marketplace/upload', { method: 'POST', body: fd });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Upload failed');
@@ -109,8 +124,19 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
       return;
     }
 
+    if (!customFields.email?.trim()) {
+      setCartMessage({ type: 'error', text: 'Please enter your email address for the receipt.' });
+      return;
+    }
+
     setLoading(true);
+    setCartMessage(null);
     try {
+      saveBuyerContact({
+        email: customFields.email ?? '',
+        name: customFields.name ?? '',
+        phone: customFields.phone ?? '',
+      });
       const res = await fetch('/api/marketplace/cart', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -120,84 +146,17 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
           quantity,
           addons: selectedAddons,
           customData: customFields,
+          customerEmail: customFields.email,
+          customerName: customFields.name || '',
+          customerPhone: customFields.phone || '',
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to add to cart');
-      setCartMessage({ type: 'success', text: 'Added to cart!' });
-      setTimeout(() => setCartMessage(null), 3000);
+      setAddedToCart(true);
+      setCartMessage({ type: 'success', text: 'Added to cart. Apply your coupon or referral code in the cart, then check out.' });
     } catch (error) {
       setCartMessage({ type: 'error', text: error instanceof Error ? error.message : 'Failed to add to cart' });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleBuyNow = async () => {
-    // Validate required fields
-    for (const field of listing.required_fields ?? []) {
-      if (field.required && !customFields[field.key]?.trim()) {
-        setCartMessage({ type: 'error', text: `Please fill in: ${field.label}` });
-        return;
-      }
-    }
-
-    if (!inStock) {
-      setCartMessage({ type: 'error', text: 'Out of stock' });
-      return;
-    }
-
-    if (quantity > availableStock) {
-      setCartMessage({ type: 'error', text: `Only ${availableStock} available` });
-      return;
-    }
-
-    if (!customFields.email?.trim()) {
-      setCartMessage({ type: 'error', text: 'Please enter your email address for the receipt.' });
-      return;
-    }
-
-    setLoading(true);
-    try {
-      // Add to cart first
-      const cartRes = await fetch('/api/marketplace/cart', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'add',
-          listingId: listing.id,
-          quantity,
-          addons: selectedAddons,
-          customData: customFields,
-        }),
-      });
-      const cartData = await cartRes.json();
-      if (!cartRes.ok) throw new Error(cartData.error || 'Failed to prepare checkout');
-
-      // Proceed to checkout
-      const checkoutRes = await fetch('/api/marketplace/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          cartId: cartData.cart.id,
-          customer: {
-            email: customFields.email || '',
-            name: customFields.name || '',
-            phone: customFields.phone || '',
-            custom_fields: customFields,
-          },
-        }),
-      });
-      const checkoutData = await checkoutRes.json();
-      if (!checkoutRes.ok) throw new Error(checkoutData.error || 'Checkout failed');
-
-      if (checkoutData.authorization_url) {
-        window.location.href = checkoutData.authorization_url;
-      } else if (checkoutData.tracking_url) {
-        window.location.href = checkoutData.tracking_url;
-      }
-    } catch (error) {
-      setCartMessage({ type: 'error', text: error instanceof Error ? error.message : 'Checkout failed' });
     } finally {
       setLoading(false);
     }
@@ -307,18 +266,14 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
           </div>
 
           {/* Short Description */}
-          {listing.short_description && (
-            <p className="text-lg text-muted leading-relaxed border-t border-amber-100 pt-6">
-              {listing.short_description}
-            </p>
-          )}
+          <p className="text-lg text-muted leading-relaxed border-t border-amber-100 pt-6">
+            {shortDescription}
+          </p>
 
           {/* Full Description */}
-          {listing.full_description && (
-            <div className="prose prose-amber max-w-none">
-              <div className="whitespace-pre-wrap">{listing.full_description}</div>
-            </div>
-          )}
+          <div className="prose max-w-none">
+            <div className="whitespace-pre-wrap leading-relaxed">{fullDescription}</div>
+          </div>
 
           {/* Links & attachments */}
           {((listing.links && listing.links.length > 0) || (listing.attachments && listing.attachments.length > 0)) && (
@@ -416,7 +371,7 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                 <label className="block text-sm font-semibold text-ink mb-2">Quantity</label>
                 <div className="flex items-center gap-3">
                   <button
-                    onClick={() => setQuantity((q) => Math.max(minQty, q - stepQty))}
+                    type="button" onClick={() => setQuantity((q) => Math.max(minQty, q - stepQty))}
                     disabled={quantity <= minQty}
                     className="w-10 h-10 rounded-lg bg-amber-50 ring-1 ring-amber-200 text-amber-600 font-bold hover:bg-amber-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
@@ -435,7 +390,7 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                     step={stepQty}
                   />
                   <button
-                    onClick={() => setQuantity((q) => Math.min(maxQty, q + stepQty))}
+                    type="button" onClick={() => setQuantity((q) => Math.min(maxQty, q + stepQty))}
                     disabled={quantity >= maxQty}
                     className="w-10 h-10 rounded-lg bg-amber-50 ring-1 ring-amber-200 text-amber-600 font-bold hover:bg-amber-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
@@ -511,7 +466,7 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                     value={customFields.email || ''}
                     onChange={(e) => handleCustomFieldChange('email', e.target.value)}
                     required
-                    placeholder="you@example.com"
+                    placeholder="you@example.com" autoComplete="email"
                     className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
                   />
                 </div>
@@ -522,7 +477,7 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                       type="text"
                       value={customFields.name || ''}
                       onChange={(e) => handleCustomFieldChange('name', e.target.value)}
-                      placeholder="Your name"
+                      placeholder="Your name" autoComplete="name"
                       className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
                     />
                   </div>
@@ -532,7 +487,7 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                       type="tel"
                       value={customFields.phone || ''}
                       onChange={(e) => handleCustomFieldChange('phone', e.target.value)}
-                      placeholder="080..."
+                      placeholder="080..." autoComplete="tel"
                       className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
                     />
                   </div>
@@ -599,21 +554,32 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
                             rows={3}
                             className={baseInput}
                           />
-                        ) : field.type === 'file' ? (
-                          <div className="space-y-1.5">
+                        ) : field.type === 'file' || field.type === 'image' || field.type === 'video' ? (
+                          <div className="space-y-2">
                             <input
                               type="file"
+                              accept={field.type === 'image' ? 'image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp,image/heic,image/heif' : field.type === 'video' ? 'video/mp4,video/webm,video/quicktime,video/ogg,video/x-m4v' : undefined}
                               required={field.required && !value}
                               disabled={uploadingField === field.key}
-                              onChange={(e) => { const files = e.target.files; void handleQuestionFile(field.key, files); }}
-                              className="block w-full text-xs text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-amber-100 file:px-3 file:py-2 file:text-xs file:font-bold file:text-amber-800"
+                              onChange={(e) => { const files = e.target.files; void handleQuestionFile(field.key, files, field.type === 'image' || field.type === 'video' ? field.type : 'file'); }}
+                              className="block w-full text-xs text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent/10 file:px-3 file:py-2 file:text-xs file:font-bold file:text-accent"
                             />
-                            {uploadingField === field.key && <p className="text-xs text-amber-700">Uploading…</p>}
+                            <p className="text-[11px] text-muted">
+                              {field.type === 'image' ? 'Images up to 10MB (JPG, PNG, WebP, GIF, AVIF, BMP, HEIC; no SVG).' : field.type === 'video' ? 'Videos up to 25MB (MP4, WebM, MOV, OGG).' : 'Images (no SVG), videos, PDFs, ZIP, EPUB or Office documents.'}
+                            </p>
+                            {uploadingField === field.key && <p className="text-xs font-semibold text-accent">Uploading…</p>}
                             {value && (
-                              <p className="flex items-center gap-2 text-xs text-emerald-700">
-                                ✓ Uploaded
-                                <a href={value} target="_blank" rel="noreferrer" className="font-semibold underline">View file</a>
-                              </p>
+                              <div className="rounded-xl bg-paper p-2.5 ring-1 ring-line">
+                                {field.type === 'image' || /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif)(\?|$)/i.test(value) ? (
+                                  <img src={value} alt={`Uploaded preview for ${field.label}`} className="max-h-48 w-full rounded-lg object-contain" />
+                                ) : field.type === 'video' || /\.(mp4|m4v|webm|mov|ogv|ogg)(\?|$)/i.test(value) ? (
+                                  <video src={value} controls playsInline preload="metadata" className="max-h-64 w-full rounded-lg bg-black" />
+                                ) : null}
+                                <p className="mt-2 flex items-center gap-2 text-xs text-success">
+                                  ✓ Uploaded
+                                  <a href={value} target="_blank" rel="noreferrer" className="font-semibold text-accent underline">Open file</a>
+                                </p>
+                              </div>
                             )}
                           </div>
                         ) : (
@@ -643,22 +609,22 @@ export default function ListingDetail({ listing, related }: ListingDetailProps) 
               {/* Action Buttons */}
               <div className="space-y-3 pt-2">
                 <button
-                  onClick={handleBuyNow}
-                  disabled={loading || !inStock}
-                  className="w-full py-3.5 rounded-lg text-base font-bold bg-gradient-to-r from-amber-500 to-amber-600 text-white disabled:opacity-50 hover:from-amber-600 hover:to-amber-700 transition-all shadow-[0_4px_12px_rgba(245,158,11,0.3)]"
-                >
-                  {loading ? 'Processing…' : 'Buy Now'}
-                </button>
-                <button
+                  type="button"
                   onClick={handleAddToCart}
                   disabled={loading || !inStock}
-                  className="w-full py-3.5 rounded-lg text-base font-semibold bg-white text-amber-600 ring-1 ring-amber-200 hover:bg-amber-50 transition-colors disabled:opacity-50"
+                  className="w-full py-3.5 rounded-xl text-base font-bold bg-gradient-cta text-white disabled:opacity-50 hover:opacity-90 transition-all shadow-card"
                 >
-                  Add to Cart
+                  {loading ? 'Adding…' : addedToCart ? 'Add Another to Cart' : 'Add to Cart'}
                 </button>
-                <Link href="/marketplace/cart" className="block text-center text-sm font-semibold text-amber-700 hover:underline">
-                  View cart & checkout →
+                <Link
+                  href={addedToCart ? '/marketplace/cart' : '/marketplace/cart'}
+                  className={`block w-full py-3.5 rounded-xl text-base font-semibold text-center ring-1 transition-colors ${addedToCart ? 'bg-success text-white ring-success hover:opacity-90' : 'bg-card text-accent ring-line hover:ring-accent/40'}`}
+                >
+                  {addedToCart ? 'Proceed to Cart & Checkout →' : 'View Cart'}
                 </Link>
+                <p className="text-center text-xs text-muted">
+                  Coupons and referral codes are applied in your cart before secure Paystack checkout.
+                </p>
               </div>
 
               {cartMessage && (

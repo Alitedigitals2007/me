@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import type { BlogPost, Listing, Project } from '@/lib/types';
 import { excerpt, formatDate, formatMoney, parseTags } from '@/lib/utils';
-import { BuyNow } from './BuyNow';
 import CinematicImage from './CinematicImage';
 
 export function SectionHead({
@@ -151,7 +150,9 @@ export function ListingCard({ l }: { l: Listing }) {
         <p className="text-sm text-muted line-clamp-2 flex-1">{(l.description || '').slice(0, 120)}</p>
         {Number(l.price) > 0 && <p className="font-display font-bold text-xl text-accent">{formatMoney(l.price)}</p>}
         {l.is_own && Number(l.price) > 0 ? (
-          <BuyNow listingId={l.id} title={l.title} price={Number(l.price) || 0} priceLabel={formatMoney(l.price)} />
+          <a href="/marketplace" className="inline-flex items-center justify-center gap-1.5 w-full rounded-xl bg-gradient-cta text-white text-sm font-bold px-3 py-2.5 hover:opacity-90 transition">
+            Buy in Marketplace
+          </a>
         ) : l.delivery_type === 'link' && l.link ? (
           <a
             href={l.link}

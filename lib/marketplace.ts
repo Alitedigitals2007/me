@@ -111,9 +111,9 @@ export function validateListingAnswers(
       if (!Number.isFinite(Number(val))) throw new Error(`Enter a valid number for: ${label}`);
     } else if (type === 'date') {
       if (Number.isNaN(Date.parse(val))) throw new Error(`Enter a valid date for: ${label}`);
-    } else if (type === 'file') {
+    } else if (type === 'file' || type === 'image' || type === 'video') {
       if (!/^(\/api\/image\/[A-Za-z0-9-]+|https?:\/\/)\S+$/.test(val)) {
-        throw new Error(`Upload a valid file for: ${label}`);
+        throw new Error(`Upload a valid ${type === 'video' ? 'video' : type === 'image' ? 'image' : 'file'} for: ${label}`);
       }
     }
     out[key] = val;
@@ -466,6 +466,24 @@ export async function getOrCreateCart(sessionId: string, customerEmail?: string)
   return { ...newRows[0], items: [] };
 }
 
+export async function saveCartContact(
+  cartId: string,
+  contact: { email?: string | null; name?: string | null; phone?: string | null }
+): Promise<void> {
+  const email = typeof contact.email === 'string' ? contact.email.trim().slice(0, 254) : '';
+  const name = typeof contact.name === 'string' ? contact.name.trim().slice(0, 160) : '';
+  const phone = typeof contact.phone === 'string' ? contact.phone.trim().slice(0, 40) : '';
+  if (!email && !name && !phone) return;
+  await POOL.query(
+    `UPDATE marketplace_carts
+     SET customer_email = COALESCE(NULLIF($2, ''), customer_email),
+         customer_name = COALESCE(NULLIF($3, ''), customer_name),
+         customer_phone = COALESCE(NULLIF($4, ''), customer_phone)
+     WHERE id = $1`,
+    [cartId, email, name, phone]
+  );
+}
+
 export async function updateCart(cartId: string, items: CartItem[], couponCode?: string | null): Promise<Cart> {
   await ensureMarketplaceSchema();
 
@@ -505,7 +523,9 @@ export async function addToCart(
   quantity: number,
   addons: string[] = [],
   customData: Record<string, unknown> = {},
-  customerEmail?: string
+  customerEmail?: string,
+  customerName?: string,
+  customerPhone?: string
 ): Promise<Cart> {
   await ensureMarketplaceSchema();
 
@@ -559,6 +579,7 @@ export async function addToCart(
     ];
   }
 
+  await saveCartContact(cart.id, { email: customerEmail, name: customerName, phone: customerPhone });
   return updateCart(cart.id, items, cart.coupon_code);
 }
 
@@ -653,6 +674,15 @@ export async function createOrderFromCart(
   const cart = cartRows[0] as Cart;
   const cartItems = (cart.items as CartItem[]) ?? [];
   if (!cartItems.length) throw new Error('Cart is empty');
+
+  await POOL.query(
+    `UPDATE marketplace_carts
+     SET customer_email = $2,
+         customer_name = COALESCE(NULLIF($3, ''), customer_name),
+         customer_phone = COALESCE(NULLIF($4, ''), customer_phone)
+     WHERE id = $1`,
+    [cartId, customerData.email, customerData.name?.trim() ?? '', customerData.phone?.trim() ?? '']
+  );
 
   const settings = await getAffiliateSettings();
 

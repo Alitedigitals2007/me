@@ -1,9 +1,25 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { formatMoney } from '@/lib/utils';
+import { readBuyerContact, readReferralCode, saveBuyerContact, saveReferralCode } from '@/lib/buyer-contact';
 import type { Cart, CartItem } from '@/lib/types';
+
+const inputCls =
+  'w-full rounded-xl bg-paper px-3.5 py-2.5 text-sm text-ink ring-1 ring-line outline-none transition focus:ring-2 focus:ring-accent/50';
+const labelCls = 'mb-1.5 block text-xs font-bold uppercase tracking-wider text-muted';
+
+function humanizeKey(key: string): string {
+  return key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function answerEntries(data: Record<string, unknown> | undefined) {
+  if (!data) return [];
+  return Object.entries(data).filter(([key, value]) =>
+    !['email', 'name', 'phone', 'notes', 'question'].includes(key) && typeof value === 'string' && value.trim()
+  ) as [string, string][];
+}
 
 export default function CartClient() {
   const [cart, setCart] = useState<Cart | null>(null);
@@ -15,36 +31,43 @@ export default function CartClient() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
-  // NEW: referral code and buyer question
   const [referralCode, setReferralCode] = useState('');
+  const [referralAuto, setReferralAuto] = useState(false);
   const [question, setQuestion] = useState('');
 
-  // helper: read referral code from URL query ?ref=XYZ or cookie alite_ref
-  useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const refFromUrl = urlParams.get('referral_code') || urlParams.get('ref');
-    if (refFromUrl) setReferralCode(refFromUrl);
-    const cookieRef = document.cookie
-      .split('; ')
-      .find((row) => row.startsWith('alite_ref='));
-    if (cookieRef && !refFromUrl) setReferralCode(cookieRef.split('=')[1]);
-  }, []);
-
-  const loadCart = async () => {
+  const loadCart = useCallback(async () => {
     try {
-      const res = await fetch('/api/marketplace/cart');
+      const params = new URLSearchParams(window.location.search);
+      const urlRef = (params.get('referral_code') || params.get('ref') || '').trim().toUpperCase().slice(0, 32);
+      if (urlRef) saveReferralCode(urlRef);
+      const res = await fetch(`/api/marketplace/cart${urlRef ? `?ref=${encodeURIComponent(urlRef)}` : ''}`, { cache: 'no-store' });
       const data = await res.json();
-      setCart(data.cart ?? null);
-    } catch {
-      setMessage({ type: 'error', text: 'Could not load your cart.' });
+      if (!res.ok) throw new Error(data.error || 'Could not load your cart.');
+      const loaded = (data.cart ?? null) as Cart | null;
+      setCart(loaded);
+      if (loaded?.coupon_code) setCoupon(loaded.coupon_code);
+
+      const serverRef = typeof data.referral_code === 'string' ? data.referral_code.trim().toUpperCase() : '';
+      const localRef = readReferralCode();
+      const chosenRef = serverRef || urlRef || localRef;
+      setReferralCode(chosenRef);
+      setReferralAuto(Boolean(chosenRef && (serverRef || urlRef || localRef)));
+      if (serverRef || urlRef) saveReferralCode(serverRef || urlRef);
+
+      const saved = readBuyerContact();
+      setEmail(loaded?.customer_email || saved.email || '');
+      setName(loaded?.customer_name || saved.name || '');
+      setPhone(loaded?.customer_phone || saved.phone || '');
+    } catch (e) {
+      setMessage({ type: 'error', text: e instanceof Error ? e.message : 'Could not load your cart.' });
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadCart();
-  }, []);
+    void loadCart();
+  }, [loadCart]);
 
   const postCart = async (payload: Record<string, unknown>) => {
     setBusy(true);
@@ -67,16 +90,29 @@ export default function CartClient() {
     }
   };
 
+  const updateContact = (field: 'email' | 'name' | 'phone', value: string) => {
+    const next = { email, name, phone, [field]: value };
+    setEmail(next.email);
+    setName(next.name);
+    setPhone(next.phone);
+    saveBuyerContact(next);
+  };
+
   const updateQuantity = async (index: number, newQty: number) => {
     if (!cart) return;
     const items: CartItem[] = cart.items.map((item, i) =>
-      i === index ? { ...item, quantity: Math.max(1, newQty) } : item
+      i === index ? { ...item, quantity: Math.max(1, Math.floor(Number(newQty) || 1)) } : item
     );
     await postCart({ action: 'update', items, couponCode: cart.coupon_code });
   };
 
   const removeItem = async (item: CartItem) => {
-    await postCart({ action: 'remove', listingId: item.listing_id, addons: item.addons ?? [], customData: item.custom_data ?? {} });
+    await postCart({
+      action: 'remove',
+      listingId: item.listing_id,
+      addons: item.addons ?? [],
+      customData: item.custom_data ?? {},
+    });
   };
 
   const applyCoupon = async (e: React.FormEvent) => {
@@ -90,9 +126,9 @@ export default function CartClient() {
       } else if (code) {
         setMessage({
           type: 'success',
-          text: `Coupon ${code} applied — you saved ${formatMoney(updated.discount)}.`,
+          text: `Coupon ${code} applied — you saved ${formatMoney(Number(updated.discount) || 0)}.`,
         });
-        setCoupon('');
+        setCoupon(code);
       } else {
         setMessage(null);
       }
@@ -100,38 +136,58 @@ export default function CartClient() {
   };
 
   const removeCoupon = async () => {
-    const updated = await postCart({ action: 'coupon', couponCode: '' });
-    if (updated) setMessage(null);
+    setCoupon('');
+    await postCart({ action: 'coupon', couponCode: '' });
   };
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cart || !cart.items.length) return;
-    if (!email.trim()) {
-      setMessage({ type: 'error', text: 'Please enter your email address.' });
+    const cleanEmail = email.trim();
+    if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
+      setMessage({ type: 'error', text: 'Please enter a valid email address.' });
       return;
     }
+    saveBuyerContact({ email: cleanEmail, name: name.trim(), phone: phone.trim() });
+    const cleanRef = referralCode.trim().toUpperCase();
+    saveReferralCode(cleanRef);
     setBusy(true);
     setMessage(null);
     try {
-      const res = await fetch('/api/marketplace/checkout', {
+      const res = await fetch('/api/marketplace/cart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'contact',
+          customerEmail: cleanEmail,
+          customerName: name.trim(),
+          customerPhone: phone.trim(),
+        }),
+      });
+      if (res.ok) {
+        const contactData = await res.json().catch(() => null);
+        if (contactData?.cart) setCart(contactData.cart);
+      }
+
+      const checkoutRes = await fetch('/api/marketplace/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           cartId: cart.id,
-          affiliate_code: referralCode.trim() || undefined,
+          affiliate_code: cleanRef || undefined,
           customer: {
-            email: email.trim(),
+            email: cleanEmail,
             name: name.trim(),
             phone: phone.trim(),
-            custom_fields: notes || question
-              ? { notes, question: question || undefined }
-              : undefined,
+            custom_fields: {
+              ...(notes.trim() ? { notes: notes.trim() } : {}),
+              ...(question.trim() ? { question: question.trim() } : {}),
+            },
           },
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Checkout failed');
+      const data = await checkoutRes.json();
+      if (!checkoutRes.ok) throw new Error(data.error || 'Checkout failed');
       if (data.authorization_url) {
         window.location.href = data.authorization_url;
       } else if (data.tracking_url) {
@@ -147,142 +203,251 @@ export default function CartClient() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl px-5 py-16">
-        <div className="h-48 rounded-2xl bg-amber-50 animate-pulse" />
+      <div className="mx-auto max-w-6xl px-5 py-12 md:py-16">
+        <div className="h-36 rounded-3xl bg-card ring-1 ring-line animate-pulse" />
+        <div className="mt-6 grid lg:grid-cols-[1.5fr_1fr] gap-6">
+          <div className="h-72 rounded-3xl bg-card ring-1 ring-line animate-pulse" />
+          <div className="h-96 rounded-3xl bg-card ring-1 ring-line animate-pulse" />
+        </div>
       </div>
     );
   }
 
   if (!cart || cart.items.length === 0) {
     return (
-      <div className="mx-auto max-w-5xl px-5 py-16">
-        <p className="text-center text-muted">Your cart is empty.</p>
+      <div className="mx-auto max-w-3xl px-5 py-16 md:py-24">
+        <div className="rounded-3xl bg-card p-10 text-center ring-1 ring-line shadow-card">
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/10 text-3xl" aria-hidden>🛒</span>
+          <h1 className="mt-5 font-display text-2xl font-extrabold tracking-tight">Your cart is empty</h1>
+          <p className="mx-auto mt-2 max-w-md text-sm text-muted">
+            Add a product, package or service to your cart first. Coupons and referral codes are applied here before secure checkout.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link href="/marketplace" className="rounded-xl bg-gradient-cta px-5 py-2.5 text-sm font-bold text-white shadow-card transition hover:opacity-90">
+              Browse Marketplace
+            </Link>
+            <Link href="/track-order" className="rounded-xl bg-paper px-5 py-2.5 text-sm font-bold ring-1 ring-line transition hover:ring-accent/40">
+              Track an order
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
 
-  return (
-    <div className="mx-auto max-w-5xl px-5 py-16">
-      <h2 className="font-display font-bold text-lg mb-4">Cart</h2>
+  const subtotal = Number(cart.subtotal) || 0;
+  const discount = Number(cart.discount) || 0;
+  const total = Math.max(0, Number(cart.total ?? subtotal - discount) || 0);
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left text-xs uppercase tracking-wider text-muted">
-            <tr>
-              <th className="py-2 pr-3">Item</th>
-              <th className="py-2 pr-3">Qty</th>
-              <th className="py-2 pr-3">Price</th>
-              <th className="py-2 pr-3 text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cart.items.map((item, i) => (
-              <tr key={i} className="border-t border-line align-top">
-<td className="py-2.5 pr-3">
-                  <p className="font-medium truncate">{item.listing_title ?? 'Item'}</p>
-                </td>
-<td className="py-2.5 pr-3">
-                  <input
-                    type="number"
-                    min="1"
-                    value={item.quantity ?? 1}
-                    onChange={(e) => updateQuantity(i, Number(e.target.value))}
-                    className="w-full rounded-lg bg-paper ring-1 ring-line px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
-                  />
-                </td>
-                <td className="py-2.5 pr-3 text-right font-semibold">{formatMoney(item.unit_price ?? 0)}</td>
-                <td className="py-2.5 pr-3 text-right font-semibold">{formatMoney((item.unit_price ?? 0) * (item.quantity ?? 1))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+  return (
+    <div className="mx-auto max-w-6xl px-5 py-10 md:py-16">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-black uppercase tracking-[0.25em] text-accent">Secure checkout</p>
+          <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight md:text-4xl">Your Cart</h1>
+          <p className="mt-2 text-sm text-muted">Review your items, apply any coupon or referral code, then continue to Paystack.</p>
+        </div>
+        <Link href="/marketplace" className="text-sm font-bold text-accent hover:underline">← Continue shopping</Link>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="font-semibold text-sm">Coupon</h3>
-          <input
-            value={coupon}
-            onChange={(e) => setCoupon(e.target.value.toUpperCase())}
-            placeholder="Coupon code"
-            className="rounded-lg bg-paper ring-1 ring-line px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
-          />
-          <button onClick={applyCoupon} className="rounded-lg bg-paper px-3 py-2 text-sm font-bold ring-1 ring-line hover:ring-accent/50 disabled:opacity-50">
-            {busy ? 'Checking…' : 'Apply'}
-          </button>
-          <button onClick={removeCoupon} className="rounded-lg bg-paper px-3 py-2 text-sm font-bold ring-1 ring-line hover:ring-accent/50 disabled:opacity-50">
-            Remove
-          </button>
-        </div>
+      <div className="grid gap-6 lg:grid-cols-[1.55fr_1fr]">
+        <section className="space-y-4" aria-label="Cart items">
+          {cart.items.map((item, i) => {
+            const answers = answerEntries(item.custom_data);
+            return (
+              <article key={`${item.listing_id}-${i}`} className="rounded-2xl bg-card p-5 ring-1 ring-line shadow-card">
+                <div className="flex gap-4">
+                  <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-paper ring-1 ring-line">
+                    {item.listing_image ? (
+                      <img src={item.listing_image} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-2xl text-muted" aria-hidden>📦</div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h2 className="font-display font-bold leading-snug">
+                          {item.listing_slug ? (
+                            <Link href={`/marketplace/${item.listing_slug}`} className="hover:text-accent transition-colors">
+                              {item.listing_title ?? 'Item'}
+                            </Link>
+                          ) : (item.listing_title ?? 'Item')}
+                        </h2>
+                        <p className="mt-0.5 text-xs text-muted">{formatMoney(Number(item.unit_price) || 0)} each</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void removeItem(item)}
+                        disabled={busy}
+                        className="shrink-0 rounded-lg px-2 py-1 text-xs font-bold text-danger transition hover:bg-red-50 disabled:opacity-50"
+                        aria-label={`Remove ${item.listing_title ?? 'item'}`}
+                      >
+                        Remove
+                      </button>
+                    </div>
 
-        <div>
-          <h3 className="font-semibold text-sm">Contact seller (optional)</h3>
-          <p className="text-xs text-muted mb-2">
-            Enter a question for the seller; it will be saved with your order.
-          </p>
-          <textarea
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="e.g. Can you add a custom feature or clarify delivery?"
-            rows={3}
-            className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400 mb-3"
-          />
-        </div>
+                    {Array.isArray(item.addons_detail) && item.addons_detail.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {item.addons_detail.map((addon) => (
+                          <span key={addon.id} className="rounded-full bg-accent/8 px-2.5 py-1 text-[11px] font-semibold text-accent ring-1 ring-accent/15">
+                            + {addon.title}{addon.price ? ` · ${formatMoney(Number(addon.price) || 0)}` : ''}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
-        <div>
-          <h3 className="font-semibold text-sm">Referral code (optional)</h3>
-          <p className="text-xs text-muted mb-2">
-            If you have a referral link, enter the code here.
-          </p>
-          <input
-            value={referralCode}
-            onChange={(e) => setReferralCode(e.target.value)}
-            placeholder="Referral code"
-            className="w-full px-3 py-2 rounded-lg bg-white ring-1 ring-amber-200 text-sm outline-none focus:ring-2 focus:ring-amber-400"
-          />
-        </div>
+                    {answers.length > 0 && (
+                      <dl className="mt-3 space-y-1.5 rounded-xl bg-paper p-3 text-xs ring-1 ring-line">
+                        {answers.map(([key, value]) => (
+                          <div key={key} className="grid gap-0.5 sm:grid-cols-[130px_1fr] sm:gap-2">
+                            <dt className="font-semibold text-muted">{humanizeKey(key)}</dt>
+                            <dd className="break-words text-ink">
+                              {/^\/api\/image\/|^https?:\/\//.test(value) && /\\.(jpe?g|png|webp|gif|avif|mp4|webm|mov|ogg|pdf|zip|docx?|xlsx?|pptx?)(\\?|$)/i.test(value) ? (
+                                <a href={value} target="_blank" rel="noreferrer" className="font-semibold text-accent underline">View uploaded file ↗</a>
+                              ) : value}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                  </div>
+                </div>
 
-        <div className="mt-4">
-          <h3 className="font-semibold text-sm">Customer details</h3>
-          <input
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email address"
-            className="w-full rounded-lg bg-paper ring-1 ring-line px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent mb-2"
-          />
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Full name (optional)"
-            className="w-full rounded-lg bg-paper ring-1 ring-line px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent mb-2"
-          />
-          <input
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="Phone (optional)"
-            className="w-full rounded-lg bg-paper ring-1 ring-line px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent mb-2"
-          />
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Order notes (optional)"
-            rows={2}
-            className="w-full rounded-lg bg-paper ring-1 ring-line px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent"
-          />
-        </div>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-muted">
+                    Qty
+                    <input
+                      type="number"
+                      min="1"
+                      value={item.quantity ?? 1}
+                      onChange={(e) => void updateQuantity(i, Number(e.target.value))}
+                      disabled={busy}
+                      className="w-20 rounded-lg bg-paper px-3 py-1.5 text-sm font-bold text-ink ring-1 ring-line outline-none focus:ring-2 focus:ring-accent/50"
+                    />
+                  </label>
+                  <p className="font-display text-lg font-bold text-ink">
+                    {formatMoney(Number(item.line_total ?? ((Number(item.unit_price) || 0) * (item.quantity ?? 1))) || 0)}
+                  </p>
+                </div>
+              </article>
+            );
+          })}
+        </section>
 
-        <button onClick={handleCheckout} disabled={busy} className="rounded-lg bg-accent px-5 py-2 text-sm font-bold text-white disabled:opacity-50">
-          {busy ? 'Submitting…' : 'Check out'}
-        </button>
+        <aside className="space-y-4">
+          <form onSubmit={handleCheckout} className="rounded-2xl bg-card p-5 ring-1 ring-line shadow-card space-y-5">
+            <div>
+              <h2 className="font-display text-xl font-bold">Order summary</h2>
+              <div className="mt-4 space-y-2 text-sm">
+                <div className="flex justify-between text-muted"><span>Subtotal</span><span>{formatMoney(subtotal)}</span></div>
+                {discount > 0 && (
+                  <div className="flex justify-between text-success"><span>Discount {cart.coupon_code ? `(${cart.coupon_code})` : ''}</span><span>−{formatMoney(discount)}</span></div>
+                )}
+                <div className="flex justify-between border-t border-line pt-3 font-display text-xl font-bold">
+                  <span>Total</span><span className="text-accent">{formatMoney(total)}</span>
+                </div>
+              </div>
+            </div>
 
-        {message && (
-          <div className="mt-3 text-sm">
-            {message.type === 'error'
-              ? <p className="text-red-600">{message.text}</p>
-              : <p className="text-emerald-600">{message.text}</p>
-            }
+            <div className="border-t border-line pt-4">
+              <label htmlFor="coupon" className={labelCls}>Coupon code</label>
+              <div className="flex gap-2">
+                <input
+                  id="coupon"
+                  value={coupon}
+                  onChange={(e) => setCoupon(e.target.value.toUpperCase())}
+                  placeholder="e.g. LAUNCH20"
+                  className={`${inputCls} font-mono uppercase`}
+                />
+                <button type="button" onClick={applyCoupon} disabled={busy || !coupon.trim()} className="shrink-0 rounded-xl bg-ink px-3.5 py-2 text-xs font-bold text-white transition hover:opacity-90 disabled:opacity-40">
+                  Apply
+                </button>
+                {cart.coupon_code && (
+                  <button type="button" onClick={removeCoupon} disabled={busy} className="shrink-0 rounded-xl bg-paper px-3 py-2 text-xs font-bold ring-1 ring-line transition hover:ring-accent/40 disabled:opacity-40">
+                    Remove
+                  </button>
+                )}
+              </div>
+              {cart.coupon_code && <p className="mt-2 text-xs font-semibold text-success">✓ {cart.coupon_code} is applied</p>}
+            </div>
+
+            <div className="border-t border-line pt-4">
+              <label htmlFor="referral" className={labelCls}>Referral code</label>
+              <div className="relative">
+                <input
+                  id="referral"
+                  value={referralCode}
+                  onChange={(e) => {
+                    const next = e.target.value.toUpperCase();
+                    setReferralCode(next);
+                    setReferralAuto(false);
+                    saveReferralCode(next);
+                  }}
+                  placeholder="Referral code (auto-filled from link)"
+                  className={`${inputCls} pr-20 font-mono uppercase`}
+                />
+                {referralCode && (
+                  <button
+                    type="button"
+                    onClick={() => { setReferralCode(''); setReferralAuto(false); saveReferralCode(''); }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-[11px] font-bold text-muted hover:text-ink"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <p className="mt-1.5 text-[11px] text-muted">
+                {referralAuto && referralCode
+                  ? `Auto-applied ${referralCode} from your referral link.`
+                  : 'Open a referral link and this fills automatically. You can also type a code.'}
+              </p>
+            </div>
+
+            <div className="border-t border-line pt-4">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h3 className="font-display font-bold">Contact details</h3>
+                <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-success">Saved for you</span>
+              </div>
+              <p className="mb-3 text-xs text-muted">Your details carry over from the product form, so you do not need to type them again.</p>
+              <div className="space-y-2.5">
+                <input type="email" value={email} onChange={(e) => updateContact('email', e.target.value)} placeholder="Email address *" required className={inputCls} aria-label="Email address" />
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <input type="text" value={name} onChange={(e) => updateContact('name', e.target.value)} placeholder="Full name" className={inputCls} aria-label="Full name" />
+                  <input type="tel" value={phone} onChange={(e) => updateContact('phone', e.target.value)} placeholder="Phone number" className={inputCls} aria-label="Phone number" />
+                </div>
+                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Order notes (optional)" rows={2} className={inputCls} aria-label="Order notes" />
+                <textarea value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Question for the seller (optional)" rows={2} className={inputCls} aria-label="Question for the seller" />
+              </div>
+            </div>
+
+            <button type="submit" disabled={busy} className="w-full rounded-xl bg-gradient-cta px-5 py-3.5 text-sm font-bold text-white shadow-card transition hover:opacity-90 disabled:opacity-50">
+              {busy ? 'Preparing secure checkout…' : `Check out · ${formatMoney(total)}`}
+            </button>
+            <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-muted">
+              <span aria-hidden>🔒</span> Secure Paystack payment · instant order tracking
+            </p>
+          </form>
+
+          {message && (
+            <div
+              role={message.type === 'error' ? 'alert' : 'status'}
+              className={`rounded-xl p-3.5 text-sm font-medium ring-1 ${
+                message.type === 'error'
+                  ? 'bg-red-50 text-red-700 ring-red-200'
+                  : 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+              }`}
+            >
+              {message.text}
+            </div>
+          )}
+
+          <div className="rounded-2xl bg-card p-4 text-xs text-muted ring-1 ring-line">
+            <p className="font-bold text-ink">Need help with your order?</p>
+            <p className="mt-1">Keep your tracking ID after payment — it shows your items, submitted answers, delivery files and timeline.</p>
+            <Link href="/track-order" className="mt-2 inline-block font-bold text-accent hover:underline">Track an order →</Link>
           </div>
-        )}
+        </aside>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getOrCreateCart, updateCart, addToCart, removeFromCart, applyCouponToCart, getCart } from '@/lib/marketplace';
+import { getOrCreateCart, updateCart, addToCart, removeFromCart, applyCouponToCart, getCart, saveCartContact } from '@/lib/marketplace';
+import { getAffiliate } from '@/lib/affiliate-session';
 
 function getSessionId(request: NextRequest): string {
   // Try to get session from cookie or header
@@ -12,12 +13,27 @@ function getSessionId(request: NextRequest): string {
   return `anon_${Buffer.from(ip + ua).toString('base64').slice(0, 32)}`;
 }
 
+async function resolveReferralCode(request: NextRequest): Promise<string> {
+  try {
+    const affiliate = await getAffiliate();
+    if (affiliate?.referral_code) return affiliate.referral_code;
+  } catch {
+    // no affiliate session
+  }
+  const fromQuery = request.nextUrl.searchParams.get('referral_code') || request.nextUrl.searchParams.get('ref');
+  if (fromQuery && /^[A-Za-z0-9_-]{3,32}$/.test(fromQuery)) return fromQuery.toUpperCase();
+  const fromCookie = request.cookies.get('alite_ref')?.value;
+  if (fromCookie && /^[A-Za-z0-9_-]{3,32}$/.test(fromCookie)) return fromCookie.toUpperCase();
+  return '';
+}
+
 export async function GET(request: NextRequest) {
   try {
     const sessionId = getSessionId(request);
     const cart = await getCart(sessionId);
+    const referralCode = await resolveReferralCode(request);
 
-    const response = NextResponse.json({ cart });
+    const response = NextResponse.json({ cart, referral_code: referralCode || null });
     if (!request.cookies.has('mkt_session')) {
       response.cookies.set('mkt_session', sessionId, {
         httpOnly: true,
@@ -38,7 +54,7 @@ export async function POST(request: NextRequest) {
   try {
     const sessionId = getSessionId(request);
     const body = await request.json();
-    const { action, listingId, quantity, addons, customData, couponCode, customerEmail } = body;
+    const { action, listingId, quantity, addons, customData, couponCode, customerEmail, customerName, customerPhone } = body;
 
     let cart;
 
@@ -53,9 +69,22 @@ export async function POST(request: NextRequest) {
           quantity,
           addons ?? [],
           customData ?? {},
-          customerEmail
+          typeof customerEmail === 'string' ? customerEmail : undefined,
+          typeof customerName === 'string' ? customerName : undefined,
+          typeof customerPhone === 'string' ? customerPhone : undefined
         );
         break;
+
+      case 'contact': {
+        const existing = await getOrCreateCart(sessionId, typeof customerEmail === 'string' ? customerEmail : undefined);
+        await saveCartContact(existing.id, {
+          email: typeof customerEmail === 'string' ? customerEmail : undefined,
+          name: typeof customerName === 'string' ? customerName : undefined,
+          phone: typeof customerPhone === 'string' ? customerPhone : undefined,
+        });
+        cart = (await getCart(sessionId)) ?? existing;
+        break;
+      }
 
       case 'remove':
         if (!listingId) {

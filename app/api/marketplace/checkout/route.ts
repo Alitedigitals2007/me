@@ -43,15 +43,16 @@ export async function POST(request: NextRequest) {
     } catch {
       affiliateCode = null;
     }
+    const explicitRef =
+      typeof body.affiliate_code === 'string' && body.affiliate_code.trim()
+        ? body.affiliate_code.trim()
+        : typeof customer.affiliate_code === 'string' && customer.affiliate_code.trim()
+          ? customer.affiliate_code.trim()
+          : '';
+    if (!affiliateCode && explicitRef) affiliateCode = explicitRef;
     if (!affiliateCode) {
       const refCookie = request.cookies.get('alite_ref')?.value;
       if (refCookie) affiliateCode = refCookie;
-    }
-    if (!affiliateCode && typeof body.affiliate_code === 'string') {
-      affiliateCode = body.affiliate_code;
-    }
-    if (!affiliateCode && typeof customer.affiliate_code === 'string') {
-      affiliateCode = customer.affiliate_code;
     }
 
     const { order, reference } = await createOrderFromCart(cartId, {

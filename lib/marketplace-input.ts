@@ -1,4 +1,4 @@
-export const LISTING_QUESTION_TYPES = ['text', 'textarea', 'number', 'email', 'phone', 'select', 'radio', 'checkbox', 'date', 'file'];
+export const LISTING_QUESTION_TYPES = ['text', 'textarea', 'number', 'email', 'phone', 'select', 'radio', 'checkbox', 'date', 'file', 'image', 'video'];
 
 function slugifyKey(input: string): string {
   return input.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90);
@@ -86,4 +86,49 @@ export function cleanAddons(value: unknown): { id: string; title: string; price:
     })
     .filter((a): a is { id: string; title: string; price: number; required: boolean; commissionable: boolean } => !!a)
     .slice(0, 40);
+}
+
+export const MARKETPLACE_LISTING_TYPES = ['product', 'digital', 'physical', 'service', 'course', 'package', 'other'] as const;
+
+export function normalizeListingType(value: unknown, fallback: (typeof MARKETPLACE_LISTING_TYPES)[number] = 'digital') {
+  const raw = String(value ?? '').trim().toLowerCase();
+  return (MARKETPLACE_LISTING_TYPES as readonly string[]).includes(raw)
+    ? (raw as (typeof MARKETPLACE_LISTING_TYPES)[number])
+    : fallback;
+}
+
+export function validateListingPublishReadiness(listing: Record<string, unknown>): string | null {
+  if (!String(listing.title ?? '').trim()) return 'Add a title before publishing.';
+  const typeRaw = String(listing.listing_type ?? '').trim().toLowerCase();
+  if (typeRaw === 'advertising') {
+    return 'Advertising cannot be published as a marketplace product. Manage ads through the Advertise platform instead.';
+  }
+  if (!(MARKETPLACE_LISTING_TYPES as readonly string[]).includes(typeRaw)) {
+    return 'Choose a valid marketplace listing type before publishing.';
+  }
+  const categoryId = Number(listing.category_id);
+  if (!Number.isFinite(categoryId) || categoryId <= 0) {
+    return 'Choose a category before publishing.';
+  }
+  const shortDesc = String(listing.short_description ?? '').trim();
+  if (shortDesc.length < 10) {
+    return 'Add a short description of at least 10 characters before publishing.';
+  }
+  const fullDesc = String(listing.full_description ?? '').trim();
+  if (fullDesc.length < 30) {
+    return 'Add full product/service details of at least 30 characters before publishing.';
+  }
+  const images = Array.isArray(listing.images) ? listing.images.filter((url) => typeof url === 'string' && url.trim()) : [];
+  if (!images.length) {
+    return 'Upload at least one product image before publishing.';
+  }
+  const method = String(listing.delivery_method ?? '').trim().toLowerCase();
+  if (!['link', 'file', 'external', 'manual'].includes(method)) {
+    return 'Choose a valid delivery method before publishing.';
+  }
+  const price = Number(listing.normal_price);
+  if (!Number.isFinite(price) || price < 0) {
+    return 'Set a valid price before publishing.';
+  }
+  return null;
 }

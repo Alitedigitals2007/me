@@ -3,7 +3,7 @@ import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
 import { revalidatePath } from 'next/cache';
 import { getAdmin } from '@/lib/admin-auth';
-import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons } from '@/lib/marketplace-input';
+import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
 
 export async function GET(
   request: NextRequest,
@@ -75,6 +75,23 @@ export async function PUT(
       if (body[numField] !== undefined && body[numField] !== null && body[numField] !== '' && !Number.isFinite(Number(body[numField]))) {
         return NextResponse.json({ error: `${numField.replace(/_/g, ' ')} must be a number` }, { status: 400 });
       }
+    }
+
+    if (String(body.listing_type ?? '').toLowerCase() === 'advertising') {
+      return NextResponse.json({ error: 'Advertising is managed through the separate Advertise platform, not marketplace listings.' }, { status: 400 });
+    }
+    if (body.listing_type !== undefined) body.listing_type = normalizeListingType(body.listing_type);
+
+    if (body.status === 'published') {
+      const { rows: existingRows } = await getPool().query('SELECT * FROM marketplace_listings WHERE id = $1', [id]);
+      if (!existingRows.length) return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
+      const legacyType = existingRows[0].listing_type === 'advertising' ? 'advertising' : normalizeListingType(existingRows[0].listing_type, 'product');
+      const readiness = validateListingPublishReadiness({
+        ...existingRows[0],
+        ...body,
+        listing_type: body.listing_type ?? legacyType,
+      });
+      if (readiness) return NextResponse.json({ error: readiness }, { status: 400 });
     }
 
     // Build dynamic update query

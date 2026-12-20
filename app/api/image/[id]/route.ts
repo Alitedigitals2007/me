@@ -14,12 +14,36 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // Never render active content (HTML/SVG) inline from user uploads
     const unsafe = /text\/html|image\/svg/i.test(image.contentType);
     const contentType = unsafe ? 'application/octet-stream' : image.contentType;
-    return new NextResponse(new Uint8Array(image.buffer), {
-      headers: {
-        'Content-Type': contentType,
-        'Cache-Control': unsafe ? 'private, no-store' : 'public, max-age=31536000, immutable',
-        'Content-Disposition': `${unsafe ? 'attachment' : 'inline'}; filename="${image.filename}"`
+    const range = req.headers.get('range');
+    const baseHeaders: Record<string, string> = {
+      'Content-Type': contentType,
+      'Cache-Control': unsafe ? 'private, no-store' : 'public, max-age=31536000, immutable',
+      'Content-Disposition': `${unsafe ? 'attachment' : 'inline'}; filename="${image.filename}"`,
+      'Accept-Ranges': 'bytes',
+      'X-Content-Type-Options': 'nosniff',
+    };
+    if (range && !unsafe) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+      if (match) {
+        const total = image.buffer.length;
+        const start = match[1] ? Number(match[1]) : 0;
+        const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+        if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < total) {
+          const chunk = image.buffer.subarray(start, end + 1);
+          return new NextResponse(new Uint8Array(chunk), {
+            status: 206,
+            headers: {
+              ...baseHeaders,
+              'Content-Range': `bytes ${start}-${end}/${total}`,
+              'Content-Length': String(chunk.length),
+            },
+          });
+        }
       }
+      return new NextResponse(null, { status: 416, headers: { 'Content-Range': `bytes */${image.buffer.length}` } });
+    }
+    return new NextResponse(new Uint8Array(image.buffer), {
+      headers: { ...baseHeaders, 'Content-Length': String(image.buffer.length) },
     });
   } catch (e) {
     console.error('image serve', e);
