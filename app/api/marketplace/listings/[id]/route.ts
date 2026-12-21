@@ -3,7 +3,7 @@ import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
 import { revalidatePath } from 'next/cache';
 import { getAdmin } from '@/lib/admin-auth';
-import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
+import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons, cleanPackages, cleanTypeConfig, cleanBillingInterval, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
 
 export async function GET(
   request: NextRequest,
@@ -54,6 +54,9 @@ export async function PUT(
     if (body.links !== undefined) body.links = cleanLinks(body.links);
     if (body.required_fields !== undefined) body.required_fields = cleanQuestions(body.required_fields);
     if (body.addons !== undefined) body.addons = cleanAddons(body.addons);
+    if (body.packages !== undefined) body.packages = cleanPackages(body.packages);
+    if (body.type_config !== undefined) body.type_config = cleanTypeConfig(body.type_config);
+    if (body.billing_interval !== undefined) body.billing_interval = cleanBillingInterval(body.billing_interval, 'one-time');
     if (body.price_tiers !== undefined) {
       body.price_tiers = Array.isArray(body.price_tiers)
         ? body.price_tiers
@@ -85,7 +88,7 @@ export async function PUT(
     if (body.status === 'published') {
       const { rows: existingRows } = await getPool().query('SELECT * FROM marketplace_listings WHERE id = $1', [id]);
       if (!existingRows.length) return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
-      const legacyType = existingRows[0].listing_type === 'advertising' ? 'advertising' : normalizeListingType(existingRows[0].listing_type, 'product');
+      const legacyType = existingRows[0].listing_type === 'advertising' ? 'advertising' : normalizeListingType(existingRows[0].listing_type, 'simple_product');
       const readiness = validateListingPublishReadiness({
         ...existingRows[0],
         ...body,
@@ -102,14 +105,15 @@ export async function PUT(
       'attachments', 'links', 'instructions', 'delivery_method', 'delivery_config', 'featured',
       'offer', 'offer_starts_at', 'offer_ends_at', 'commission_eligible',
       'commission_rate', 'status', 'sort_order', 'published_at',
-      'sku', 'price_tiers', 'show_on_rate_card', 'rate_card_note'
+      'sku', 'price_tiers', 'show_on_rate_card', 'rate_card_note',
+      'packages', 'type_config', 'quote_required', 'coupon_eligible', 'billing_interval'
     ];
 
     const updates: string[] = [];
     const values: unknown[] = [];
     let idx = 1;
 
-    const jsonFields = new Set(['quantity_settings', 'addons', 'required_fields', 'attachments', 'links', 'delivery_config', 'price_tiers']);
+    const jsonFields = new Set(['quantity_settings', 'addons', 'required_fields', 'attachments', 'links', 'delivery_config', 'price_tiers', 'packages', 'type_config']);
 
     for (const field of allowedFields) {
       if (body[field] !== undefined) {

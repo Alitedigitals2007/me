@@ -9,8 +9,9 @@ export interface AdminCoupon {
   discount_type: 'percent' | 'fixed';
   discount_value: number;
   max_discount: number;
-  applies_to: 'all' | 'products';
+  applies_to: 'all' | 'products' | 'category';
   listing_id: number | null;
+  category_id: number | null;
   starts_at: string | null;
   expires_at: string | null;
   max_uses: number | null;
@@ -26,14 +27,20 @@ interface Option {
   title: string;
 }
 
+interface CategoryOption {
+  id: number;
+  name: string;
+}
+
 interface FormState {
   code: string;
   description: string;
   discount_type: 'percent' | 'fixed';
   discount_value: string;
   max_discount: string;
-  applies_to: 'all' | 'products';
+  applies_to: 'all' | 'products' | 'category';
   listing_id: string;
+  category_id: string;
   starts_at: string;
   expires_at: string;
   max_uses: string;
@@ -55,6 +62,7 @@ const BLANK: FormState = {
   max_discount: '0',
   applies_to: 'all',
   listing_id: '',
+  category_id: '',
   starts_at: '',
   expires_at: '',
   max_uses: '',
@@ -90,10 +98,12 @@ function couponState(c: AdminCoupon) {
 
 export default function CouponManager({
   coupons,
-  listings
+  listings,
+  categories = []
 }: {
   coupons: AdminCoupon[];
   listings: Option[];
+  categories?: CategoryOption[];
 }) {
   const [form, setForm] = useState<FormState>(BLANK);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -121,6 +131,7 @@ export default function CouponManager({
       max_discount: String(c.max_discount),
       applies_to: c.applies_to,
       listing_id: c.listing_id ? String(c.listing_id) : '',
+      category_id: c.category_id ? String(c.category_id) : '',
       starts_at: toLocalInput(c.starts_at),
       expires_at: toLocalInput(c.expires_at),
       max_uses: c.max_uses === null ? '' : String(c.max_uses),
@@ -144,6 +155,7 @@ export default function CouponManager({
         max_discount: Number(form.max_discount) || 0,
         applies_to: form.applies_to,
         listing_id: form.listing_id ? Number(form.listing_id) : null,
+        category_id: form.category_id ? Number(form.category_id) : null,
         starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : null,
         expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
         max_uses: form.max_uses.trim() ? Number(form.max_uses) : null,
@@ -205,8 +217,10 @@ export default function CouponManager({
   }
 
   const listingTitle = (id: number | null) => listings.find((l) => l.id === id)?.title;
+  const categoryName = (id: number | null) => categories.find((c) => c.id === id)?.name;
 
   function scopeLabel(c: AdminCoupon): string {
+    if (c.applies_to === 'category' && c.category_id) return `Category · ${categoryName(c.category_id) || `#${c.category_id}`}`;
     if (c.listing_id) return `Product · ${listingTitle(c.listing_id) || `#${c.listing_id}`}`;
     if (c.applies_to === 'products') return 'All products';
     return 'All products';
@@ -301,12 +315,14 @@ export default function CouponManager({
                 setForm((f) => ({
                   ...f,
                   applies_to: value,
-                  listing_id: value === 'all' ? '' : f.listing_id
+                  listing_id: value === 'all' ? '' : f.listing_id,
+                  category_id: value === 'category' ? f.category_id : ''
                 }));
               }}
             >
               <option value="all">All products</option>
               <option value="products">Selected product only</option>
+              <option value="category">Selected category only</option>
             </select>
           </label>
           <label className="sm:col-span-2">
@@ -323,6 +339,22 @@ export default function CouponManager({
               ))}
             </select>
           </label>
+          {form.applies_to === 'category' && (
+            <label className="sm:col-span-2">
+              <span className={label}>Category *</span>
+              <select
+                className={`${input} mt-1`}
+                value={form.category_id}
+                onChange={(e) => update('category_id', e.target.value)}
+                required
+              >
+                <option value="">Choose category…</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             <span className={label}>Starts at</span>
             <input

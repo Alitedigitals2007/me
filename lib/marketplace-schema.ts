@@ -49,6 +49,11 @@ CREATE TABLE IF NOT EXISTS marketplace_listings (
   offer_ends_at TIMESTAMPTZ,
   commission_eligible BOOLEAN NOT NULL DEFAULT true,
   commission_rate NUMERIC(5,2), -- override percentage, null = use category/global default
+  packages JSONB NOT NULL DEFAULT '[]'::jsonb, -- product/package setup wizard options
+  type_config JSONB NOT NULL DEFAULT '{}'::jsonb, -- per-listing-type configuration
+  quote_required BOOLEAN NOT NULL DEFAULT false,
+  coupon_eligible BOOLEAN NOT NULL DEFAULT true,
+  billing_interval TEXT NOT NULL DEFAULT 'one-time',
   status TEXT NOT NULL DEFAULT 'draft', -- draft, published, scheduled, archived
   sort_order INT NOT NULL DEFAULT 0,
   published_at TIMESTAMPTZ,
@@ -99,6 +104,17 @@ ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS price_tiers JSONB NOT 
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS show_on_rate_card BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS rate_card_note TEXT NOT NULL DEFAULT '';
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS negotiation_enabled BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS packages JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS type_config JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS quote_required BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS coupon_eligible BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS billing_interval TEXT NOT NULL DEFAULT 'one-time';
+
+-- Normalize legacy listing types to the six canonical marketplace listing types
+UPDATE marketplace_listings SET listing_type = 'simple_product' WHERE listing_type IN ('product', 'physical', 'other');
+UPDATE marketplace_listings SET listing_type = 'digital_product' WHERE listing_type = 'digital';
+UPDATE marketplace_listings SET listing_type = 'quantity_service' WHERE listing_type = 'service';
+UPDATE marketplace_listings SET listing_type = 'configurable_package' WHERE listing_type = 'package';
 
 ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS negotiation_status TEXT NOT NULL DEFAULT 'none';
 ALTER TABLE marketplace_carts ADD COLUMN IF NOT EXISTS negotiation_id UUID;
@@ -237,6 +253,76 @@ CREATE TABLE IF NOT EXISTS marketplace_deliveries (
 CREATE UNIQUE INDEX IF NOT EXISTS marketplace_deliveries_token_key ON marketplace_deliveries (access_token);
 CREATE INDEX IF NOT EXISTS marketplace_deliveries_order_idx ON marketplace_deliveries (order_id);
 
+ALTER TABLE marketplace_deliveries ADD COLUMN IF NOT EXISTS order_item_id INT;
+ALTER TABLE marketplace_deliveries ADD COLUMN IF NOT EXISTS listing_title TEXT NOT NULL DEFAULT '';
+ALTER TABLE marketplace_deliveries ADD COLUMN IF NOT EXISTS delivery_config JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- Central reusable domain & hosting inventory (non-commissionable customer prices)
+CREATE TABLE IF NOT EXISTS marketplace_domain_hosting (
+  id SERIAL PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'domain', -- domain | hosting
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  price NUMERIC(12,2) NOT NULL DEFAULT 0,
+  billing_interval TEXT NOT NULL DEFAULT 'one-time',
+  status TEXT NOT NULL DEFAULT 'available', -- available | unavailable
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  notes TEXT NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS marketplace_domain_hosting_kind_idx ON marketplace_domain_hosting (kind, is_active);
+
+-- Structured order line items (snapshot of every purchased component)
+CREATE TABLE IF NOT EXISTS marketplace_order_items (
+  id SERIAL PRIMARY KEY,
+  order_id INT NOT NULL REFERENCES marketplace_orders(id) ON DELETE CASCADE,
+  line_key TEXT NOT NULL DEFAULT '',
+  listing_id INT,
+  listing_title TEXT NOT NULL DEFAULT '',
+  listing_type TEXT NOT NULL DEFAULT '',
+  component_type TEXT NOT NULL DEFAULT 'item', -- package, domain, hosting, addon, item
+  component_id TEXT,
+  component_name TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  package_id TEXT,
+  package_name TEXT,
+  quantity INT NOT NULL DEFAULT 1,
+  unit_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+  total_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+  billing_interval TEXT NOT NULL DEFAULT 'one-time',
+  commission_eligible BOOLEAN NOT NULL DEFAULT true,
+  commission_rate NUMERIC(5,2),
+  commission_base NUMERIC(12,2) NOT NULL DEFAULT 0,
+  commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  delivery_method TEXT NOT NULL DEFAULT 'manual',
+  delivery_config JSONB NOT NULL DEFAULT '{}'::jsonb,
+  custom_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  features JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS marketplace_order_items_order_idx ON marketplace_order_items (order_id);
+CREATE INDEX IF NOT EXISTS marketplace_order_items_listing_idx ON marketplace_order_items (listing_id);
+
+-- Every checkout question answer saved against its exact order line item
+CREATE TABLE IF NOT EXISTS marketplace_order_item_answers (
+  id SERIAL PRIMARY KEY,
+  order_id INT NOT NULL REFERENCES marketplace_orders(id) ON DELETE CASCADE,
+  order_item_id INT NOT NULL REFERENCES marketplace_order_items(id) ON DELETE CASCADE,
+  listing_id INT,
+  question_key TEXT NOT NULL DEFAULT '',
+  question_label TEXT NOT NULL DEFAULT '',
+  question_type TEXT NOT NULL DEFAULT 'text',
+  answer TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS marketplace_order_item_answers_order_idx ON marketplace_order_item_answers (order_id);
+CREATE INDEX IF NOT EXISTS marketplace_order_item_answers_item_idx ON marketplace_order_item_answers (order_item_id);
+
 -- Import history
 CREATE TABLE IF NOT EXISTS marketplace_imports (
   id SERIAL PRIMARY KEY,
@@ -282,6 +368,11 @@ CREATE TRIGGER update_marketplace_orders_updated_at
   BEFORE UPDATE ON marketplace_orders
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+DROP TRIGGER IF EXISTS update_marketplace_domain_hosting_updated_at ON marketplace_domain_hosting;
+CREATE TRIGGER update_marketplace_domain_hosting_updated_at
+  BEFORE UPDATE ON marketplace_domain_hosting
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
 -- Business expenses ledger (for financial reporting)
 CREATE TABLE IF NOT EXISTS business_expenses (
   id SERIAL PRIMARY KEY,
@@ -315,7 +406,10 @@ async function schemaReady(): Promise<boolean> {
               to_regclass('public.marketplace_orders') IS NOT NULL AS orders,
               to_regclass('public.marketplace_order_events') IS NOT NULL AS events,
               to_regclass('public.marketplace_deliveries') IS NOT NULL AS deliveries,
-              to_regclass('public.marketplace_imports') IS NOT NULL AS imports`
+              to_regclass('public.marketplace_imports') IS NOT NULL AS imports,
+              to_regclass('public.marketplace_domain_hosting') IS NOT NULL AS inventory,
+              to_regclass('public.marketplace_order_items') IS NOT NULL AS order_items,
+              to_regclass('public.marketplace_order_item_answers') IS NOT NULL AS order_answers`
     );
     return Object.values(rows[0]).every(Boolean);
   } catch {

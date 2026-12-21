@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS coupons (
   max_discount NUMERIC(12,2) NOT NULL DEFAULT 0,
   applies_to TEXT NOT NULL DEFAULT 'all',
   listing_id INT REFERENCES marketplace_listings(id) ON DELETE CASCADE,
+  category_id INT REFERENCES marketplace_categories(id) ON DELETE SET NULL,
   starts_at TIMESTAMPTZ,
   expires_at TIMESTAMPTZ,
   max_uses INT,
@@ -26,6 +27,7 @@ ALTER TABLE coupons ADD COLUMN IF NOT EXISTS discount_value NUMERIC(12,2) NOT NU
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS max_discount NUMERIC(12,2) NOT NULL DEFAULT 0;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS applies_to TEXT NOT NULL DEFAULT 'all';
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS listing_id INT REFERENCES marketplace_listings(id) ON DELETE CASCADE;
+ALTER TABLE coupons ADD COLUMN IF NOT EXISTS category_id INT REFERENCES marketplace_categories(id) ON DELETE SET NULL;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS max_uses INT;
@@ -70,7 +72,7 @@ async function schemaReady(): Promise<boolean> {
     if (!rows[0]?.coupons || !rows[0]?.redemptions) return false;
     await getPool().query(
       `SELECT code, description, discount_type, discount_value, max_discount, applies_to,
-              listing_id, starts_at, expires_at, max_uses, used_count, max_uses_per_customer,
+              listing_id, category_id, starts_at, expires_at, max_uses, used_count, max_uses_per_customer,
               min_order, is_active FROM coupons LIMIT 0`
     );
     await getPool().query('SELECT original_amount, discount_amount, coupon_code FROM marketplace_purchases LIMIT 0');

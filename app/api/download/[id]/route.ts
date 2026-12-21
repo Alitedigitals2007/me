@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getImage } from '@/lib/uploads';
 import getPool from '@/lib/db';
+import { getAdmin } from '@/lib/admin-auth';
 
 export const runtime = 'nodejs';
 
@@ -9,6 +10,22 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const { id } = await params;
     const file = await getImage(id);
     if (!file) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+    if (file.folder === 'deliveries') {
+      const admin = await getAdmin();
+      if (!admin) {
+        const { rows } = await getPool().query(
+          `SELECT (
+             EXISTS (SELECT 1 FROM marketplace_listings WHERE delivery_config::text LIKE '%' || $1 || '%')
+             OR EXISTS (SELECT 1 FROM marketplace_order_items WHERE delivery_config::text LIKE '%' || $1 || '%')
+           ) AS protected`,
+          [String(id)]
+        ).catch(() => ({ rows: [{ protected: true }] }));
+        if (rows[0]?.protected) {
+          return NextResponse.json({ error: 'Purchase required. Use the secure delivery link from your order.' }, { status: 403 });
+        }
+      }
+    }
 
     // Paid product files require a completed purchase; everything else is publicly servable
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);

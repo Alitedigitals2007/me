@@ -166,14 +166,6 @@ export default function Navbar() {
           >
             Track Order
           </Link>
-          <Link
-            href="/marketplace/cart"
-            aria-label="Cart"
-            title="Cart"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-ink/5 text-lg hover:bg-ink/10 transition-colors"
-          >
-            🛒
-          </Link>
           <button
             onClick={() => setOpen((v) => !v)}
             aria-label="Menu"

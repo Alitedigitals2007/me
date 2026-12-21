@@ -252,6 +252,7 @@ export default function TrackOrderClient() {
                 const answers = Object.entries(item.custom_data ?? {}).filter(([key, value]) =>
                   !['email', 'name', 'phone'].includes(key) && value !== '' && value !== null && value !== undefined
                 );
+                const isComponent = !!item.component_type && item.component_type !== 'item';
                 return (
                   <article key={`${item.listing_id}-${i}`} className="rounded-2xl bg-card ring-1 ring-line p-5 shadow-card">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -263,11 +264,22 @@ export default function TrackOrderClient() {
                         )}
                         <div className="min-w-0">
                           <h3 className="font-display font-bold leading-snug">
-                            {item.listing_slug ? (
+                            {isComponent ? (
+                              <>
+                                {item.component_name || item.listing_title}
+                                <span className="ml-2 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-accent">
+                                  {item.component_type === 'package' ? 'Package' : item.component_type}
+                                </span>
+                              </>
+                            ) : item.listing_slug ? (
                               <Link href={`/marketplace/${item.listing_slug}`} className="hover:text-accent transition-colors">{item.listing_title}</Link>
                             ) : item.listing_title}
                           </h3>
-                          <p className="text-sm text-muted mt-1 capitalize">{item.listing_type?.replace(/_/g, ' ')} · Qty {item.quantity}</p>
+                          {isComponent && <p className="text-xs text-muted mt-0.5">{item.listing_title}{item.package_name && item.component_type !== 'package' ? ` · ${item.package_name}` : ''}</p>}
+                          <p className="text-sm text-muted mt-1 capitalize">
+                            {(item.component_type && item.component_type !== 'item' ? item.component_type : item.listing_type?.replace(/_/g, ' '))} · Qty {item.quantity}
+                            {item.billing_interval && item.billing_interval !== 'one-time' ? ` · ${item.billing_interval}` : ''}
+                          </p>
                           <p className="text-xs text-muted mt-0.5">{item.quantity} × {formatMoney(item.unit_price)}</p>
                           {Array.isArray(item.addons) && item.addons.length > 0 && (
                             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -289,7 +301,7 @@ export default function TrackOrderClient() {
                       </div>
                     </div>
 
-                    {answers.length > 0 && (
+                    {answers.length > 0 && !isComponent && (
                       <div className="mt-4 border-t border-line pt-4">
                         <h4 className="text-xs font-bold uppercase tracking-wide text-muted mb-2">Your submitted answers</h4>
                         <dl className="space-y-2.5 rounded-xl bg-paper p-4 ring-1 ring-line text-sm">
@@ -303,7 +315,7 @@ export default function TrackOrderClient() {
                       </div>
                     )}
 
-                    {(item.delivery_method || item.delivery_notes) && (
+                    {!isComponent && (item.delivery_method || item.delivery_notes) && (
                       <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-line pt-3 text-xs text-muted">
                         {item.delivery_method && <span>Delivery: <strong className="text-ink capitalize">{String(item.delivery_method).replace(/_/g, ' ')}</strong></span>}
                         {item.delivery_notes && <span>Notes: <strong className="text-ink">{item.delivery_notes}</strong></span>}

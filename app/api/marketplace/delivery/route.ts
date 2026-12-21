@@ -36,11 +36,29 @@ export async function GET(request: NextRequest) {
 
     let accessUrl = delivery.access_url;
 
-    const { rows: listingRows } = await getPool().query(
-      `SELECT delivery_config FROM marketplace_listings WHERE id=$1`,
-      [delivery.listing_id]
-    );
-    const config = (listingRows[0]?.delivery_config ?? {}) as Record<string, unknown>;
+    // Prefer the delivery-time snapshot (stored on the delivery, then the
+    // structured order line) so replacing listing files later never changes
+    // what an existing customer receives. Fall back to the live listing only
+    // for legacy deliveries created before snapshots existed.
+    let config = (delivery.delivery_config && typeof delivery.delivery_config === 'object'
+      ? delivery.delivery_config
+      : {}) as Record<string, unknown>;
+    if (!Object.keys(config).length && delivery.order_item_id) {
+      const { rows: itemRows } = await getPool().query(
+        `SELECT delivery_config FROM marketplace_order_items WHERE id=$1 AND order_id=$2 LIMIT 1`,
+        [delivery.order_item_id, delivery.order_id]
+      );
+      if (itemRows[0]?.delivery_config && typeof itemRows[0].delivery_config === 'object') {
+        config = itemRows[0].delivery_config as Record<string, unknown>;
+      }
+    }
+    if (!Object.keys(config).length) {
+      const { rows: listingRows } = await getPool().query(
+        `SELECT delivery_config FROM marketplace_listings WHERE id=$1`,
+        [delivery.listing_id]
+      );
+      config = (listingRows[0]?.delivery_config ?? {}) as Record<string, unknown>;
+    }
 
     if (delivery.delivery_type === 'file') {
       type DeliveryFile = { name?: string; url?: string };

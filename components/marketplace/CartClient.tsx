@@ -220,7 +220,7 @@ export default function CartClient() {
           <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-accent/10 text-3xl" aria-hidden>🛒</span>
           <h1 className="mt-5 font-display text-2xl font-extrabold tracking-tight">Your cart is empty</h1>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-            Add a product, package or service to your cart first. Coupons and referral codes are applied here before secure checkout.
+            Purchases now go straight to checkout from each product or package page. Browse the marketplace to choose a product or package and buy now.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link href="/marketplace" className="rounded-xl bg-gradient-cta px-5 py-2.5 text-sm font-bold text-white shadow-card transition hover:opacity-90">

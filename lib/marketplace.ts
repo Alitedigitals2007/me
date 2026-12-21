@@ -1,5 +1,6 @@
 import getPool from './db';
 import crypto from 'crypto';
+import type { PoolClient } from 'pg';
 import { ensureMarketplaceSchema, seedDefaultCategories } from './marketplace-schema';
 export { ensureMarketplaceSchema } from './marketplace-schema';
 import { previewCoupon, reserveCoupon, releaseCouponReservation } from './coupons';
@@ -11,6 +12,14 @@ import {
   getAffiliateByCode,
 } from './affiliates';
 import { sendTelegram, siteUrl } from './telegram';
+import {
+  computeUnitPrice,
+  validateListingAnswers,
+  priceCheckoutSelections,
+  roundMoney,
+  type CheckoutSelectionInput,
+} from './marketplace-pricing';
+export { computeUnitPrice, validateListingAnswers } from './marketplace-pricing';
 import type {
   MarketplaceCategory,
   MarketplaceListing,
@@ -25,110 +34,10 @@ import type {
 
 const POOL = getPool();
 
-function roundMoney(n: number): number {
-  return Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
-}
-
 export interface PriceTier {
   min: number;
   max: number | null;
   price: number;
-}
-
-/**
- * Server-authoritative unit price for a listing at a given quantity.
- * Quantity tiers (e.g. COS assignments) override the base price when matched.
- */
-export function computeUnitPrice(
-  listing: {
-    normal_price: number | string;
-    discounted_price?: number | string | null;
-    price_tiers?: unknown;
-  },
-  quantity: number
-): number {
-  const tiers = Array.isArray(listing.price_tiers) ? (listing.price_tiers as PriceTier[]) : [];
-  if (tiers.length) {
-    const qty = Math.max(1, Math.floor(Number(quantity) || 1));
-    const tier = tiers.find(
-      (t) => qty >= Number(t.min) && (t.max === null || t.max === undefined || qty <= Number(t.max))
-    );
-    if (tier && Number(tier.price) >= 0) return roundMoney(Number(tier.price));
-  }
-  const discounted = listing.discounted_price;
-  if (discounted !== null && discounted !== undefined && discounted !== '') {
-    return roundMoney(Number(discounted));
-  }
-  return roundMoney(Number(listing.normal_price) || 0);
-}
-
-export function validateListingAnswers(
-  listing: { required_fields?: unknown },
-  raw: unknown
-): Record<string, string> {
-  const source = raw && typeof raw === 'object' && !Array.isArray(raw)
-    ? (raw as Record<string, unknown>)
-    : {};
-  const fields = Array.isArray(listing.required_fields)
-    ? (listing.required_fields as Array<{
-        key?: string;
-        label?: string;
-        type?: string;
-        options?: string[];
-        required?: boolean;
-      }>)
-    : [];
-  const out: Record<string, string> = {};
-  const fieldKeys = new Set<string>();
-
-  for (const field of fields) {
-    const key = String(field.key || '').trim();
-    if (!key) continue;
-    fieldKeys.add(key);
-    const label = String(field.label || key);
-    const type = String(field.type || 'text');
-    const rawVal = source[key];
-    const val = typeof rawVal === 'string' ? rawVal.trim() : rawVal == null ? '' : String(rawVal).trim();
-
-    if (!val) {
-      if (field.required) throw new Error(`Please answer: ${label}`);
-      continue;
-    }
-    if (val.length > 5000) throw new Error(`${label} is too long`);
-
-    if (type === 'select' || type === 'radio') {
-      const opts = Array.isArray(field.options) ? field.options.map((o) => String(o).trim()).filter(Boolean) : [];
-      if (!opts.includes(val)) throw new Error(`Choose a valid option for: ${label}`);
-    } else if (type === 'checkbox') {
-      if (!['Yes', 'true', '1', 'on'].includes(val)) throw new Error(`Check the box for: ${label}`);
-      out[key] = 'Yes';
-      continue;
-    } else if (type === 'email') {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) throw new Error(`Enter a valid email for: ${label}`);
-    } else if (type === 'phone') {
-      if (!/^[+()\d\s-]{6,25}$/.test(val)) throw new Error(`Enter a valid phone number for: ${label}`);
-    } else if (type === 'number') {
-      if (!Number.isFinite(Number(val))) throw new Error(`Enter a valid number for: ${label}`);
-    } else if (type === 'date') {
-      if (Number.isNaN(Date.parse(val))) throw new Error(`Enter a valid date for: ${label}`);
-    } else if (type === 'file' || type === 'image' || type === 'video') {
-      if (!/^(\/api\/image\/[A-Za-z0-9-]+|https?:\/\/)\S+$/.test(val)) {
-        throw new Error(`Upload a valid ${type === 'video' ? 'video' : type === 'image' ? 'image' : 'file'} for: ${label}`);
-      }
-    }
-    out[key] = val;
-  }
-
-  // Preserve standard cart details and any legacy notes, but only as bounded strings.
-  for (const [k, v] of Object.entries(source)) {
-    if (fieldKeys.has(k)) continue;
-    if (typeof v !== 'string') continue;
-    const val = v.trim();
-    if (!val) continue;
-    const key = k.slice(0, 80);
-    out[key] = val.slice(0, 2000);
-  }
-  return out;
 }
 
 function addonsFor(listing: { addons?: unknown }, selectedIds: string[]): { id: string; title: string; price: number; required: boolean }[] {
@@ -669,6 +578,213 @@ async function getListingWithCommission(id: number): Promise<(MarketplaceListing
   return rows[0] ?? null;
 }
 
+function humanizeKey(key: string): string {
+  return key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+async function insertOrderLineRows(
+  client: PoolClient,
+  orderId: number,
+  items: OrderItem[],
+  answerRows?: Array<{
+    line_key: string;
+    listing_id: number;
+    question_key: string;
+    question_label: string;
+    question_type: string;
+    answer: string;
+  }>
+): Promise<Map<string, number>> {
+  const lineKeyToId = new Map<string, number>();
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const lineKey = item.line_key || `L${i + 1}_${item.listing_id}_${item.component_type ?? 'item'}`;
+    item.line_key = lineKey;
+    const { rows } = await client.query(
+      `INSERT INTO marketplace_order_items
+        (order_id, line_key, listing_id, listing_title, listing_type, component_type, component_id,
+         component_name, description, package_id, package_name, quantity, unit_price, total_price,
+         billing_interval, commission_eligible, commission_rate, commission_base, commission_amount,
+         delivery_method, delivery_config, custom_data, features)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::jsonb,$22::jsonb,$23::jsonb)
+       RETURNING id`,
+      [
+        orderId,
+        lineKey,
+        item.listing_id,
+        item.listing_title,
+        item.listing_type,
+        item.component_type ?? 'item',
+        item.component_id === null || item.component_id === undefined ? null : String(item.component_id),
+        item.component_name ?? item.listing_title,
+        item.description ?? '',
+        item.package_id ?? null,
+        item.package_name ?? null,
+        Math.max(1, Math.floor(Number(item.quantity) || 1)),
+        roundMoney(Number(item.unit_price) || 0),
+        roundMoney(Number(item.total_price) || 0),
+        item.billing_interval ?? 'one-time',
+        item.commission_eligible !== false,
+        item.commission_rate,
+        roundMoney(Number(item.commission_base) || 0),
+        roundMoney(Number(item.commission_amount) || 0),
+        item.delivery_method ?? 'manual',
+        JSON.stringify(item.delivery_config ?? {}),
+        JSON.stringify(item.custom_data ?? {}),
+        JSON.stringify(item.features ?? []),
+      ]
+    );
+    const orderItemId = Number(rows[0].id);
+    item.order_item_id = orderItemId;
+    lineKeyToId.set(lineKey, orderItemId);
+
+    if (answerRows) {
+      for (const a of answerRows.filter((row) => row.line_key === lineKey)) {
+        await client.query(
+          `INSERT INTO marketplace_order_item_answers
+            (order_id, order_item_id, listing_id, question_key, question_label, question_type, answer)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [orderId, orderItemId, a.listing_id, a.question_key, a.question_label, a.question_type, a.answer]
+        );
+      }
+    } else if (item.custom_data && typeof item.custom_data === 'object') {
+      for (const [key, value] of Object.entries(item.custom_data)) {
+        if (typeof value !== 'string' || !value.trim()) continue;
+        await client.query(
+          `INSERT INTO marketplace_order_item_answers
+            (order_id, order_item_id, listing_id, question_key, question_label, question_type, answer)
+           VALUES ($1,$2,$3,$4,$5,'text',$6)`,
+          [orderId, orderItemId, item.listing_id, key.slice(0, 100), humanizeKey(key), value.slice(0, 5000)]
+        );
+      }
+    }
+  }
+  return lineKeyToId;
+}
+
+/**
+ * Direct "Buy now" order creation (no cart step). Prices are recalculated and
+ * validated entirely on the server from the submitted selections.
+ */
+export async function createOrderFromSelections(
+  customerData: {
+    email: string;
+    name?: string;
+    phone?: string;
+    custom_fields?: Record<string, unknown>;
+    affiliate_code?: string | null;
+  },
+  selections: CheckoutSelectionInput[],
+  opts: { coupon_code?: string | null } = {}
+): Promise<{ order: MarketplaceOrder; reference: string }> {
+  await ensureMarketplaceSchema();
+  await ensureAffiliateSchema();
+
+  const trackingId = generateTrackingId();
+  const reference = `MKT_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+
+  const priced = await priceCheckoutSelections({
+    selections,
+    couponCode: opts.coupon_code ?? null,
+    email: customerData.email,
+    reserve: { paymentRef: reference },
+    strictCoupon: true,
+  });
+  if (!priced.ok) throw new Error(priced.error);
+  const data = priced.data;
+  const couponRedemptionId = data.coupon_redemption_id ?? null;
+
+  let affiliateId: number | null = null;
+  let affiliateCode = '';
+  if (customerData.affiliate_code) {
+    try {
+      const affiliate = await getAffiliateByCode(customerData.affiliate_code);
+      if (affiliate) {
+        affiliateId = affiliate.id;
+        affiliateCode = affiliate.referral_code;
+      }
+    } catch {
+      // Invalid/unavailable affiliate codes do not block checkout.
+    }
+  }
+
+  const client = await POOL.connect();
+  try {
+    await client.query('BEGIN');
+
+    const { rows: orderRows } = await client.query(
+      `INSERT INTO marketplace_orders
+        (tracking_id, session_id, customer_email, customer_name, customer_phone, customer_data,
+         items, subtotal, discount_amount, coupon_code, total, commission_total, payment_ref, payment_status,
+         affiliate_id, affiliate_code, commission_status)
+       VALUES ($1,NULL,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,'pending',$13,$14,$15)
+       RETURNING *`,
+      [
+        trackingId,
+        customerData.email,
+        customerData.name ?? null,
+        customerData.phone ?? null,
+        JSON.stringify(customerData.custom_fields ?? {}),
+        JSON.stringify(data.items),
+        data.subtotal,
+        data.discount,
+        data.coupon_code,
+        data.total,
+        data.commission_total,
+        reference,
+        affiliateId,
+        affiliateCode,
+        affiliateId ? 'pending' : 'none',
+      ]
+    );
+    const order = orderRows[0] as MarketplaceOrder;
+
+    const lineKeyToId = await insertOrderLineRows(client, order.id, data.items, data.answers);
+    const itemsWithIds = data.items.map((item) => ({
+      ...item,
+      order_item_id: lineKeyToId.get(item.line_key ?? ''),
+    }));
+    await client.query('UPDATE marketplace_orders SET items = $2::jsonb WHERE id = $1', [
+      order.id,
+      JSON.stringify(itemsWithIds),
+    ]);
+
+    // Decrement stock once per main listing line (not per add-on/domain/hosting line).
+    const qtyByListing = new Map<number, number>();
+    for (const item of data.items) {
+      const component = item.component_type ?? 'item';
+      if (component === 'domain' || component === 'hosting' || component === 'addon') continue;
+      qtyByListing.set(item.listing_id, (qtyByListing.get(item.listing_id) ?? 0) + item.quantity);
+    }
+    for (const [listingId, qty] of qtyByListing) {
+      const { rows: stockRows } = await client.query('SELECT stock FROM marketplace_listings WHERE id = $1 FOR UPDATE', [listingId]);
+      if (!stockRows.length) throw new Error('A selected listing is no longer available.');
+      if (stockRows[0].stock !== null) {
+        const { rowCount } = await client.query(
+          `UPDATE marketplace_listings SET stock = stock - $1 WHERE id = $2 AND stock >= $1`,
+          [qty, listingId]
+        );
+        if (!rowCount) throw new Error('Insufficient stock for a selected item.');
+      }
+    }
+
+    await client.query(
+      `INSERT INTO marketplace_order_events (order_id, status, title, description)
+       VALUES ($1, 'received', 'Order received', 'Your order has been received and is awaiting payment.')`,
+      [order.id]
+    );
+
+    await client.query('COMMIT');
+    return { order: { ...order, items: itemsWithIds }, reference };
+  } catch (e) {
+    await client.query('ROLLBACK');
+    if (couponRedemptionId) await releaseCouponReservation(couponRedemptionId);
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
 export async function createOrderFromCart(
   cartId: string,
   customerData: {
@@ -845,6 +961,17 @@ export async function createOrderFromCart(
 
     const order = orderRows[0] as MarketplaceOrder;
 
+    // Structured line items + per-item answers for the admin order view.
+    const lineKeyToId = await insertOrderLineRows(client, order.id, items);
+    const itemsWithIds = items.map((item) => ({
+      ...item,
+      order_item_id: lineKeyToId.get(item.line_key ?? ''),
+    }));
+    await client.query('UPDATE marketplace_orders SET items = $2::jsonb WHERE id = $1', [
+      order.id,
+      JSON.stringify(itemsWithIds),
+    ]);
+
     // Create initial event
     await client.query(
       `INSERT INTO marketplace_order_events (order_id, status, title, description)
@@ -864,7 +991,7 @@ export async function createOrderFromCart(
     await client.query(`UPDATE marketplace_carts SET expires_at = now() WHERE id = $1`, [cartId]);
 
     await client.query('COMMIT');
-    return { order, reference };
+    return { order: { ...order, items: itemsWithIds }, reference };
   } catch (e) {
     await client.query('ROLLBACK');
     if (couponRedemptionId) await releaseCouponReservation(couponRedemptionId);
@@ -933,27 +1060,67 @@ export async function completeMarketplaceOrderPayment(
       [order.id]
     );
 
-    // Create delivery access for each digital item
+    // Create delivery access for each deliverable line, snapshotting the
+    // delivery configuration from the order item so later admin file changes
+    // never silently alter historical orders.
     const items = (order.items as OrderItem[]) ?? [];
     commissionItems = items;
+    const { rows: orderItemRows } = await client.query(
+      `SELECT id, line_key, delivery_config FROM marketplace_order_items WHERE order_id = $1`,
+      [order.id]
+    );
+    const itemRowByLineKey = new Map<string, { id: number; delivery_config: Record<string, unknown> }>(
+      orderItemRows.map((r) => [
+        String(r.line_key ?? ''),
+        {
+          id: Number(r.id),
+          delivery_config: (r.delivery_config && typeof r.delivery_config === 'object' ? r.delivery_config : {}) as Record<string, unknown>,
+        },
+      ])
+    );
+
     for (const item of items) {
+      const component = item.component_type ?? 'item';
+      if (component === 'domain' || component === 'hosting' || component === 'addon') continue;
+      if (item.delivery_covered === false) continue;
       if (item.delivery_method === 'link' || item.delivery_method === 'file' || item.delivery_method === 'external') {
         const token = `dl_${crypto.randomBytes(18).toString('hex')}`;
-        const cfg = (item.delivery_config ?? {}) as Record<string, unknown>;
+        const rowSnapshot = item.line_key ? itemRowByLineKey.get(item.line_key) : undefined;
+        const orderItemId = item.order_item_id ?? rowSnapshot?.id ?? null;
+        const cfg = (Object.keys(item.delivery_config ?? {}).length
+          ? item.delivery_config
+          : rowSnapshot?.delivery_config ?? {}) as Record<string, unknown>;
         const expiryDays = Number(cfg.expiry_days) > 0 ? Number(cfg.expiry_days) : 30;
         const maxDownloads = Number(cfg.max_downloads) > 0 ? Number(cfg.max_downloads) : null;
         const expiresAt = new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000).toISOString();
         const accessUrl = typeof cfg.link === 'string' && cfg.link ? cfg.link : null;
-        const { rows: existing } = await client.query(
-          `SELECT id FROM marketplace_deliveries WHERE order_id = $1 AND listing_id = $2 LIMIT 1`,
-          [order.id, item.listing_id]
-        );
-        if (!existing.length) {
+        const existing = orderItemId
+          ? await client.query(
+              `SELECT id FROM marketplace_deliveries WHERE order_id = $1 AND order_item_id = $2 LIMIT 1`,
+              [order.id, orderItemId]
+            )
+          : await client.query(
+              `SELECT id FROM marketplace_deliveries WHERE order_id = $1 AND listing_id = $2 LIMIT 1`,
+              [order.id, item.listing_id]
+            );
+        if (!existing.rows.length) {
           await client.query(
             `INSERT INTO marketplace_deliveries
-              (order_id, listing_id, delivery_type, access_token, access_url, expires_at, max_downloads)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [order.id, item.listing_id, item.delivery_method, token, accessUrl, expiresAt, maxDownloads]
+              (order_id, listing_id, order_item_id, listing_title, delivery_type, access_token, access_url,
+               delivery_config, expires_at, max_downloads)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)`,
+            [
+              order.id,
+              item.listing_id,
+              orderItemId,
+              item.listing_title,
+              item.delivery_method,
+              token,
+              accessUrl,
+              JSON.stringify(cfg),
+              expiresAt,
+              maxDownloads,
+            ]
           );
         }
       }
@@ -977,16 +1144,53 @@ export async function completeMarketplaceOrderPayment(
     }
     if (order.affiliate_id) {
       try {
+        // Aggregate commission lines per listing (multiple components of the same
+        // listing share one affiliate_commissions row; hosting/domain components
+        // contribute zero commission).
+        const aggregated = new Map<number, {
+          listing_id: number;
+          listing_title: string;
+          total_price: number;
+          commission_rate: number | null;
+          commission_amount: number;
+          commission_base: number;
+          weightedRateBase: number;
+        }>();
+        for (const i of commissionItems) {
+          const amount = Number(i.commission_amount) || 0;
+          if (amount <= 0) continue;
+          const base = Number(i.commission_base ?? i.total_price) || 0;
+          const rate = Number(i.commission_rate) || 0;
+          const existing = aggregated.get(i.listing_id);
+          if (existing) {
+            existing.total_price = roundMoney(existing.total_price + (Number(i.total_price) || 0));
+            existing.commission_amount = roundMoney(existing.commission_amount + amount);
+            existing.commission_base = roundMoney(existing.commission_base + base);
+            existing.weightedRateBase += base * rate;
+          } else {
+            aggregated.set(i.listing_id, {
+              listing_id: i.listing_id,
+              listing_title: i.listing_title,
+              total_price: Number(i.total_price) || 0,
+              commission_rate: i.commission_rate,
+              commission_amount: amount,
+              commission_base: base,
+              weightedRateBase: base * rate,
+            });
+          }
+        }
         await createOrderCommissionEntries(
           order.id,
           order.affiliate_id,
-          commissionItems.map((i) => ({
-            listing_id: i.listing_id,
-            listing_title: i.listing_title,
-            total_price: Number(i.total_price) || 0,
-            commission_rate: i.commission_rate,
-            commission_amount: Number(i.commission_amount) || 0,
-            commission_base: Number((i as unknown as { commission_base?: number }).commission_base ?? i.total_price) || 0,
+          Array.from(aggregated.values()).map((entry) => ({
+            listing_id: entry.listing_id,
+            listing_title: entry.listing_title,
+            total_price: entry.total_price,
+            commission_rate: entry.commission_base > 0
+              ? Math.round((entry.weightedRateBase / entry.commission_base) * 100) / 100
+              : entry.commission_rate,
+            commission_amount: entry.commission_amount,
+            commission_base: entry.commission_base,
           }))
         );
       } catch (e) {

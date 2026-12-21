@@ -159,11 +159,24 @@ export default async function OrderConfirmationPage({ params, searchParams }: Pr
             <article key={`${item.listing_id}-${i}`} className="rounded-2xl bg-card ring-1 ring-line p-5 shadow-card">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3 min-w-0">
-                  {item.listing_image && <img src={item.listing_image} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover ring-1 ring-line" />}
+                  {item.listing_image && item.component_type !== 'domain' && item.component_type !== 'hosting' && item.component_type !== 'addon' && <img src={item.listing_image} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover ring-1 ring-line" />}
                   <div className="min-w-0">
-                    <p className="font-semibold">{item.listing_title}</p>
+                    {item.component_type && item.component_type !== 'item' ? (
+                      <>
+                        <p className="font-semibold">
+                          {item.component_name || item.listing_title}
+                          <span className="ml-2 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-accent">
+                            {item.component_type === 'package' ? 'Package' : item.component_type}
+                          </span>
+                        </p>
+                        <p className="text-xs text-muted mt-0.5">{item.listing_title}{item.package_name && item.component_type !== 'package' ? ` · ${item.package_name}` : ''}</p>
+                      </>
+                    ) : (
+                      <p className="font-semibold">{item.listing_title}</p>
+                    )}
                     <p className="text-sm text-muted mt-0.5">
                       {item.quantity} × {formatMoney(Number(item.unit_price))}
+                      {item.billing_interval && item.billing_interval !== 'one-time' ? ` · ${item.billing_interval}` : ''}
                     </p>
                     {Array.isArray(item.addons) && item.addons.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -219,7 +232,9 @@ export default async function OrderConfirmationPage({ params, searchParams }: Pr
           <div className="grid gap-3 sm:grid-cols-2">
             {deliveries.map((d) => (
               <div key={d.id} className="rounded-xl bg-paper p-4 ring-1 ring-line">
-                <p className="text-sm font-semibold capitalize">{d.delivery_type} delivery</p>
+                <p className="text-sm font-semibold capitalize">
+                  {d.listing_title ? `${d.listing_title} — ` : ''}{d.delivery_type} delivery
+                </p>
                 {d.expires_at && (
                   <p className="text-xs text-muted mt-1">
                     Expires {new Date(d.expires_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })}

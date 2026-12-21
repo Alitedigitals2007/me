@@ -274,9 +274,23 @@ export interface CertItem {
 
 // ==================== MARKETPLACE TYPES ====================
 
-export type ListingType = 'product' | 'digital' | 'physical' | 'service' | 'course' | 'package' | 'other';
+export type ListingType =
+  | 'course'
+  | 'digital_product'
+  | 'configurable_package'
+  | 'quantity_service'
+  | 'token'
+  | 'simple_product'
+  // legacy aliases (normalized to canonical types on write)
+  | 'product'
+  | 'digital'
+  | 'physical'
+  | 'service'
+  | 'package'
+  | 'other';
 export type DeliveryMethod = 'link' | 'file' | 'external' | 'manual';
 export type ListingStatus = 'draft' | 'published' | 'scheduled' | 'archived';
+export type BillingInterval = 'one-time' | 'monthly' | 'quarterly' | 'yearly' | 'weekly' | 'daily';
 export type OrderPaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded';
 export type OrderProcessingStatus = 'received' | 'confirmed' | 'processing' | 'awaiting_info' | 'completed' | 'cancelled' | 'refunded' | 'on_hold';
 
@@ -356,10 +370,76 @@ export interface MarketplaceListing {
   created_at: string;
   updated_at: string;
   negotiation_enabled: boolean;
+  packages?: ListingPackage[];
+  type_config?: ListingTypeConfig;
+  quote_required?: boolean;
+  coupon_eligible?: boolean;
+  billing_interval?: BillingInterval;
   // Computed fields for display
   effective_price: number;
   is_on_offer: boolean;
   in_stock: boolean;
+}
+
+export interface ListingPackage {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  billing_interval: BillingInterval;
+  features: string[];
+  is_default: boolean;
+  sort_order: number;
+  available_domain_ids?: number[];
+  available_hosting_ids?: number[];
+  available_addon_ids?: string[];
+}
+
+/** Dynamic per-listing-type configuration (course details, digital product metadata, package options, spreadsheet rules). */
+export interface ListingTypeConfig {
+  // Course
+  duration?: string;
+  learning_outcomes?: string[];
+  requirements?: string[];
+  // Digital product
+  features?: string[];
+  version?: string;
+  demo_url?: string;
+  documentation_url?: string;
+  installation_instructions?: string;
+  // Shared delivery mode for course / digital product: files | link | both
+  delivery_mode?: 'files' | 'link' | 'both';
+  // Configurable package (Association Website Solutions)
+  domain_ids?: number[];
+  hosting_ids?: number[];
+  allow_no_domain?: boolean;
+  allow_no_hosting?: boolean;
+  // Quantity-based service (COS assignments, etc.)
+  pricing_model?: 'per_person' | 'per_unit';
+  participant_label?: string;
+  allow_spreadsheet?: boolean;
+  spreadsheet_required?: boolean;
+  spreadsheet_field_key?: string;
+  accepted_types?: string[];
+  required_columns?: string[];
+  // Token / simple product notes
+  delivery_note?: string;
+  [key: string]: unknown;
+}
+
+export interface DomainHostingItem {
+  id: number;
+  kind: 'domain' | 'hosting';
+  name: string;
+  description: string;
+  price: number;
+  billing_interval: BillingInterval;
+  status: 'available' | 'unavailable';
+  is_active: boolean;
+  notes: string;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface PriceTier {
@@ -374,6 +454,8 @@ export interface MarketplaceAddon {
   price: number;
   required: boolean;
   commissionable?: boolean;
+  description?: string;
+  billing_interval?: BillingInterval;
 }
 
 export interface MarketplaceAttachment {
@@ -391,9 +473,12 @@ export interface MarketplaceLink {
 export interface MarketplaceRequiredField {
   key: string;
   label: string;
-  type: 'text' | 'textarea' | 'number' | 'email' | 'phone' | 'select' | 'radio' | 'checkbox' | 'date' | 'file' | 'image' | 'video';
-  options?: string[]; // for select/radio
+  type: 'text' | 'textarea' | 'number' | 'email' | 'phone' | 'select' | 'radio' | 'checkbox' | 'checkboxes' | 'date' | 'file' | 'image' | 'video';
+  options?: string[]; // for select/radio/checkboxes
   required: boolean;
+  help_text?: string;
+  validation?: { min?: number; max?: number; pattern?: string };
+  order?: number;
 }
 
 export interface CartItem {
@@ -408,6 +493,10 @@ export interface CartItem {
   addons_detail?: { id: string; title: string; price: number; required?: boolean }[];
   line_total?: number;
   negotiation_enabled?: boolean;
+  package_id?: string | null;
+  package_name?: string | null;
+  domain_id?: number | null;
+  hosting_id?: number | null;
 }
 
 export interface Cart {
@@ -458,6 +547,8 @@ export interface MarketplaceOrder {
 }
 
 export interface OrderItem {
+  order_item_id?: number;
+  line_key?: string;
   listing_id: number;
   listing_title: string;
   listing_slug: string;
@@ -473,6 +564,17 @@ export interface OrderItem {
   commission_base?: number;
   delivery_method: DeliveryMethod;
   delivery_config: Record<string, unknown>;
+  // Package / configurable-package component snapshot
+  component_type?: 'package' | 'domain' | 'hosting' | 'addon' | 'item';
+  component_id?: string | number | null;
+  component_name?: string | null;
+  description?: string | null;
+  package_id?: string | null;
+  package_name?: string | null;
+  billing_interval?: BillingInterval;
+  features?: string[];
+  commission_eligible?: boolean;
+  delivery_covered?: boolean;
 }
 
 export interface OrderEvent {
@@ -489,9 +591,12 @@ export interface MarketplaceDelivery {
   id: number;
   order_id: number;
   listing_id: number;
+  order_item_id?: number | null;
+  listing_title?: string | null;
   delivery_type: DeliveryMethod;
   access_token: string;
   access_url: string | null;
+  delivery_config?: Record<string, unknown>;
   expires_at: string | null;
   max_downloads: number | null;
   download_count: number;

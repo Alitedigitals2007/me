@@ -8,9 +8,10 @@ export const dynamic = 'force-dynamic';
 
 export default async function CouponsPage() {
   await ensureCouponSchema();
-  const [{ rows: coupons }, { rows: listings }] = await Promise.all([
+  const [{ rows: coupons }, { rows: listings }, { rows: categories }] = await Promise.all([
     getPool().query('SELECT * FROM coupons ORDER BY created_at DESC'),
-    getPool().query("SELECT id, title FROM marketplace_listings WHERE status='published' ORDER BY title ASC")
+    getPool().query("SELECT id, title FROM marketplace_listings WHERE status='published' ORDER BY title ASC"),
+    getPool().query("SELECT id, name, parent_id FROM marketplace_categories ORDER BY sort_order, name")
   ]);
 
   const serialized = coupons.map((c) => ({
@@ -52,6 +53,7 @@ export default async function CouponsPage() {
         <CouponManager
           coupons={serialized}
           listings={listings.map((l) => ({ id: Number(l.id), title: String(l.title) }))}
+          categories={categories.map((c) => ({ id: Number(c.id), name: `${c.parent_id ? '— ' : ''}${String(c.name)}` }))}
         />
       </Panel>
     </div>

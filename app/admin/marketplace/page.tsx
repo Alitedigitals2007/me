@@ -6,6 +6,7 @@ import MarketplaceAdmin, {
 } from '@/components/admin/MarketplaceAdmin';
 import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
+import { listDomainHosting } from '@/lib/domain-hosting';
 import { formatMoney } from '@/lib/utils';
 
 export const metadata = { title: 'Marketplace · ALITE' };
@@ -21,10 +22,11 @@ export default async function AdminMarketplacePage({
   const initialEditId = sp.edit && /^\d+$/.test(sp.edit) ? Number(sp.edit) : null;
   const initialNewCategoryId = sp.new && sp.category && /^\d+$/.test(sp.category) ? Number(sp.category) : null;
 
-  const [listingRes, catRes, orderRes] = await Promise.all([
+  const [listingRes, catRes, orderRes, inventory] = await Promise.all([
     getPool().query('SELECT * FROM marketplace_listings ORDER BY created_at DESC'),
     getPool().query('SELECT * FROM marketplace_categories ORDER BY sort_order ASC, name ASC'),
     getPool().query('SELECT * FROM marketplace_orders ORDER BY created_at DESC LIMIT 300'),
+    listDomainHosting({ includeInactive: true }).catch(() => []),
   ]);
 
   const categories: AdminCategory[] = catRes.rows.map((c) => ({
@@ -79,6 +81,11 @@ export default async function AdminMarketplacePage({
     show_on_rate_card: l.show_on_rate_card !== false,
     rate_card_note: String(l.rate_card_note ?? ''),
     negotiation_enabled: l.negotiation_enabled !== false,
+    packages: Array.isArray(l.packages) ? l.packages : [],
+    type_config: l.type_config && typeof l.type_config === 'object' ? l.type_config : {},
+    quote_required: !!l.quote_required,
+    coupon_eligible: l.coupon_eligible !== false,
+    billing_interval: String(l.billing_interval ?? 'one-time'),
     created_at: l.created_at ? new Date(l.created_at).toISOString() : undefined,
     updated_at: l.updated_at ? new Date(l.updated_at).toISOString() : undefined,
   }));
@@ -123,7 +130,7 @@ export default async function AdminMarketplacePage({
       </div>
 
       <Panel title="Marketplace manager" subtitle="Listings, categories, orders and CSV tools">
-        <MarketplaceAdmin listings={listings} categories={categories} orders={orders} initialEditId={initialEditId} initialNewCategoryId={initialNewCategoryId} />
+        <MarketplaceAdmin listings={listings} categories={categories} orders={orders} inventory={inventory} initialEditId={initialEditId} initialNewCategoryId={initialNewCategoryId} />
       </Panel>
     </div>
   );

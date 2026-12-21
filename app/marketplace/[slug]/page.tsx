@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import ListingDetail from '@/components/marketplace/ListingDetail';
 import { getListing, getRelatedListings } from '@/lib/marketplace';
+import { listDomainHosting } from '@/lib/domain-hosting';
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -28,6 +29,9 @@ export default async function ListingPage({ params }: Props) {
   if (!listing) notFound();
 
   const related = await getRelatedListings(listing.id, 4);
+  const inventory = listing.listing_type === 'configurable_package'
+    ? await listDomainHosting({ includeInactive: false }).catch(() => [])
+    : [];
 
-  return <ListingDetail listing={listing} related={related} />;
+  return <ListingDetail listing={listing} related={related} inventory={inventory} />;
 }

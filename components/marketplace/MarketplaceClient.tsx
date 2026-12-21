@@ -360,6 +360,8 @@ export default function MarketplaceClient() {
 function MarketplaceListingCard({ listing }: { listing: MarketplaceListing }) {
   const effectivePrice = listing.discounted_price ?? listing.normal_price;
   const hasDiscount = listing.discounted_price != null && listing.discounted_price < listing.normal_price;
+  const quote = listing.quote_required === true;
+  const packageCount = Array.isArray(listing.packages) ? listing.packages.length : 0;
 
   return (
     <Link
@@ -395,8 +397,17 @@ function MarketplaceListingCard({ listing }: { listing: MarketplaceListing }) {
           {listing.short_description || listing.full_description?.slice(0, 120)}
         </p>
         <div className="flex items-baseline gap-2 pt-2 border-t border-amber-100">
-          {hasDiscount && <span className="text-sm text-muted line-through">{formatMoney(listing.normal_price)}</span>}
-          <span className="font-display font-bold text-xl text-amber-600">{formatMoney(effectivePrice)}</span>
+          {quote ? (
+            <span className="font-display font-bold text-lg text-amber-600">Request a quote</span>
+          ) : (
+            <>
+              {hasDiscount && <span className="text-sm text-muted line-through">{formatMoney(listing.normal_price)}</span>}
+              <span className="font-display font-bold text-xl text-amber-600">
+                {packageCount > 1 ? 'From ' : ''}{formatMoney(effectivePrice)}
+              </span>
+            </>
+          )}
+          {packageCount > 0 && <span className="ml-auto rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-amber-100">{packageCount} package{packageCount === 1 ? '' : 's'}</span>}
         </div>
       </div>
     </Link>
@@ -407,6 +418,8 @@ function MarketplaceListingCard({ listing }: { listing: MarketplaceListing }) {
 function FeaturedListingCard({ listing }: { listing: MarketplaceListing }) {
   const effectivePrice = listing.discounted_price ?? listing.normal_price;
   const hasDiscount = listing.discounted_price != null && listing.discounted_price < listing.normal_price;
+  const quote = listing.quote_required === true;
+  const packageCount = Array.isArray(listing.packages) ? listing.packages.length : 0;
 
   return (
     <Link
@@ -443,12 +456,20 @@ function FeaturedListingCard({ listing }: { listing: MarketplaceListing }) {
           {listing.short_description || listing.full_description?.slice(0, 120)}
         </p>
         <div className="flex items-baseline gap-2 pt-2 border-t border-amber-100">
-          {hasDiscount && <span className="text-sm text-muted line-through">{formatMoney(listing.normal_price)}</span>}
-          <span className="font-display font-bold text-xl text-amber-600">{formatMoney(effectivePrice)}</span>
-          {listing.discounted_price != null && listing.normal_price > 0 && (
-            <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-              -{Math.round((1 - listing.discounted_price / listing.normal_price) * 100)}%
-            </span>
+          {quote ? (
+            <span className="font-display font-bold text-lg text-amber-600">Request a quote</span>
+          ) : (
+            <>
+              {hasDiscount && <span className="text-sm text-muted line-through">{formatMoney(listing.normal_price)}</span>}
+              <span className="font-display font-bold text-xl text-amber-600">
+                {packageCount > 1 ? 'From ' : ''}{formatMoney(effectivePrice)}
+              </span>
+              {listing.discounted_price != null && listing.normal_price > 0 && (
+                <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                  -{Math.round((1 - listing.discounted_price / listing.normal_price) * 100)}%
+                </span>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -498,10 +519,18 @@ function OfferListingCard({ listing }: { listing: MarketplaceListing }) {
           {listing.short_description || listing.full_description?.slice(0, 120)}
         </p>
         <div className="flex items-baseline gap-2 pt-2 border-t border-amber-100">
-          {listing.discounted_price != null && (
-            <span className="text-sm text-muted line-through">{formatMoney(listing.normal_price)}</span>
+          {listing.quote_required ? (
+            <span className="font-display font-bold text-lg text-amber-600">Request a quote</span>
+          ) : (
+            <>
+              {listing.discounted_price != null && (
+                <span className="text-sm text-muted line-through">{formatMoney(listing.normal_price)}</span>
+              )}
+              <span className="font-display font-bold text-xl text-amber-600">
+                {(Array.isArray(listing.packages) && listing.packages.length > 1) ? 'From ' : ''}{formatMoney(effectivePrice)}
+              </span>
+            </>
           )}
-          <span className="font-display font-bold text-xl text-amber-600">{formatMoney(effectivePrice)}</span>
         </div>
       </div>
     </Link>

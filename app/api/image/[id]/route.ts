@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getImage } from '@/lib/uploads';
+import { getAdmin } from '@/lib/admin-auth';
+import getPool from '@/lib/db';
 
 export const runtime = 'nodejs';
 
@@ -10,6 +12,25 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!image) {
       // Return a placeholder instead of 404 to avoid broken images
       return new NextResponse(null, { status: 404 });
+    }
+    // Paid product delivery files are private: customers must use their unique
+    // delivery token (/api/marketplace/delivery?token=...) and admins can preview.
+    // Only protect files actually referenced as paid delivery content, so public
+    // gallery/resource attachments remain viewable.
+    if (image.folder === 'deliveries') {
+      const admin = await getAdmin();
+      if (!admin) {
+        const { rows } = await getPool().query(
+          `SELECT (
+             EXISTS (SELECT 1 FROM marketplace_listings WHERE delivery_config::text LIKE '%' || $1 || '%')
+             OR EXISTS (SELECT 1 FROM marketplace_order_items WHERE delivery_config::text LIKE '%' || $1 || '%')
+           ) AS protected`,
+          [String(id)]
+        ).catch(() => ({ rows: [{ protected: true }] }));
+        if (rows[0]?.protected) {
+          return NextResponse.json({ error: 'Purchase required to access this delivery file' }, { status: 403 });
+        }
+      }
     }
     // Never render active content (HTML/SVG) inline from user uploads
     const unsafe = /text\/html|image\/svg/i.test(image.contentType);

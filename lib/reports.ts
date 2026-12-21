@@ -240,14 +240,21 @@ export async function refundMarketplaceOrder(
       return { ok: false, error: 'Order was already refunded or changed.' };
     }
     if (input.restock !== false && Array.isArray(order.items)) {
+      // Restock only main product/package lines once per listing (domain,
+      // hosting and add-on component lines do not hold their own stock).
+      const restockByListing = new Map<number, number>();
       for (const item of order.items) {
+        const component = String(item.component_type ?? 'item');
+        if (component === 'domain' || component === 'hosting' || component === 'addon') continue;
         const lid = Number(item.listing_id);
-        if (Number.isFinite(lid)) {
-          await client.query(
-            'UPDATE marketplace_listings SET stock = stock + $1 WHERE id = $2 AND stock IS NOT NULL',
-            [Number(item.quantity) || 1, lid]
-          );
-        }
+        if (!Number.isFinite(lid)) continue;
+        restockByListing.set(lid, (restockByListing.get(lid) ?? 0) + (Number(item.quantity) || 1));
+      }
+      for (const [lid, qty] of restockByListing) {
+        await client.query(
+          'UPDATE marketplace_listings SET stock = stock + $1 WHERE id = $2 AND stock IS NOT NULL',
+          [qty, lid]
+        );
       }
     }
     await client.query(

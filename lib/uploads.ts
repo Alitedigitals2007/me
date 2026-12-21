@@ -116,19 +116,41 @@ export async function saveUploadFile(file: File | null, folder = 'general'): Pro
   return `/api/image/${rows[0].id}`;
 }
 
-export async function getImage(id: string): Promise<{ buffer: Buffer; contentType: string; filename: string } | null> {
+export async function getImage(id: string): Promise<{ buffer: Buffer; contentType: string; filename: string; folder: string } | null> {
   const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || /^\d+$/.test(id);
   if (!validId) return null;
   try {
     const { rows } = await getPool().query(
-      `SELECT data, content_type, filename FROM uploaded_images WHERE id = $1`,
+      `SELECT data, content_type, filename, folder FROM uploaded_images WHERE id = $1`,
       [id]
     );
     if (!rows.length) return null;
     return {
       buffer: rows[0].data,
       contentType: rows[0].content_type,
-      filename: rows[0].filename
+      filename: rows[0].filename,
+      folder: String(rows[0].folder ?? 'general')
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function getImageMeta(id: string): Promise<{ id: string; contentType: string; filename: string; folder: string; sizeBytes: number } | null> {
+  const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || /^\d+$/.test(id);
+  if (!validId) return null;
+  try {
+    const { rows } = await getPool().query(
+      `SELECT id, content_type, filename, folder, size_bytes FROM uploaded_images WHERE id = $1`,
+      [id]
+    );
+    if (!rows.length) return null;
+    return {
+      id: String(rows[0].id),
+      contentType: String(rows[0].content_type),
+      filename: String(rows[0].filename),
+      folder: String(rows[0].folder ?? 'general'),
+      sizeBytes: Number(rows[0].size_bytes) || 0,
     };
   } catch {
     return null;

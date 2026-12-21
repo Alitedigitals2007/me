@@ -4,7 +4,7 @@ import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
 import { getAdmin } from '@/lib/admin-auth';
 import { getListings, getListing, getFeaturedListings, getOfferListings, getCategories } from '@/lib/marketplace';
-import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
+import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons, cleanPackages, cleanTypeConfig, cleanBillingInterval, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
 
 export async function GET(request: NextRequest) {
   try {
@@ -97,7 +97,12 @@ export async function POST(request: NextRequest) {
     const slug = String(body.slug || slugify(title)).trim();
     if (!slug) return NextResponse.json({ error: 'Slug is required' }, { status: 400 });
 
-    const normalPrice = Number(body.normal_price);
+    const packages = cleanPackages(body.packages);
+    let normalPrice = Number(body.normal_price);
+    if (packages.length && (!Number.isFinite(normalPrice) || normalPrice <= 0)) {
+      const defaultPkg = packages.find((p) => p.is_default) ?? packages[0];
+      normalPrice = Number(defaultPkg?.price) || 0;
+    }
     if (!Number.isFinite(normalPrice) || normalPrice < 0) {
       return NextResponse.json({ error: 'Enter a valid price' }, { status: 400 });
     }
@@ -125,6 +130,10 @@ export async function POST(request: NextRequest) {
     const requiredFields = cleanQuestions(body.required_fields);
     const addons = cleanAddons(body.addons);
     const listingType = normalizeListingType(body.listing_type);
+    const typeConfig = cleanTypeConfig(body.type_config);
+    const quoteRequired = body.quote_required === true || body.quote_required === 'true';
+    const couponEligible = body.coupon_eligible !== false;
+    const billingInterval = cleanBillingInterval(body.billing_interval, 'one-time');
     if (String(body.listing_type ?? '').toLowerCase() === 'advertising') {
       return NextResponse.json({ error: 'Advertising is managed through the separate Advertise platform, not marketplace listings.' }, { status: 400 });
     }
@@ -138,6 +147,8 @@ export async function POST(request: NextRequest) {
         images,
         delivery_method: ['link', 'file', 'external', 'manual'].includes(body.delivery_method) ? body.delivery_method : 'manual',
         normal_price: normalPrice,
+        packages,
+        quote_required: quoteRequired,
       });
       if (readiness) return NextResponse.json({ error: readiness }, { status: 400 });
     }
@@ -148,9 +159,11 @@ export async function POST(request: NextRequest) {
          listing_type, normal_price, discounted_price, cost, quantity_settings, stock, addons,
          required_fields, attachments, links, instructions, delivery_method, delivery_config, featured, offer,
          offer_starts_at, offer_ends_at, commission_eligible, commission_rate, status, sort_order,
-         sku, price_tiers, show_on_rate_card, rate_card_note, published_at)
+         sku, price_tiers, show_on_rate_card, rate_card_note, published_at,
+         packages, type_config, quote_required, coupon_eligible, billing_interval)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$18,$19,$20::jsonb,
-               $21,$22,$23,$24,$25,$26,$27,$28,$29,$30::jsonb,$31,$32, CASE WHEN $27='published' THEN now() ELSE NULL END)
+               $21,$22,$23,$24,$25,$26,$27,$28,$29,$30::jsonb,$31,$32, CASE WHEN $27='published' THEN now() ELSE NULL END,
+               $33::jsonb,$34::jsonb,$35,$36,$37)
        RETURNING *`,
       [
         title,
@@ -185,6 +198,11 @@ export async function POST(request: NextRequest) {
         JSON.stringify(tiers),
         body.show_on_rate_card !== false,
         String(body.rate_card_note ?? ''),
+        JSON.stringify(packages),
+        JSON.stringify(typeConfig),
+        quoteRequired,
+        couponEligible,
+        billingInterval,
       ]
     );
 

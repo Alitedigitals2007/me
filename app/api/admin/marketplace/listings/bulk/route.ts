@@ -12,6 +12,7 @@ const COPY_COLUMNS = [
   'stock', 'addons', 'required_fields', 'instructions', 'delivery_method', 'delivery_config',
   'featured', 'offer', 'offer_starts_at', 'offer_ends_at', 'commission_eligible', 'commission_rate',
   'status', 'sort_order', 'sku', 'price_tiers', 'show_on_rate_card', 'rate_card_note',
+  'packages', 'type_config', 'quote_required', 'coupon_eligible', 'billing_interval',
 ];
 
 export async function POST(request: NextRequest) {
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
           if (col === 'featured' || col === 'offer') return false;
           if (col === 'published_at') return null;
           if (col === 'offer_starts_at' || col === 'offer_ends_at') return null;
-          if (['quantity_settings', 'addons', 'required_fields', 'delivery_config', 'price_tiers'].includes(col)) {
+          if (['quantity_settings', 'addons', 'required_fields', 'delivery_config', 'price_tiers', 'packages', 'type_config'].includes(col)) {
             return src[col] == null ? null : JSON.stringify(src[col]);
           }
           return src[col] ?? null;

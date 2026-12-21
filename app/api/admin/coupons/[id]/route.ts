@@ -30,9 +30,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const { rows } = await getPool().query(
       `UPDATE coupons SET
          code=$1, description=$2, discount_type=$3, discount_value=$4, max_discount=$5,
-         applies_to=$6, listing_id=$7, starts_at=$8, expires_at=$9,
-         max_uses=$10, max_uses_per_customer=$11, min_order=$12, is_active=$13
-       WHERE id=$14
+         applies_to=$6, listing_id=$7, category_id=$8, starts_at=$9, expires_at=$10,
+         max_uses=$11, max_uses_per_customer=$12, min_order=$13, is_active=$14
+       WHERE id=$15
        RETURNING *`,
       [
         c.code,
@@ -42,6 +42,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         c.max_discount,
         c.applies_to,
         c.listing_id,
+        c.category_id,
         c.starts_at,
         c.expires_at,
         c.max_uses,

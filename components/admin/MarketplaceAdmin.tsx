@@ -4,6 +4,28 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatMoney } from '@/lib/utils';
 import { Badge } from '@/components/app/UiKit';
+import type { DomainHostingItem, ListingTypeConfig } from '@/lib/types';
+import { normalizeListingType, type CanonicalListingType } from '@/lib/marketplace-input';
+import ProductSetupWizard from './ProductSetupWizard';
+import DomainHostingManager from './DomainHostingManager';
+import {
+  AddonBuilder,
+  AddonDraft,
+  addonDraftsFromListing,
+  addonsPayload,
+  inputCls,
+  labelCls,
+  LISTING_TYPE_CARDS,
+  PackageBuilder,
+  PackageDraft,
+  packageDraftsFromListing,
+  packagePayload,
+  QuestionBuilder,
+  QuestionDraft,
+  questionDraftsFromListing,
+  questionsPayload,
+  TypeSpecificFields,
+} from './ListingBuilderParts';
 
 export interface AdminListing {
   id: number;
@@ -40,6 +62,11 @@ export interface AdminListing {
   show_on_rate_card: boolean;
   rate_card_note: string;
   negotiation_enabled: boolean;
+  packages?: unknown[];
+  type_config?: Record<string, unknown>;
+  quote_required?: boolean;
+  coupon_eligible?: boolean;
+  billing_interval?: string;
   created_at?: string;
   updated_at?: string;
 }
@@ -60,7 +87,24 @@ export interface AdminOrder {
   tracking_id: string;
   customer_email: string;
   customer_name: string | null;
-  items: { title?: string; quantity?: number; unit_price?: number; price?: number; line_total?: number; custom_data?: Record<string, unknown> }[];
+  items: {
+    title?: string;
+    listing_title?: string;
+    component_type?: string;
+    component_name?: string | null;
+    package_name?: string | null;
+    billing_interval?: string;
+    description?: string | null;
+    quantity?: number;
+    unit_price?: number;
+    price?: number;
+    total_price?: number;
+    line_total?: number;
+    commission_rate?: number | null;
+    commission_amount?: number;
+    commission_eligible?: boolean;
+    custom_data?: Record<string, unknown>;
+  }[];
   customer_data?: Record<string, unknown>;
   total: number;
   payment_status: string;
@@ -73,12 +117,8 @@ export interface AdminOrder {
   question?: string;
 }
 
-const inputCls =
-  'w-full rounded-lg bg-paper ring-1 ring-line px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent';
-const labelCls = 'block text-xs font-semibold text-ink-soft mb-1';
-
 const PROCESSING_STATUSES = ['received', 'confirmed', 'processing', 'awaiting_info', 'on_hold', 'completed', 'cancelled', 'refunded'];
-const TYPE_OPTIONS = ['product', 'digital', 'physical', 'service', 'course', 'package', 'other'];
+export const TYPE_OPTIONS = LISTING_TYPE_CARDS.map((t) => ({ value: t.value, label: t.label }));
 const DELIVERY_OPTIONS = ['manual', 'link', 'file', 'external'];
 const STATUS_OPTIONS = ['draft', 'published', 'archived'];
 
@@ -105,17 +145,19 @@ export default function MarketplaceAdmin({
   listings,
   categories,
   orders,
+  inventory = [],
   initialEditId = null,
   initialNewCategoryId = null,
 }: {
   listings: AdminListing[];
   categories: AdminCategory[];
   orders: AdminOrder[];
+  inventory?: DomainHostingItem[];
   initialEditId?: number | null;
   initialNewCategoryId?: number | null;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<'listings' | 'categories' | 'orders' | 'tools'>('listings');
+  const [tab, setTab] = useState<'listings' | 'categories' | 'domains' | 'orders' | 'tools'>('listings');
   const [editing, setEditing] = useState<AdminListing | 'new' | null>(() => {
     if (initialEditId) return listings.find((l) => l.id === initialEditId) ?? null;
     if (initialNewCategoryId !== null) return 'new';
@@ -261,6 +303,7 @@ export default function MarketplaceAdmin({
         {([
           ['listings', `Listings (${listings.length})`],
           ['categories', `Categories (${categories.length})`],
+          ['domains', `Domains & Hosting (${inventory.length})`],
           ['orders', `Orders (${orders.length})`],
           ['tools', 'Import / Export'],
         ] as const).map(([key, label]) => (
@@ -286,16 +329,25 @@ export default function MarketplaceAdmin({
             </button>
           </div>
 
-          {editing && (
-            <ListingEditor
-              key={editing === 'new' ? `new-${initialNewCategoryId ?? ''}` : editing.id}
-              listing={editing === 'new' ? null : editing}
+          {editing && (editing === 'new' ? (
+            <ProductSetupWizard
+              key={`new-${initialNewCategoryId ?? ''}`}
               categories={categories}
-              defaultCategoryId={editing === 'new' ? initialNewCategoryId : null}
+              inventory={inventory}
               onCancel={() => setEditing(null)}
               onSaved={(msg) => { setEditing(null); setMessage({ type: 'success', text: msg }); router.refresh(); }}
             />
-          )}
+          ) : (
+            <ListingEditor
+              key={editing.id}
+              listing={editing}
+              categories={categories}
+              inventory={inventory}
+              defaultCategoryId={null}
+              onCancel={() => setEditing(null)}
+              onSaved={(msg) => { setEditing(null); setMessage({ type: 'success', text: msg }); router.refresh(); }}
+            />
+          ))}
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-2">
             <input
@@ -314,7 +366,7 @@ export default function MarketplaceAdmin({
             </select>
             <select value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); resetPage(); }} className={inputCls} aria-label="Filter by type">
               <option value="all">All types</option>
-              {TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+              {TYPE_OPTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
             <select value={flagFilter} onChange={(e) => { setFlagFilter(e.target.value); resetPage(); }} className={inputCls} aria-label="Filter by flag">
               <option value="all">Any flag</option>
@@ -444,6 +496,8 @@ export default function MarketplaceAdmin({
 
       {tab === 'categories' && <CategoryManager categories={categories} onMessage={setMessage} />}
 
+      {tab === 'domains' && <DomainHostingManager items={inventory} onMessage={setMessage} />}
+
       {tab === 'orders' && <OrdersManager orders={orders} onMessage={setMessage} />}
 
       {tab === 'tools' && <ToolsPanel onMessage={setMessage} />}
@@ -455,33 +509,18 @@ export default function MarketplaceAdmin({
 
 type StoredFile = { name: string; url: string; size?: number; type?: string };
 type LinkRow = { label: string; url: string };
-type AddonRow = { id: string; title: string; price: string; required: boolean; commissionable: boolean };
-type QuestionRow = { key: string; label: string; type: string; options: string; required: boolean };
-
-const QUESTION_TYPES: { value: string; label: string }[] = [
-  { value: 'text', label: 'Short text' },
-  { value: 'textarea', label: 'Long text' },
-  { value: 'number', label: 'Number' },
-  { value: 'email', label: 'Email' },
-  { value: 'phone', label: 'Phone' },
-  { value: 'select', label: 'Dropdown' },
-  { value: 'radio', label: 'Radio choice' },
-  { value: 'checkbox', label: 'Checkbox' },
-  { value: 'date', label: 'Date' },
-  { value: 'file', label: 'File upload' },
-  { value: 'image', label: 'Image upload' },
-  { value: 'video', label: 'Video upload' },
-];
 
 function ListingEditor({
   listing,
   categories,
+  inventory = [],
   defaultCategoryId = null,
   onCancel,
   onSaved,
 }: {
   listing: AdminListing | null;
   categories: AdminCategory[];
+  inventory?: DomainHostingItem[];
   defaultCategoryId?: number | null;
   onCancel: () => void;
   onSaved: (msg: string) => void;
@@ -490,7 +529,7 @@ function ListingEditor({
   const [title, setTitle] = useState(listing?.title ?? '');
   const [slug, setSlug] = useState(listing?.slug ?? '');
   const [sku, setSku] = useState(listing?.sku ?? '');
-  const [listingType, setListingType] = useState(listing?.listing_type ?? 'digital');
+  const [listingType, setListingType] = useState<CanonicalListingType>(() => normalizeListingType(listing?.listing_type, 'simple_product'));
   const [status, setStatus] = useState(listing?.status ?? 'draft');
   const [categoryId, setCategoryId] = useState(listing?.category_id ? String(listing.category_id) : defaultCategoryId ? String(defaultCategoryId) : '');
   const [subcategoryId, setSubcategoryId] = useState(listing?.subcategory_id ? String(listing.subcategory_id) : '');
@@ -532,30 +571,14 @@ function ListingEditor({
   const [imageUrl, setImageUrl] = useState('');
   const [attachments, setAttachments] = useState<StoredFile[]>(listing?.attachments ?? []);
   const [links, setLinks] = useState<LinkRow[]>(listing?.links ?? []);
-  const [addons, setAddons] = useState<AddonRow[]>(() =>
-    (listing?.addons ?? []).map((raw) => {
-      const a = raw as Record<string, unknown>;
-      return {
-        id: String(a.id ?? ''),
-        title: String(a.title ?? ''),
-        price: String(a.price ?? ''),
-        required: a.required === true,
-        commissionable: a.commissionable !== false,
-      };
-    })
+  const [addons, setAddons] = useState<AddonDraft[]>(() => addonDraftsFromListing(listing?.addons ?? []));
+  const [questions, setQuestions] = useState<QuestionDraft[]>(() => questionDraftsFromListing(listing?.required_fields ?? []));
+  const [packages, setPackages] = useState<PackageDraft[]>(() => packageDraftsFromListing(listing?.packages ?? []));
+  const [typeConfig, setTypeConfig] = useState<ListingTypeConfig>(() =>
+    (listing?.type_config && typeof listing.type_config === 'object' ? listing.type_config : {}) as ListingTypeConfig
   );
-  const [questions, setQuestions] = useState<QuestionRow[]>(() =>
-    (listing?.required_fields ?? []).map((raw) => {
-      const q = raw as Record<string, unknown>;
-      return {
-        key: String(q.key ?? ''),
-        label: String(q.label ?? ''),
-        type: String(q.type ?? 'text'),
-        options: Array.isArray(q.options) ? (q.options as unknown[]).map(String).join(', ') : '',
-        required: q.required === true,
-      };
-    })
-  );
+  const [quoteRequired, setQuoteRequired] = useState(listing?.quote_required ?? false);
+  const [couponEligible, setCouponEligible] = useState(listing?.coupon_eligible ?? true);
   const [tiers, setTiers] = useState<{ min: string; max: string; price: string }[]>(
     (listing?.price_tiers ?? []).map((t) => ({ min: String(t.min), max: t.max != null ? String(t.max) : '', price: String(t.price) }))
   );
@@ -591,7 +614,7 @@ function ListingEditor({
     setError(null);
     setUploading(kind);
     try {
-      const uploaded = await uploadMany(fileList, kind === 'image' ? 'marketplace' : 'deliveries');
+      const uploaded = await uploadMany(fileList, kind === 'delivery' ? 'deliveries' : 'marketplace');
       if (kind === 'image') setImages((prev) => [...prev, ...uploaded.map((f) => f.url)]);
       else if (kind === 'attachment') setAttachments((prev) => [...prev, ...uploaded]);
       else setDeliveryFiles((prev) => [...prev, ...uploaded]);
@@ -605,29 +628,25 @@ function ListingEditor({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const basePrice = Number(normalPrice);
-    if (!Number.isFinite(basePrice) || basePrice < 0) {
+    const pkgPayload = packagePayload(packages);
+    if (listingType === 'configurable_package' && pkgPayload.length === 0) {
+      setError('Add at least one package for a configurable package.');
+      return;
+    }
+    const defaultPkg = pkgPayload.find((p) => p.is_default) ?? pkgPayload[0];
+    const computedBasePrice = pkgPayload.length
+      ? Number(defaultPkg?.price) || 0
+      : quoteRequired ? 0 : Number(normalPrice);
+    if (!Number.isFinite(computedBasePrice) || computedBasePrice < 0) {
       setError('Enter a valid base price.');
       return;
     }
+    const basePrice = computedBasePrice;
     const parsedTiers = tiers
       .filter((t) => t.min !== '' && t.price !== '')
       .map((t) => ({ min: Number(t.min), max: t.max === '' ? null : Number(t.max), price: Number(t.price) }))
       .filter((t) => Number.isFinite(t.min) && t.min > 0 && Number.isFinite(t.price) && t.price >= 0);
-    const cleanQuestions = questions
-      .map((q) => {
-        const label = q.label.trim();
-        const key = (q.key.trim() || slugify(label).replace(/-/g, '_') || `question_${Math.random().toString(36).slice(2, 7)}`).slice(0, 60);
-        const options = q.options.split(/[,\n]/).map((o) => o.trim()).filter(Boolean);
-        return {
-          key,
-          label,
-          type: q.type,
-          required: q.required,
-          ...(q.type === 'select' || q.type === 'radio' ? { options } : {}),
-        };
-      })
-      .filter((q) => q.label);
+    const questionPayload = questionsPayload(questions);
 
     setBusy(true);
     try {
@@ -669,17 +688,13 @@ function ListingEditor({
         attachments,
         links: links
           .map((l) => ({ label: l.label.trim() || l.url.trim(), url: l.url.trim() }))
-          .filter((l) => /^https?:\/\//.test(l.url)),
-        addons: addons
-          .map((a, i) => ({
-            id: a.id.trim() || `${slugify(a.title).slice(0, 40) || 'addon'}_${i + 1}`,
-            title: a.title.trim(),
-            price: Number(a.price) || 0,
-            required: a.required,
-            commissionable: a.commissionable,
-          }))
-          .filter((a) => a.title),
-        required_fields: cleanQuestions,
+          .filter((l) => /^(https?:\/\/|\/)/.test(l.url)),
+        addons: addonsPayload(addons),
+        required_fields: questionPayload,
+        packages: pkgPayload,
+        type_config: typeConfig,
+        quote_required: quoteRequired,
+        coupon_eligible: couponEligible,
         price_tiers: parsedTiers,
       };
       const res = await fetch(listing ? `/api/marketplace/listings/${listing.id}` : '/api/marketplace/listings', {
@@ -727,8 +742,8 @@ function ListingEditor({
             </div>
             <div>
               <label className={labelCls}>Type</label>
-              <select value={listingType} onChange={(e) => setListingType(e.target.value)} className={inputCls}>
-                {TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+              <select value={listingType} onChange={(e) => setListingType(normalizeListingType(e.target.value, 'simple_product'))} className={inputCls}>
+                {TYPE_OPTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </div>
             <div>
@@ -774,8 +789,8 @@ function ListingEditor({
         <div className="mt-4 space-y-3">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className={labelCls}>Base price (₦) *</label>
-              <input type="number" step="0.01" min="0" value={normalPrice} onChange={(e) => setNormalPrice(e.target.value)} required className={inputCls} />
+              <label className={labelCls}>Base price (₦) {listingType !== 'configurable_package' && packages.length === 0 && !quoteRequired ? '*' : ''}</label>
+              <input type="number" step="0.01" min="0" value={normalPrice} onChange={(e) => setNormalPrice(e.target.value)} required={listingType !== 'configurable_package' && packages.length === 0 && !quoteRequired} disabled={listingType === 'configurable_package' && packages.length > 0} className={inputCls} />
             </div>
             <div>
               <label className={labelCls}>Discounted price (₦)</label>
@@ -789,6 +804,16 @@ function ListingEditor({
               <label className={labelCls}>Stock (empty = unlimited)</label>
               <input type="number" min="0" value={stock} onChange={(e) => setStock(e.target.value)} className={inputCls} />
             </div>
+          </div>
+          <div className="flex flex-wrap gap-4 text-xs font-semibold">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={quoteRequired} onChange={(e) => setQuoteRequired(e.target.checked)} className="accent-accent" />
+              Quote required (enquiry only)
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={couponEligible} onChange={(e) => setCouponEligible(e.target.checked)} className="accent-accent" />
+              Coupon / offer eligible
+            </label>
           </div>
           <div className="rounded-xl bg-paper ring-1 ring-line p-3 space-y-3">
             <div className="flex items-center justify-between">
@@ -882,75 +907,42 @@ function ListingEditor({
         </div>
       </details>
 
+      <details open className="rounded-xl bg-card/60 ring-1 ring-line p-4">
+        <summary className={summaryCls}>Packages &amp; type configuration <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">{packages.length} package(s) · {LISTING_TYPE_CARDS.find((t) => t.value === listingType)?.label}</span></summary>
+        <div className="mt-4 space-y-4">
+          <div className="rounded-xl bg-paper ring-1 ring-line p-3 space-y-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-muted">Type-specific details</p>
+            <TypeSpecificFields listingType={listingType} value={typeConfig} onChange={setTypeConfig} inventory={inventory} />
+          </div>
+          <div className="rounded-xl bg-paper ring-1 ring-line p-3">
+            <PackageBuilder
+              packages={packages}
+              onChange={setPackages}
+              inventory={inventory}
+              addons={addons}
+              required={listingType === 'configurable_package'}
+              title="Packages"
+              hint="Packages a customer chooses from on the product page. The default package is used for display pricing."
+            />
+          </div>
+        </div>
+      </details>
+
       <details className="rounded-xl bg-card/60 ring-1 ring-line p-4">
         <summary className={summaryCls}>Add-ons <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">{addons.length} configured</span></summary>
-        <div className="mt-4 space-y-3">
-          <div className="flex justify-end">
-            <button type="button" onClick={() => setAddons((arr) => [...arr, { id: '', title: '', price: '', required: false, commissionable: true }])} className={tinyBtn}>+ Add add-on</button>
-          </div>
-          {addons.length === 0 && <p className="text-xs text-muted">No add-ons yet. Add-ons are optional extras customers can tick at checkout.</p>}
-          {addons.map((a, i) => (
-            <div key={i} className="grid sm:grid-cols-[1.3fr_1fr_auto_auto_auto] gap-2 items-end rounded-lg bg-paper p-3 ring-1 ring-line">
-              <div>
-                <label className={labelCls}>Title *</label>
-                <input value={a.title} onChange={(e) => setAddons((arr) => arr.map((x, j) => j === i ? { ...x, title: e.target.value } : x))} placeholder="e.g. Extra revision" className={inputCls} />
-              </div>
-              <div>
-                <label className={labelCls}>Price (₦)</label>
-                <input type="number" min="0" step="0.01" value={a.price} onChange={(e) => setAddons((arr) => arr.map((x, j) => j === i ? { ...x, price: e.target.value } : x))} className={inputCls} />
-              </div>
-              <label className="flex items-center gap-1.5 text-xs font-semibold">
-                <input type="checkbox" checked={a.required} onChange={(e) => setAddons((arr) => arr.map((x, j) => j === i ? { ...x, required: e.target.checked } : x))} className="accent-accent" />
-                Required
-              </label>
-              <label className="flex items-center gap-1.5 text-xs font-semibold">
-                <input type="checkbox" checked={a.commissionable} onChange={(e) => setAddons((arr) => arr.map((x, j) => j === i ? { ...x, commissionable: e.target.checked } : x))} className="accent-accent" />
-                Commissionable
-              </label>
-              <button type="button" onClick={() => setAddons((arr) => arr.filter((_, j) => j !== i))} className={removeBtn}>Remove</button>
-            </div>
-          ))}
+        <div className="mt-4">
+          <AddonBuilder addons={addons} onChange={setAddons} />
         </div>
       </details>
 
       <details open className="rounded-xl bg-card/60 ring-1 ring-line p-4">
         <summary className={summaryCls}>Custom questions <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">{questions.length} saved with each order</span></summary>
-        <div className="mt-4 space-y-3">
-          <div className="flex justify-end">
-            <button type="button" onClick={() => setQuestions((arr) => [...arr, { key: '', label: '', type: 'text', options: '', required: false }])} className={tinyBtn}>+ Add question</button>
-          </div>
-          {questions.length === 0 && <p className="text-xs text-muted">No custom questions yet. Answers are stored against the order item and shown to the admin.</p>}
-          {questions.map((q, i) => (
-            <div key={i} className="space-y-2 rounded-lg bg-paper p-3 ring-1 ring-line">
-              <div className="grid sm:grid-cols-[1.2fr_1fr_1fr_auto] gap-2 items-end">
-                <div>
-                  <label className={labelCls}>Question label *</label>
-                  <input value={q.label} onChange={(e) => setQuestions((arr) => arr.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} placeholder="e.g. Preferred delivery date" className={inputCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Type</label>
-                  <select value={q.type} onChange={(e) => setQuestions((arr) => arr.map((x, j) => j === i ? { ...x, type: e.target.value } : x))} className={inputCls}>
-                    {QUESTION_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className={labelCls}>Key (auto if blank)</label>
-                  <input value={q.key} onChange={(e) => setQuestions((arr) => arr.map((x, j) => j === i ? { ...x, key: e.target.value } : x))} placeholder={slugify(q.label).replace(/-/g, '_') || 'answer_key'} className={inputCls} />
-                </div>
-                <button type="button" onClick={() => setQuestions((arr) => arr.filter((_, j) => j !== i))} className={removeBtn}>Remove</button>
-              </div>
-              {(q.type === 'select' || q.type === 'radio') && (
-                <div>
-                  <label className={labelCls}>Options (comma or new line separated) *</label>
-                  <input value={q.options} onChange={(e) => setQuestions((arr) => arr.map((x, j) => j === i ? { ...x, options: e.target.value } : x))} placeholder="Option A, Option B, Option C" className={inputCls} />
-                </div>
-              )}
-              <label className="flex items-center gap-2 text-xs font-semibold">
-                <input type="checkbox" checked={q.required} onChange={(e) => setQuestions((arr) => arr.map((x, j) => j === i ? { ...x, required: e.target.checked } : x))} className="accent-accent" />
-                Required before checkout
-              </label>
-            </div>
-          ))}
+        <div className="mt-4">
+          <QuestionBuilder
+            questions={questions}
+            onChange={setQuestions}
+            fileQuestionKeys={questions.filter((q) => q.type === 'file').map((q) => q.key || slugify(q.label).replace(/-/g, '_'))}
+          />
         </div>
       </details>
 
@@ -1489,7 +1481,12 @@ function OrderRows({
   };
   const customerEntries = Object.entries(order.customer_data ?? {}).filter(([, v]) => displayValue(v).trim());
   const itemEntries = items
-    .map((it, idx) => ({ idx, title: it.title ?? `Item ${idx + 1}`, entries: Object.entries(it.custom_data ?? {}).filter(([, v]) => displayValue(v).trim()) }))
+    .map((it, idx) => ({
+      idx,
+      title: `${it.quantity ?? 1}× ${it.component_name || it.title || it.listing_title || 'Item'}${it.package_name ? ` · ${it.package_name}` : ''}${it.billing_interval && it.billing_interval !== 'one-time' ? ` · ${it.billing_interval}` : ''}`,
+      meta: `${formatMoney(Number(it.total_price ?? it.line_total ?? ((it.unit_price ?? it.price ?? 0) * (it.quantity ?? 1))) || 0)}${typeof it.commission_rate === 'number' && it.commission_rate > 0 ? ` · commission ${it.commission_rate}% (${formatMoney(Number(it.commission_amount) || 0)})` : ''}${it.commission_eligible === false ? ' · non-commissionable' : ''}`,
+      entries: Object.entries(it.custom_data ?? {}).filter(([, v]) => displayValue(v).trim()),
+    }))
     .filter((it) => it.entries.length > 0);
 
   return (
@@ -1507,8 +1504,14 @@ function OrderRows({
           <p className="font-medium">{order.customer_name || '—'}</p>
           <p className="text-xs text-muted">{order.customer_email}</p>
         </td>
-        <td className="py-2.5 pr-3 max-w-[240px]">
-          {items.map((it, i) => <p key={i} className="text-xs truncate">{it.quantity ?? 1}× {it.title ?? 'Item'}</p>)}
+        <td className="py-2.5 pr-3 max-w-[280px]">
+          {items.map((it, i) => (
+            <p key={i} className="text-xs truncate">
+              {it.quantity ?? 1}× {it.component_name || it.title || it.listing_title || 'Item'}
+              {it.component_type && it.component_type !== 'item' && it.component_type !== 'package' ? ` (${it.component_type})` : ''}
+              {it.package_name ? ` · ${it.package_name}` : ''}
+            </p>
+          ))}
         </td>
         <td className="py-2.5 pr-3 text-right font-semibold whitespace-nowrap">{formatMoney(order.total)}</td>
         <td className="py-2.5 pr-3"><Badge tone={statusTone(order.payment_status)}>{order.payment_status}</Badge></td>
@@ -1532,7 +1535,8 @@ function OrderRows({
                 )}
                 {itemEntries.map((it) => (
                   <div key={it.idx} className="rounded-lg bg-paper p-3 ring-1 ring-line">
-                    <p className="text-xs font-bold text-ink mb-1.5">{it.title}</p>
+                    <p className="text-xs font-bold text-ink mb-0.5">{it.title}</p>
+                    <p className="text-[11px] text-muted mb-1.5">{it.meta}</p>
                     <div className="space-y-1 text-sm">
                       {it.entries.map(([k, v]) => {
                         const text = displayValue(v);
