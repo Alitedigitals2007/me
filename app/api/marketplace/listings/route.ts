@@ -139,6 +139,7 @@ export async function POST(request: NextRequest) {
     const addons = cleanAddons(body.addons);
     const quoteRequired = body.quote_required === true || body.quote_required === 'true';
     const couponEligible = body.coupon_eligible !== false;
+    const negotiationEnabled = body.negotiation_enabled === true || body.negotiation_enabled === 'true';
     const billingInterval = cleanBillingInterval(body.billing_interval, 'one-time');
     if (status === 'published') {
       const readiness = validateListingPublishReadiness({
@@ -164,10 +165,10 @@ export async function POST(request: NextRequest) {
          required_fields, attachments, links, instructions, delivery_method, delivery_config, featured, offer,
          offer_starts_at, offer_ends_at, commission_eligible, commission_rate, status, sort_order,
          sku, price_tiers, show_on_rate_card, rate_card_note, published_at,
-         packages, type_config, quote_required, coupon_eligible, billing_interval)
+         packages, type_config, quote_required, coupon_eligible, billing_interval, negotiation_enabled)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$18,$19,$20::jsonb,
                $21,$22,$23,$24,$25,$26,$27,$28,$29,$30::jsonb,$31,$32, CASE WHEN $27='published' THEN now() ELSE NULL END,
-               $33::jsonb,$34::jsonb,$35,$36,$37)
+               $33::jsonb,$34::jsonb,$35,$36,$37,$38)
        RETURNING *`,
       [
         title,
@@ -207,6 +208,7 @@ export async function POST(request: NextRequest) {
         quoteRequired,
         couponEligible,
         billingInterval,
+        negotiationEnabled,
       ]
     );
 

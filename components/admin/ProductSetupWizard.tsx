@@ -82,6 +82,7 @@ export default function ProductSetupWizard({
   const [qtyStep, setQtyStep] = useState(String((listing?.quantity_settings as { step?: number } | undefined)?.step ?? 1));
   const [quoteRequired, setQuoteRequired] = useState(listing?.quote_required ?? false);
   const [couponEligible, setCouponEligible] = useState(listing?.coupon_eligible ?? true);
+  const [negotiationEnabled, setNegotiationEnabled] = useState(listing?.negotiation_enabled ?? false);
   const [tiers, setTiers] = useState<TierDraft[]>(
     (listing?.price_tiers ?? []).map((t) => ({ min: String(t.min), max: t.max != null ? String(t.max) : '', price: String(t.price) }))
   );
@@ -315,7 +316,7 @@ export default function ProductSetupWizard({
       commission_eligible: !isNonCommissionableCategory,
       commission_rate: null,
       sort_order: 0,
-      negotiation_enabled: false,
+      negotiation_enabled: negotiationEnabled,
     };
 
     setBusy(true);
@@ -583,7 +584,16 @@ export default function ProductSetupWizard({
                 <input type="checkbox" checked={couponEligible} onChange={(e) => setCouponEligible(e.target.checked)} className="accent-accent" />
                 Coupon / offer eligible
               </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={negotiationEnabled} onChange={(e) => setNegotiationEnabled(e.target.checked)} className="accent-accent" />
+                Allow price negotiation before payment
+              </label>
             </div>
+            {negotiationEnabled && (
+              <p className="text-[11px] text-muted">
+                Buyers must propose a price and get admin approval (follow-up on WhatsApp 09154681851) before they can pay.
+              </p>
+            )}
             {listingType === 'configurable_package' && (
               <p className="text-[11px] text-muted">Package prices are set in the next step. The listing display price uses the default package price.</p>
             )}

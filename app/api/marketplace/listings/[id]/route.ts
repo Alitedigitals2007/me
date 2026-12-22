@@ -81,6 +81,10 @@ export async function PUT(
     }
 
     if (body.listing_type !== undefined) body.listing_type = normalizeListingType(body.listing_type);
+    if (body.negotiation_enabled !== undefined) {
+      body.negotiation_enabled =
+        body.negotiation_enabled === true || body.negotiation_enabled === 'true' || body.negotiation_enabled === 1 || body.negotiation_enabled === '1';
+    }
 
     if (body.status === 'published') {
       const { rows: existingRows } = await getPool().query('SELECT * FROM marketplace_listings WHERE id = $1', [id]);
@@ -102,7 +106,7 @@ export async function PUT(
       'offer', 'offer_starts_at', 'offer_ends_at', 'commission_eligible',
       'commission_rate', 'status', 'sort_order', 'published_at',
       'sku', 'price_tiers', 'show_on_rate_card', 'rate_card_note',
-      'packages', 'type_config', 'quote_required', 'coupon_eligible', 'billing_interval'
+      'packages', 'type_config', 'quote_required', 'coupon_eligible', 'billing_interval', 'negotiation_enabled'
     ];
 
     const updates: string[] = [];

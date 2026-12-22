@@ -80,7 +80,7 @@ export default async function AdminMarketplacePage({
       : [],
     show_on_rate_card: l.show_on_rate_card !== false,
     rate_card_note: String(l.rate_card_note ?? ''),
-    negotiation_enabled: l.negotiation_enabled !== false,
+    negotiation_enabled: l.negotiation_enabled === true,
     packages: Array.isArray(l.packages) ? l.packages : [],
     type_config: l.type_config && typeof l.type_config === 'object' ? l.type_config : {},
     quote_required: !!l.quote_required,

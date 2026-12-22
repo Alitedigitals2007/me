@@ -46,7 +46,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Customer creating a new negotiation
-    if (!listingId || !customerEmail || !proposedPrice) {
+    if (
+      !listingId ||
+      !customerEmail ||
+      proposedPrice === undefined ||
+      proposedPrice === null ||
+      proposedPrice === ''
+    ) {
       return NextResponse.json({ error: 'listingId, customerEmail, and proposedPrice required' }, { status: 400 });
     }
 
