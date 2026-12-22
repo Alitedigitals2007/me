@@ -177,19 +177,6 @@ export async function DELETE(
       return NextResponse.json({ error: 'Invalid listing id' }, { status: 400 });
     }
 
-    // Check for orders referencing this listing (items snapshot) or deliveries already handed out
-    const { rows: orders } = await getPool().query(
-      `SELECT id FROM marketplace_orders WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(items) it WHERE (it->>'listing_id')::int = $1) LIMIT 1`,
-      [lid]
-    );
-    const { rows: deliveries } = await getPool().query(
-      `SELECT id FROM marketplace_deliveries WHERE listing_id = $1 LIMIT 1`,
-      [lid]
-    );
-    if (orders.length || deliveries.length) {
-      return NextResponse.json({ error: 'Cannot delete listing with existing orders or deliveries. Archive it instead.' }, { status: 400 });
-    }
-
     const { rowCount } = await getPool().query('DELETE FROM marketplace_listings WHERE id=$1', [lid]);
     if (!rowCount) {
       return NextResponse.json({ error: 'Listing not found' }, { status: 404 });

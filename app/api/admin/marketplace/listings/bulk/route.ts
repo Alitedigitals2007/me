@@ -33,19 +33,6 @@ export async function POST(request: NextRequest) {
 
     if (action === 'delete') {
       for (const id of ids) {
-        const { rows: refs } = await pool.query(
-          `SELECT 1 FROM marketplace_orders mo
-           WHERE EXISTS (
-             SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(mo.items) = 'array' THEN mo.items ELSE '[]'::jsonb END) it
-             WHERE (it->>'listing_id') ~ '^[0-9]+$' AND (it->>'listing_id')::int = $1
-           ) LIMIT 1`,
-          [id]
-        );
-        if (refs.length) {
-          const { rows: t } = await pool.query('SELECT title FROM marketplace_listings WHERE id=$1', [id]);
-          skipped.push(`${t[0]?.title ?? `#${id}`}: has existing orders — archive instead`);
-          continue;
-        }
         const { rowCount } = await pool.query('DELETE FROM marketplace_listings WHERE id=$1', [id]);
         if (rowCount) affected++;
       }

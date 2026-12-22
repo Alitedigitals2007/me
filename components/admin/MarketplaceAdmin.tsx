@@ -248,7 +248,8 @@ export default function MarketplaceAdmin({
 
   const runBulk = async (action: string, ids: number[]) => {
     if (!ids.length) { setMessage({ type: 'error', text: 'Select at least one listing first.' }); return; }
-    if ((action === 'delete' || action === 'archive') && !confirm(action === 'delete' ? `Delete ${ids.length} listing${ids.length === 1 ? '' : 's'}? Listings with existing orders will be skipped. This cannot be undone.` : `Archive ${ids.length} listing${ids.length === 1 ? '' : 's'}? They will be hidden from the marketplace.`)) return;
+    if (action === 'delete' && !confirm(`Delete ${ids.length} listing${ids.length === 1 ? '' : 's'}? Coupons, negotiations and delivery links for ${ids.length === 1 ? 'it' : 'them'} will also be removed; existing orders keep their item snapshots. This cannot be undone.`)) return;
+    if (action === 'archive' && !confirm(`Archive ${ids.length} listing${ids.length === 1 ? '' : 's'}? They will be hidden from the marketplace.`)) return;
     setBulkBusy(true);
     setMessage(null);
     try {
@@ -279,7 +280,6 @@ export default function MarketplaceAdmin({
   };
 
   const deleteListing = async (l: AdminListing) => {
-    if (!confirm(`Delete "${l.title}"? This cannot be undone.`)) return;
     await runBulk('delete', [l.id]);
   };
 
@@ -1307,6 +1307,60 @@ function OrdersManager({
     else setSelected((s) => [...new Set([...s, ...visible.map((o) => o.id)])]);
   };
 
+  const deleteOrder = async (id: number) => {
+    const order = orders.find((o) => o.id === id);
+    const label = order?.tracking_id ?? `#${id}`;
+    const paidWarning = order?.payment_status === 'completed' ? ' This order is marked paid — deleting it does NOT issue a refund.' : '';
+    if (!confirm(`Delete order ${label}? Inventory items will be restocked.${paidWarning} This cannot be undone.`)) return false;
+    setBulkBusy(true);
+    onMessage(null);
+    try {
+      const res = await fetch(`/api/marketplace/orders/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Delete failed');
+      onMessage({ type: 'success', text: `Order ${label} deleted.` });
+      setSelected((s) => s.filter((x) => x !== id));
+      if (openId === id) setOpenId(null);
+      router.refresh();
+      return true;
+    } catch (e) {
+      onMessage({ type: 'error', text: e instanceof Error ? e.message : 'Delete failed' });
+      return false;
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const deleteSelected = async () => {
+    if (!selected.length) return;
+    const hasPaid = orders.some((o) => selected.includes(o.id) && o.payment_status === 'completed');
+    if (!confirm(`Delete ${selected.length} selected order${selected.length === 1 ? '' : 's'}? Inventory items will be restocked.${hasPaid ? ' Paid orders will NOT be refunded.' : ''} This cannot be undone.`)) return;
+    setBulkBusy(true);
+    onMessage(null);
+    const failures: string[] = [];
+    let done = 0;
+    try {
+      for (const id of selected) {
+        const order = orders.find((o) => o.id === id);
+        const label = order?.tracking_id ?? `#${id}`;
+        try {
+          const res = await fetch(`/api/marketplace/orders/${id}`, { method: 'DELETE' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || 'Delete failed');
+          done++;
+        } catch {
+          failures.push(label);
+        }
+      }
+      if (failures.length) onMessage({ type: 'error', text: `Deleted ${done}, failed: ${failures.slice(0, 5).join(', ')}${failures.length > 5 ? '…' : ''}` });
+      else onMessage({ type: 'success', text: `Deleted ${done} order${done === 1 ? '' : 's'}.` });
+      setSelected([]);
+      router.refresh();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   const applyBulk = async () => {
     if (!bulkStatus || !selected.length) return;
     if (!confirm(`Set processing status to "${bulkStatus.replace(/_/g, ' ')}" on ${selected.length} order${selected.length === 1 ? '' : 's'}?`)) return;
@@ -1381,6 +1435,9 @@ function OrdersManager({
           <button onClick={applyBulk} disabled={bulkBusy || !bulkStatus} className="rounded-lg bg-accent px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
             {bulkBusy ? 'Applying…' : 'Apply to selected'}
           </button>
+          <button onClick={deleteSelected} disabled={bulkBusy} className="rounded-lg bg-red-50 px-4 py-2 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-100 disabled:opacity-50">
+            {bulkBusy ? 'Working…' : 'Delete selected'}
+          </button>
           <button onClick={() => setSelected([])} className="rounded-lg bg-paper px-3 py-2 text-xs font-bold ring-1 ring-line hover:ring-accent/50">Clear</button>
         </div>
       )}
@@ -1403,7 +1460,17 @@ function OrdersManager({
           </thead>
           <tbody>
             {visible.map((o) => (
-              <OrderRows key={o.id} order={o} open={openId === o.id} onToggle={() => setOpenId(openId === o.id ? null : o.id)} onMessage={onMessage} selected={selected.includes(o.id)} onSelect={() => toggleRow(o.id)} />
+              <OrderRows
+                key={o.id}
+                order={o}
+                open={openId === o.id}
+                onToggle={() => setOpenId(openId === o.id ? null : o.id)}
+                onMessage={onMessage}
+                selected={selected.includes(o.id)}
+                onSelect={() => toggleRow(o.id)}
+                deleting={bulkBusy}
+                onDelete={() => deleteOrder(o.id)}
+              />
             ))}
             {!visible.length && <tr><td colSpan={8} className="py-8 text-center text-muted">No orders found.</td></tr>}
           </tbody>
@@ -1430,6 +1497,8 @@ function OrderRows({
   onMessage,
   selected = false,
   onSelect,
+  deleting = false,
+  onDelete,
 }: {
   order: AdminOrder;
   open: boolean;
@@ -1437,6 +1506,8 @@ function OrderRows({
   onMessage: (m: { type: 'error' | 'success'; text: string } | null) => void;
   selected?: boolean;
   onSelect?: () => void;
+  deleting?: boolean;
+  onDelete?: () => Promise<boolean> | boolean | void;
 }) {
   const router = useRouter();
   const [status, setStatus] = useState(order.processing_status);
@@ -1546,8 +1617,19 @@ function OrderRows({
         <td className="py-2.5 pr-3 text-right font-semibold whitespace-nowrap">{formatMoney(order.total)}</td>
         <td className="py-2.5 pr-3"><Badge tone={statusTone(order.payment_status)}>{order.payment_status}</Badge></td>
         <td className="py-2.5 pr-3"><Badge tone={statusTone(order.processing_status)}>{order.processing_status.replace('_', ' ')}</Badge></td>
-        <td className="py-2.5 text-right">
-          <button onClick={onToggle} className="rounded-lg bg-paper px-3 py-1.5 text-xs font-bold ring-1 ring-line hover:ring-accent/50">{open ? 'Close' : 'Manage'}</button>
+        <td className="py-2.5 text-right whitespace-nowrap">
+          <div className="inline-flex flex-wrap justify-end gap-1.5">
+            <button onClick={onToggle} className="rounded-lg bg-paper px-3 py-1.5 text-xs font-bold ring-1 ring-line hover:ring-accent/50">{open ? 'Close' : 'Manage'}</button>
+            {onDelete && (
+              <button
+                onClick={() => void onDelete()}
+                disabled={deleting}
+                className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-100 disabled:opacity-40"
+              >
+                Delete
+              </button>
+            )}
+          </div>
         </td>
       </tr>
       {open && (
