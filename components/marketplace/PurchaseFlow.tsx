@@ -336,15 +336,18 @@ export default function PurchaseFlow({
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /* ── Negotiation state ── */
-  const [negStage, setNegStage] = useState<'idle' | 'proposing' | 'pending' | 'accepted' | 'declined' | 'closed'>('idle');
+  const [negStage, setNegStage] = useState<'idle' | 'pending' | 'coupon' | 'closed' | 'expired'>('idle');
   const [negProposedPrice, setNegProposedPrice] = useState(Number(listing.discounted_price ?? listing.normal_price) || 0);
   const [negMessage, setNegMessage] = useState('');
   const [negName, setNegName] = useState('');
   const [negEmail, setNegEmail] = useState('');
   const [negPhone, setNegPhone] = useState('');
   const [negLoading, setNegLoading] = useState(false);
-  const [negotiation, setNegotiation] = useState<{ id: string; status: string; proposed_price: number; proposed_quantity: number; package_id?: string | null } | null>(null);
+  const [negotiation, setNegotiation] = useState<{ id: string; status: string; proposed_price: number; proposed_quantity: number; package_id?: string | null; coupon_code?: string | null } | null>(null);
+  const [negCouponCode, setNegCouponCode] = useState('');
+  const [negCopied, setNegCopied] = useState(false);
   const [negError, setNegError] = useState<string | null>(null);
+  const negCouponAutoApplied = useRef(false);
 
   const selectedPackage = hasPackageChoice ? (packages.find((p) => p.id === selectedPackageId) ?? defaultPkg) : null;
   const selectedAdType = adTypes.find((t) => t.id === adTypeId) ?? adTypes[0] ?? null;
@@ -425,11 +428,13 @@ export default function PurchaseFlow({
     if (!hasOptionStep && step === 1) setStep(isConfigurable ? 1 : 2);
   }, [hasOptionStep, isConfigurable, step]);
 
-  // Changing package, quantity or ad selection invalidates any prior negotiation for this item.
+  // Changing package, quantity or ad selection starts a fresh proposal for the
+  // new selection. Any coupon already created from an earlier proposal stays applied.
   useEffect(() => {
     setNegotiation(null);
     setNegStage('idle');
     setNegError(null);
+    negCouponAutoApplied.current = false;
   }, [effectiveQuantity, selectedPackageId, selectedAdKey]);
 
   const selection = useMemo<SelectionPayload>(() => ({
@@ -446,8 +451,20 @@ export default function PurchaseFlow({
           ad_days: selectedAdDuration?.days ?? 0,
         }
       : answers,
-    negotiation_id: negotiation?.id ?? null,
-  }), [listing.id, effectiveQuantity, hasPackageChoice, selectedPackage, selectedAddons, isConfigurable, domainId, hostingId, answers, isAdvertising, selectedAdType?.id, selectedAdDuration?.days, negotiation?.id]);
+  }), [listing.id, effectiveQuantity, hasPackageChoice, selectedPackage, selectedAddons, isConfigurable, domainId, hostingId, answers, isAdvertising, selectedAdType?.id, selectedAdDuration?.days]);
+
+  // Unit price for the current selection (package, ad duration, or base/tier price).
+  const currentUnitPrice = useMemo(() => {
+    if (isAdvertising) return selectedAdDuration ? Number(selectedAdDuration.price) || 0 : 0;
+    if (selectedPackage) return Number(selectedPackage.price) || 0;
+    if (priceTiers.length) {
+      const tier = priceTiers.find(
+        (t) => effectiveQuantity >= Number(t.min) && (t.max === null || t.max === undefined || effectiveQuantity <= Number(t.max))
+      );
+      if (tier) return Number(tier.price) || 0;
+    }
+    return Number(listing.discounted_price ?? listing.normal_price) || 0;
+  }, [isAdvertising, selectedAdDuration, selectedPackage, priceTiers, effectiveQuantity, listing.discounted_price, listing.normal_price]);
 
   /* ── Negotiation: propose price ── */
   const proposeNegotiation = useCallback(async (e: React.FormEvent) => {
@@ -473,6 +490,7 @@ export default function PurchaseFlow({
           customerName: negName || contact.name || undefined,
           customerPhone: negPhone || contact.phone || undefined,
           proposedPrice: Number(negProposedPrice),
+          basePrice: currentUnitPrice,
           proposedQuantity: effectiveQuantity,
           customerMessage: negMessage || undefined,
           package_id: selectedPackage?.id ?? null,
@@ -484,7 +502,8 @@ export default function PurchaseFlow({
       if (!res.ok) throw new Error(data.error || 'Failed to start negotiation');
       setNegotiation(data.negotiation);
       setNegStage('pending');
-      // Keep checkout contact in sync so the accepted negotiation matches the buyer.
+      negCouponAutoApplied.current = false;
+      // Keep checkout contact in sync so the admin's coupon matches the buyer.
       setContact((c) => ({
         email: c.email.trim() || email,
         name: c.name.trim() || negName || c.name,
@@ -495,9 +514,9 @@ export default function PurchaseFlow({
     } finally {
       setNegLoading(false);
     }
-  }, [listing.id, contact.email, contact.name, contact.phone, negEmail, negName, negPhone, negProposedPrice, negMessage, effectiveQuantity, selectedPackage?.id, isAdvertising, selectedAdType?.id, selectedAdDuration?.days]);
+  }, [listing.id, contact.email, contact.name, contact.phone, negEmail, negName, negPhone, negProposedPrice, negMessage, effectiveQuantity, selectedPackage?.id, isAdvertising, selectedAdType?.id, selectedAdDuration?.days, currentUnitPrice]);
 
-  /* ── Poll for negotiation status updates ── */
+  /* ── Poll for proposal updates (admin may create a coupon) ── */
   useEffect(() => {
     const negId = negotiation?.id;
     const email = (negEmail || contact.email).trim().toLowerCase();
@@ -514,12 +533,22 @@ export default function PurchaseFlow({
         const mine = data.negotiations?.[0];
         if (!mine || stopped) return;
         setNegotiation(mine);
-        if (mine.status === 'accepted') {
-          setNegStage('accepted');
-        } else if (mine.status === 'declined') {
-          setNegStage('declined');
+        if (mine.coupon_code) {
+          const createdCode = String(mine.coupon_code);
+          setNegStage('coupon');
+          setNegCouponCode(createdCode);
+          if (!negCouponAutoApplied.current && !couponCode) {
+            negCouponAutoApplied.current = true;
+            setCouponInput(createdCode);
+            setCouponCode(createdCode);
+            setPreviewNonce((n) => n + 1);
+          }
         } else if (mine.status === 'closed') {
           setNegStage('closed');
+        } else if (mine.status === 'expired') {
+          setNegStage('expired');
+        } else {
+          setNegStage('pending');
         }
       } catch {
         // ignore poll errors
@@ -531,7 +560,7 @@ export default function PurchaseFlow({
       stopped = true;
       clearInterval(interval);
     };
-  }, [contact.email, negEmail, negotiation?.id]);
+  }, [contact.email, negEmail, negotiation?.id, couponCode]);
 
   // Server-priced preview (authoritative breakdown + coupon recalculation)
   useEffect(() => {
@@ -552,7 +581,6 @@ export default function PurchaseFlow({
               domain_id: selection.domain_id,
               hosting_id: selection.hosting_id,
               custom_data: selection.custom_data,
-              negotiation_id: negStage === 'accepted' ? negotiation?.id ?? null : null,
             }],
             coupon_code: couponCode || undefined,
             email: contact.email || undefined,
@@ -588,22 +616,7 @@ export default function PurchaseFlow({
     couponCode,
     contact.email,
     previewNonce,
-    negStage,
-    negotiation?.id,
   ]);
-
-  // Unit price for the current selection (package, ad duration, or base/tier price).
-  const currentUnitPrice = useMemo(() => {
-    if (isAdvertising) return selectedAdDuration ? Number(selectedAdDuration.price) || 0 : 0;
-    if (selectedPackage) return Number(selectedPackage.price) || 0;
-    if (priceTiers.length) {
-      const tier = priceTiers.find(
-        (t) => effectiveQuantity >= Number(t.min) && (t.max === null || t.max === undefined || effectiveQuantity <= Number(t.max))
-      );
-      if (tier) return Number(tier.price) || 0;
-    }
-    return Number(listing.discounted_price ?? listing.normal_price) || 0;
-  }, [isAdvertising, selectedAdDuration, selectedPackage, priceTiers, effectiveQuantity, listing.discounted_price, listing.normal_price]);
 
   // Local fallback estimate for immediate feedback before server preview arrives
   const localEstimate = useMemo(() => {
@@ -668,6 +681,26 @@ export default function PurchaseFlow({
     setPreviewNonce((n) => n + 1);
   };
 
+  const applyNegCoupon = () => {
+    if (!negCouponCode) return;
+    setCouponInput(negCouponCode);
+    setCouponCode(negCouponCode);
+    setPreviewNonce((n) => n + 1);
+    setInfo(null);
+    setError(null);
+  };
+
+  const copyNegCoupon = async () => {
+    if (!negCouponCode) return;
+    try {
+      await navigator.clipboard.writeText(negCouponCode);
+      setNegCopied(true);
+      setTimeout(() => setNegCopied(false), 1500);
+    } catch {
+      // Clipboard may be unavailable; the code stays visible.
+    }
+  };
+
   const goNext = () => {
     setError(null);
     if (isAdvertising) {
@@ -679,11 +712,6 @@ export default function PurchaseFlow({
         setError('Choose an ad type and duration to continue.');
         return;
       }
-    }
-    // Negotiation must be accepted before proceeding when enabled
-    if (listing.negotiation_enabled && negStage !== 'accepted') {
-      setError('Please propose a price and wait for admin approval before continuing. WhatsApp 09154681851 to follow up.');
-      return;
     }
     if (isConfigurable) {
       if (step === 1 && !selectedPackage && !listing.normal_price) {
@@ -715,10 +743,6 @@ export default function PurchaseFlow({
     if (!inStock) { setError('This item is currently out of stock.'); return; }
     if (isAdvertising && (!selectedAdType || !selectedAdDuration)) {
       setError('Choose an ad type and duration before paying.');
-      return;
-    }
-    if (listing.negotiation_enabled && negStage !== 'accepted') {
-      setError('Negotiation must be accepted before payment. Propose a price and wait for admin approval. WhatsApp 09154681851 to follow up.');
       return;
     }
     const customerErr = validateCustomer();
@@ -1073,22 +1097,30 @@ export default function PurchaseFlow({
                 })}
               </div>
             )}
-            {/* Negotiation step (when enabled) */}
+            {/* Optional price proposal (when enabled) */}
             {listing.negotiation_enabled && (
-              <div className="space-y-3">
-                <div className="rounded-xl bg-card ring-1 ring-line p-5 space-y-3">
-                  <h4 className="font-display font-bold text-lg">Negotiate Price</h4>
-                  <p className="text-sm text-muted">
-                    Current price: <span className="font-semibold text-ink">{formatMoney(currentUnitPrice)}</span>
-                    {effectiveQuantity > 1 ? ` × ${effectiveQuantity} = ${formatMoney(currentUnitPrice * effectiveQuantity)}` : ''}. Propose your price and message the admin.
-                  </p>
+              <div className="rounded-xl bg-card ring-1 ring-line p-5 space-y-3">
+                <h4 className="font-display font-bold text-lg">
+                  Negotiate price <span className="text-sm font-semibold text-muted">(optional)</span>
+                </h4>
+                <p className="text-sm text-muted">
+                  Current price: <span className="font-semibold text-ink">{formatMoney(currentUnitPrice)}</span>
+                  {effectiveQuantity > 1 ? ` × ${effectiveQuantity} = ${formatMoney(currentUnitPrice * effectiveQuantity)}` : ''}.
+                  You can skip this and pay the listed price, or send a proposal. If the admin approves a discount, they create a coupon code for you that is applied automatically at checkout.
+                </p>
 
-                  {negStage === 'idle' && (
-                    <>
+                {negCouponCode && negStage !== 'coupon' && (
+                  <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                    Coupon {negCouponCode} from your earlier proposal is {couponCode === negCouponCode ? 'applied' : 'available'} at checkout.
+                  </p>
+                )}
+
+                {negStage === 'idle' && (
+                  <>
                     <form onSubmit={proposeNegotiation} className="space-y-3">
                       <div className="grid sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-bold uppercase tracking-wide text-muted mb-1">Your proposed price (₦)</label>
+                          <label className="block text-xs font-bold uppercase tracking-wide text-muted mb-1">Your proposed price per unit (₦)</label>
                           <input
                             type="number"
                             min="0"
@@ -1105,7 +1137,7 @@ export default function PurchaseFlow({
                             disabled={negLoading}
                             className="rounded-xl px-5 py-2.5 text-sm font-bold bg-gradient-cta text-white disabled:opacity-50 hover:opacity-90"
                           >
-                            {negLoading ? 'Sending…' : 'Propose Price'}
+                            {negLoading ? 'Sending…' : 'Send proposal'}
                           </button>
                         </div>
                       </div>
@@ -1152,22 +1184,32 @@ export default function PurchaseFlow({
                         </div>
                       </div>
                     </form>
-                    {negError && <p className="mt-2 text-xs text-red-600">{negError}</p>}
-                    </>
-                  )}
+                    {negError && <p className="text-xs text-red-600">{negError}</p>}
+                    <p className="text-xs text-muted">
+                      Prefer to talk first? WhatsApp admin at{' '}
+                      <a href="https://wa.me/2349154681851" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent underline">09154681851</a>.
+                    </p>
+                  </>
+                )}
 
-                  {negStage === 'pending' && (
-                    <>
-                      <div className="flex items-center gap-3 text-sm">
-                        <span className="bg-accent/10 text-accent rounded-full px-3 py-1 text-xs font-bold animate-pulse">⏳ Pending</span>
-                        <span className="text-muted">Your price proposal of <span className="font-semibold">{formatMoney(negotiation?.proposed_price ?? negProposedPrice)}</span> is with the admin.</span>
-                      </div>
-                      <p className="text-xs text-muted mt-2">
-                        We'll update this automatically once the admin responds. To fast-track approval, message us on WhatsApp.
-                      </p>
+                {negStage === 'pending' && (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                      <span className="rounded-full bg-accent/10 px-3 py-1 text-xs font-bold text-accent animate-pulse">Proposal sent</span>
+                      <span className="text-muted">
+                        Proposed price: <span className="font-semibold">{formatMoney(negotiation?.proposed_price ?? negProposedPrice)}</span>
+                        {Number(negotiation?.proposed_quantity ?? effectiveQuantity) > 1
+                          ? ` × ${Number(negotiation?.proposed_quantity ?? effectiveQuantity)}`
+                          : ''}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted">
+                      The admin will review your proposal. If they create a coupon for you, it will appear here and apply automatically at checkout. You can continue and pay the listed price right now if you don't want to wait.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
                       <a
                         href={`https://wa.me/2349154681851?text=${encodeURIComponent(
-                          `Hello, I proposed ${formatMoney(negotiation?.proposed_price ?? negProposedPrice)} for "${listing.title}" (${negEmail || contact.email}). Please review my negotiation.`
+                          `Hello, I proposed ${formatMoney(negotiation?.proposed_price ?? negProposedPrice)} for "${listing.title}" (${negEmail || contact.email}). Please review my proposal.`
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -1175,41 +1217,6 @@ export default function PurchaseFlow({
                       >
                         WhatsApp 09154681851
                       </a>
-                    </>
-                  )}
-
-                  {negStage === 'accepted' && (
-                    <>
-                      <div className="flex items-center gap-3 text-sm">
-                        <span className="bg-emerald-100 text-emerald-800 rounded-full px-3 py-1 text-xs font-bold">✅ Accepted</span>
-                        <span className="text-muted">Admin accepted your price of <span className="font-semibold">{formatMoney(negotiation?.proposed_price ?? negProposedPrice)}</span>.</span>
-                      </div>
-                      <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
-                        <p className="font-semibold">Agreed price: {formatMoney(negotiation?.proposed_price ?? negProposedPrice)}</p>
-                        <p className="text-xs mt-1">
-                          Before paying, message us on WhatsApp at <span className="font-semibold">09154681851</span> to confirm your order and payment details.
-                        </p>
-                      </div>
-                      <a
-                        href={`https://wa.me/2349154681851?text=${encodeURIComponent(
-                          `Hello, my price of ${formatMoney(negotiation?.proposed_price ?? negProposedPrice)} for "${listing.title}" was accepted. I'm ready to make payment.`
-                        )}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold bg-[#25D366] text-white hover:opacity-90"
-                      >
-                        Chat on WhatsApp before payment
-                      </a>
-                      <p className="text-xs text-muted">You can now continue to checkout at your agreed price.</p>
-                    </>
-                  )}
-
-                  {negStage === 'declined' && (
-                    <>
-                      <div className="flex items-center gap-3 text-sm">
-                        <span className="bg-red-100 text-red-700 rounded-full px-3 py-1 text-xs font-bold">❌ Declined</span>
-                        <span className="text-muted">The admin declined your price proposal.</span>
-                      </div>
                       <button
                         type="button"
                         onClick={() => {
@@ -1217,28 +1224,86 @@ export default function PurchaseFlow({
                           setNegStage('idle');
                           setNegError(null);
                         }}
-                        className="mt-3 rounded-xl px-5 py-2 text-sm font-bold ring-1 ring-line hover:bg-paper"
+                        className="rounded-xl px-4 py-2 text-xs font-bold ring-1 ring-line hover:bg-paper"
                       >
-                        Propose Again
+                        Start a new proposal
                       </button>
-                      <p className="text-xs text-muted mt-2">
-                        Or WhatsApp admin at <a href="https://wa.me/2349154681851" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent underline">09154681851</a> to discuss.
-                      </p>
-                    </>
-                  )}
+                    </div>
+                  </>
+                )}
 
-                  {negStage === 'closed' && (
-                    <>
-                      <div className="flex items-center gap-3 text-sm">
-                        <span className="bg-gray-100 text-gray-700 rounded-full px-3 py-1 text-xs font-bold">🔒 Closed</span>
-                        <span className="text-muted">Negotiation for this item is closed by the admin.</span>
+                {negStage === 'coupon' && negCouponCode && (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                      <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Coupon created</span>
+                      <span className="text-muted">The admin created a coupon for your proposal.</span>
+                    </div>
+                    <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-base font-bold">{negCouponCode}</span>
+                        <button
+                          type="button"
+                          onClick={() => void copyNegCoupon()}
+                          className="rounded-lg bg-card px-3 py-1.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200"
+                        >
+                          {negCopied ? 'Copied ✓' : 'Copy code'}
+                        </button>
                       </div>
-                      <p className="text-xs text-muted mt-2">
-                        WhatsApp admin at <a href="https://wa.me/2349154681851" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent underline">09154681851</a> to reopen or propose a new price.
-                      </p>
-                    </>
-                  )}
-                </div>
+                      {couponCode === negCouponCode ? (
+                        <p className="mt-1 text-xs">Applied automatically at checkout — the discount is shown in your price breakdown.</p>
+                      ) : (
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                          <span>Apply it to your checkout:</span>
+                          <button
+                            type="button"
+                            onClick={applyNegCoupon}
+                            className="rounded-lg bg-emerald-700 px-2.5 py-1 font-bold text-white"
+                          >
+                            Apply {negCouponCode}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted">
+                      You can continue to checkout now, or WhatsApp admin at{' '}
+                      <a href="https://wa.me/2349154681851" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent underline">09154681851</a> if you have questions.
+                    </p>
+                  </>
+                )}
+
+                {(negStage === 'closed' || negStage === 'expired') && (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                      <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-gray-700">
+                        {negStage === 'closed' ? 'Dismissed' : 'Expired'}
+                      </span>
+                      <span className="text-muted">
+                        {negStage === 'closed' ? 'The admin dismissed this proposal.' : 'This proposal expired.'} You can still check out at the listed price.
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNegotiation(null);
+                          setNegStage('idle');
+                          setNegError(null);
+                        }}
+                        className="rounded-xl px-4 py-2 text-xs font-bold ring-1 ring-line hover:bg-paper"
+                      >
+                        Propose another price
+                      </button>
+                      <a
+                        href="https://wa.me/2349154681851"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-xl px-4 py-2 text-xs font-bold bg-[#25D366] text-white hover:opacity-90"
+                      >
+                        WhatsApp 09154681851
+                      </a>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -1486,6 +1551,80 @@ export default function PurchaseFlow({
                 {previewLoading && <p className="text-[11px] text-muted">Rechecking price…</p>}
               </div>
             </div>
+
+            {listing.negotiation_enabled && (
+              <div className="rounded-xl bg-paper p-3.5 text-xs ring-1 ring-line space-y-2">
+                <p className="font-display text-sm font-bold">Price negotiation</p>
+                {negCouponCode ? (
+                  <>
+                    <p className="font-semibold text-emerald-700">
+                      ✓ Coupon {negCouponCode} from your price proposal
+                    </p>
+                    {couponCode === negCouponCode ? (
+                      <p className="text-muted">
+                        Applied below — you save {formatMoney(displayDiscount)}.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-muted">
+                          {couponCode ? `You currently have ${couponCode} applied.` : 'This coupon is ready to use.'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={applyNegCoupon}
+                          className="rounded-lg bg-emerald-700 px-3 py-1.5 font-bold text-white hover:opacity-90"
+                        >
+                          Apply {negCouponCode}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : negStage === 'pending' ? (
+                  <>
+                    <p className="text-muted">
+                      Your proposal is with the admin. If they create a coupon for you, it will appear here and apply automatically. You can pay the listed price right now if you don&apos;t want to wait.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={`https://wa.me/2349154681851?text=${encodeURIComponent(
+                          `Hello, I proposed ${formatMoney(negotiation?.proposed_price ?? negProposedPrice)} for "${listing.title}" (${negEmail || contact.email}). Please review my proposal.`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg bg-[#25D366] px-3 py-1.5 font-bold text-white hover:opacity-90"
+                      >
+                        WhatsApp 09154681851
+                      </a>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-muted">
+                      Negotiation is optional. You can pay the listed price now, or propose a price before paying.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setStep(1)}
+                        className="rounded-lg bg-card px-3 py-1.5 font-bold ring-1 ring-line hover:ring-accent/40"
+                      >
+                        ← Propose a price
+                      </button>
+                      <a
+                        href={`https://wa.me/2349154681851?text=${encodeURIComponent(
+                          `Hello, I want to negotiate the price of "${listing.title}" before paying.`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg bg-[#25D366] px-3 py-1.5 font-bold text-white hover:opacity-90"
+                      >
+                        WhatsApp 09154681851
+                      </a>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
             {error && (
               <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700 ring-1 ring-red-200">{error}</p>

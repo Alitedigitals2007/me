@@ -128,13 +128,16 @@ CREATE TABLE IF NOT EXISTS marketplace_negotiations (
   customer_name TEXT,
   customer_phone TEXT,
   proposed_price NUMERIC(12,2) NOT NULL,
+  base_unit_price NUMERIC(12,2),
   proposed_quantity INT NOT NULL DEFAULT 1,
   package_id TEXT,
   ad_type_id TEXT,
   ad_days INT,
   customer_message TEXT,
   admin_response TEXT,
-  status TEXT NOT NULL DEFAULT 'pending', -- pending, accepted, declined, closed, expired
+  status TEXT NOT NULL DEFAULT 'pending', -- pending, coupon_created, closed, expired
+  coupon_id INT,
+  coupon_code TEXT,
   admin_closed BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   responded_at TIMESTAMPTZ,
@@ -145,6 +148,9 @@ CREATE INDEX IF NOT EXISTS marketplace_negotiations_listing_idx ON marketplace_n
 ALTER TABLE marketplace_negotiations ADD COLUMN IF NOT EXISTS package_id TEXT;
 ALTER TABLE marketplace_negotiations ADD COLUMN IF NOT EXISTS ad_type_id TEXT;
 ALTER TABLE marketplace_negotiations ADD COLUMN IF NOT EXISTS ad_days INT;
+ALTER TABLE marketplace_negotiations ADD COLUMN IF NOT EXISTS base_unit_price NUMERIC(12,2);
+ALTER TABLE marketplace_negotiations ADD COLUMN IF NOT EXISTS coupon_id INT;
+ALTER TABLE marketplace_negotiations ADD COLUMN IF NOT EXISTS coupon_code TEXT;
 CREATE INDEX IF NOT EXISTS marketplace_negotiations_customer_idx ON marketplace_negotiations (customer_email);
 CREATE INDEX IF NOT EXISTS marketplace_negotiations_status_idx ON marketplace_negotiations (status);
 ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2);

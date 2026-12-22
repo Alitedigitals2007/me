@@ -13,7 +13,8 @@ export const dynamic = 'force-dynamic';
 async function getNegotiations() {
   await ensureMarketplaceSchema();
   const { rows } = await getPool().query(`
-    SELECT n.*, l.title as listing_title
+    SELECT n.*, l.title as listing_title,
+           COALESCE(l.discounted_price, l.normal_price) as listing_price
     FROM marketplace_negotiations n
     LEFT JOIN marketplace_listings l ON l.id = n.listing_id
     ORDER BY n.created_at DESC
@@ -29,11 +30,12 @@ export default async function NegotiationsPage() {
   const negotiations = await getNegotiations();
 
   const statusLabels: Record<string, { label: string; color: string }> = {
-    pending: { label: 'Pending', color: 'bg-amber-100 text-amber-800' },
-    accepted: { label: 'Accepted', color: 'bg-emerald-100 text-emerald-800' },
-    declined: { label: 'Declined', color: 'bg-red-100 text-red-800' },
-    closed: { label: 'Closed', color: 'bg-gray-100 text-gray-700' },
+    pending: { label: 'New proposal', color: 'bg-amber-100 text-amber-800' },
+    coupon_created: { label: 'Coupon created', color: 'bg-emerald-100 text-emerald-800' },
+    closed: { label: 'Dismissed', color: 'bg-gray-100 text-gray-700' },
     expired: { label: 'Expired', color: 'bg-orange-100 text-orange-800' },
+    accepted: { label: 'Accepted (legacy)', color: 'bg-emerald-100 text-emerald-800' },
+    declined: { label: 'Declined (legacy)', color: 'bg-red-100 text-red-800' },
   };
 
   return (
@@ -42,7 +44,9 @@ export default async function NegotiationsPage() {
         <div>
           <p className="text-xs font-black uppercase tracking-[0.25em] text-accent">Negotiations</p>
           <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight">Price Negotiations</h1>
-          <p className="mt-2 text-sm text-muted">Manage customer price proposals. Accept, decline, or close negotiations.</p>
+          <p className="mt-2 text-sm text-muted">
+            Review customer price proposals and create a coupon code for the buyer to apply at checkout. Buyers can always pay the listed price without waiting.
+          </p>
         </div>
         <Link href="/admin/marketplace" className="text-sm font-bold text-accent hover:underline">← Back to Marketplace</Link>
       </div>
@@ -50,7 +54,7 @@ export default async function NegotiationsPage() {
       {negotiations.length === 0 && (
         <div className="rounded-3xl bg-card p-12 text-center ring-1 ring-line shadow-card">
           <h3 className="font-display font-bold text-lg mb-2">No negotiations yet</h3>
-          <p className="text-muted text-sm">Customers will propose prices here when they negotiate on enabled listings.</p>
+          <p className="text-muted text-sm">Customers can propose a price here when they want a discount on an enabled listing.</p>
         </div>
       )}
 
@@ -72,7 +76,7 @@ export default async function NegotiationsPage() {
               <tbody className="divide-y divide-line">
                 {negotiations.map((n: any) => {
                   const status = statusLabels[n.status] ?? { label: n.status, color: 'bg-gray-100 text-gray-700' };
-                  const canRespond = n.status === 'pending' && !n.admin_closed;
+                  const basePrice = Number(n.base_unit_price ?? n.listing_price ?? 0);
                   return (
                     <tr key={n.id} className="hover:bg-paper/50 transition-colors">
                       <td className="px-5 py-4">
@@ -93,6 +97,9 @@ export default async function NegotiationsPage() {
                       <td className="px-5 py-4">
                         <div className="font-display font-bold text-accent">{formatMoney(Number(n.proposed_price || 0))}</div>
                         <div className="text-xs text-muted">Qty {n.proposed_quantity}</div>
+                        {basePrice > 0 && (
+                          <div className="text-xs text-muted">Listed: {formatMoney(basePrice)}</div>
+                        )}
                       </td>
                       <td className="px-5 py-4">
                         <div className="text-muted text-sm max-w-xs truncate">{n.customer_message || '—'}</div>
@@ -109,11 +116,16 @@ export default async function NegotiationsPage() {
                         {new Date(n.created_at).toLocaleDateString()}
                       </td>
                       <td className="px-5 py-4 text-right">
-                        {canRespond ? (
-                          <NegotiationActions id={String(n.id)} status={String(n.status)} />
-                        ) : (
-                          <span className="text-xs text-muted">{n.admin_closed ? 'Closed by admin' : `Resolved: ${n.status}`}</span>
-                        )}
+                        <NegotiationActions
+                          id={String(n.id)}
+                          status={String(n.status)}
+                          couponCode={n.coupon_code ? String(n.coupon_code) : null}
+                          basePrice={basePrice}
+                          proposedPrice={Number(n.proposed_price || 0)}
+                          proposedQuantity={Number(n.proposed_quantity || 1)}
+                          customerPhone={n.customer_phone ? String(n.customer_phone) : null}
+                          listingTitle={n.listing_title ? String(n.listing_title) : null}
+                        />
                       </td>
                     </tr>
                   );
@@ -127,12 +139,13 @@ export default async function NegotiationsPage() {
       <div className="mt-6 rounded-2xl bg-card p-6 ring-1 ring-line shadow-card">
         <h3 className="font-display font-bold text-lg mb-3">How Negotiation Works</h3>
         <ul className="space-y-2 text-sm text-muted">
-          <li>Enable &quot;Allow Negotiation&quot; on a listing in the marketplace editor.</li>
-          <li>Customers see a &quot;Negotiate Price&quot; section in the purchase flow.</li>
-          <li>They propose a price and message; it appears here as pending.</li>
-          <li>Accept, decline, or close the negotiation from this page.</li>
-          <li>Accepted negotiations let the customer pay at the agreed price (matched by email, package, ad type/duration, and quantity).</li>
-          <li>Checkout is blocked until negotiation is accepted (for negotiation-enabled items). Customers are directed to WhatsApp 09154681851 before payment.</li>
+          <li>Enable &quot;Allow price negotiation&quot; on a listing in the marketplace editor.</li>
+          <li>Customers see an optional &quot;Negotiate Price&quot; section in the purchase flow and can always skip it to pay the listed price.</li>
+          <li>They submit a proposed price and message; it appears here as a new proposal.</li>
+          <li>Create a coupon from the proposal — it is fixed ₦ off that listing, single use, and valid for the days you choose.</li>
+          <li>When the buyer checks their proposal before payment, the coupon is applied automatically at checkout. You can also send them the code directly.</li>
+          <li>Dismiss a proposal if you do not want to offer a discount. Proposals never change checkout prices without a coupon.</li>
+          <li>Customers can reach WhatsApp 09154681851 from the negotiation section before payment.</li>
         </ul>
       </div>
     </div>

@@ -586,12 +586,12 @@ export default function ProductSetupWizard({
               </label>
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={negotiationEnabled} onChange={(e) => setNegotiationEnabled(e.target.checked)} className="accent-accent" />
-                Allow price negotiation before payment
+                Let buyers propose a price (optional — admin may create a coupon)
               </label>
             </div>
             {negotiationEnabled && (
               <p className="text-[11px] text-muted">
-                Buyers must propose a price and get admin approval (follow-up on WhatsApp 09154681851) before they can pay.
+                Buyers can send a price proposal and follow up on WhatsApp 09154681851. Proposals never change checkout price on their own — create a coupon from the proposal under Negotiations if you want to offer a discount.
               </p>
             )}
             {listingType === 'configurable_package' && (

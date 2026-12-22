@@ -472,10 +472,8 @@ export async function addToCart(
     items = [...(cart.items as CartItem[])];
     items[existingIndex] = { ...items[existingIndex], quantity: items[existingIndex].quantity + qty };
   } else {
-    // Use negotiated price if an accepted negotiation exists for this cart
-    const effectivePrice = (cart.negotiation_status === 'accepted' && cart.negotiated_price != null)
-      ? Number(cart.negotiated_price)
-      : computeUnitPrice(listing, qty);
+    // Negotiation proposals never change the cart price; discounts come only
+    // from coupon codes.
     items = [
       ...(cart.items as CartItem[]),
       {
@@ -483,7 +481,7 @@ export async function addToCart(
         quantity: qty,
         addons: mergedAddons,
         custom_data: safeCustomData,
-        unit_price: effectivePrice,
+        unit_price: computeUnitPrice(listing, qty),
         listing_title: listing.title,
         listing_image: listing.images[0] ?? '',
         listing_slug: listing.slug,

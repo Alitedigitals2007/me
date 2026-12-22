@@ -1043,11 +1043,11 @@ function ListingEditor({
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} className="accent-accent" /> Featured</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={offer} onChange={(e) => setOffer(e.target.checked)} className="accent-accent" /> Offer</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showOnRateCard} onChange={(e) => setShowOnRateCard(e.target.checked)} className="accent-accent" /> Show on rate card</label>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={negotiationEnabled} onChange={(e) => setNegotiationEnabled(e.target.checked)} className="accent-accent" /> Allow price negotiation before payment</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={negotiationEnabled} onChange={(e) => setNegotiationEnabled(e.target.checked)} className="accent-accent" /> Let buyers propose a price (optional — admin may create a coupon)</label>
             </div>
             {negotiationEnabled && (
               <p className="text-[11px] text-muted">
-                Buyers must propose a price and get admin approval (follow-up on WhatsApp 09154681851) before they can pay.
+                Buyers can send a price proposal and follow up on WhatsApp 09154681851. Proposals never change checkout price on their own — create a coupon from the proposal under Negotiations if you want to offer a discount.
               </p>
             )}
             <div className="grid grid-cols-2 gap-2">

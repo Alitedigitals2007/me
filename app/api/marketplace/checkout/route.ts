@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createOrderFromCart, getCart, getCartById, completeMarketplaceOrderPayment } from '@/lib/marketplace';
+import { createOrderFromCart, getCart, completeMarketplaceOrderPayment } from '@/lib/marketplace';
 import { initializePayment, hasPaystackSecret } from '@/lib/paystack';
 import { getAffiliate } from '@/lib/affiliate-session';
 import { rateLimit, clientIp } from '@/lib/rate-limit';
@@ -30,27 +30,6 @@ export async function POST(request: NextRequest) {
 
     if (!cartId || !customer?.email) {
       return NextResponse.json({ error: 'cartId and customer.email required' }, { status: 400 });
-    }
-
-    // Negotiation enforcement: if cart has a pending negotiation or listing requires negotiation,
-    // checkout must wait until negotiation is accepted
-    const cart = await getCartById(cartId);
-    if (cart) {
-      const needsNegotiation = cart.items.some((item: { negotiation_enabled?: boolean }) => item.negotiation_enabled);
-      if (needsNegotiation && cart.negotiation_status !== 'accepted') {
-        return NextResponse.json({
-          error: 'This item requires admin negotiation before checkout. Please negotiate first.',
-          negotiation_required: true,
-          negotiation_status: cart.negotiation_status,
-        }, { status: 403 });
-      }
-      if (cart.negotiation_status === 'declined' || cart.negotiation_status === 'closed') {
-        return NextResponse.json({
-          error: 'Negotiation for this item was declined or closed. Please contact admin.',
-          negotiation_required: true,
-          negotiation_status: cart.negotiation_status,
-        }, { status: 403 });
-      }
     }
 
     const email = String(customer.email).trim().toLowerCase();

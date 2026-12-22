@@ -317,13 +317,16 @@ export interface MarketplaceNegotiation {
   customer_name?: string | null;
   customer_phone?: string | null;
   proposed_price: number;
+  base_unit_price?: number | null;
   proposed_quantity: number;
   package_id?: string | null;
   ad_type_id?: string | null;
   ad_days?: number | null;
   customer_message?: string | null;
   admin_response?: string | null;
-  status: 'pending' | 'accepted' | 'declined' | 'closed' | 'expired';
+  status: 'pending' | 'coupon_created' | 'accepted' | 'declined' | 'closed' | 'expired';
+  coupon_id?: number | null;
+  coupon_code?: string | null;
   admin_closed: boolean;
   created_at: string;
   responded_at?: string | null;
