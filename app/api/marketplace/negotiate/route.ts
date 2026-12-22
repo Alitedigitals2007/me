@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
   try {
     await ensureMarketplaceSchema();
     const body = await request.json();
-    const { listingId, customerEmail, customerName, customerPhone, proposedPrice, proposedQuantity, customerMessage, action, negotiationId, adminResponse } = body;
+    const { listingId, customerEmail, customerName, customerPhone, proposedPrice, proposedQuantity, customerMessage, action, negotiationId, adminResponse, package_id } = body;
 
     if (action === 'respond' && negotiationId && adminResponse) {
       // Admin responding to a negotiation
@@ -60,26 +60,18 @@ export async function POST(request: NextRequest) {
     }
 
     const price = Number(proposedPrice);
-    const qty = Number(proposedQuantity) || 1;
+    if (!Number.isFinite(price) || price < 0) {
+      return NextResponse.json({ error: 'Enter a valid proposed price' }, { status: 400 });
+    }
+    const qty = Math.max(1, Math.floor(Number(proposedQuantity) || 1));
 
     const { rows } = await getPool().query(
       `INSERT INTO marketplace_negotiations
-        (listing_id, customer_email, customer_name, customer_phone, proposed_price, proposed_quantity, customer_message)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+        (listing_id, customer_email, customer_name, customer_phone, proposed_price, proposed_quantity, customer_message, package_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [listingId, customerEmail, customerName ?? null, customerPhone ?? null, price, qty, customerMessage ?? null]
+      [listingId, customerEmail, customerName ?? null, customerPhone ?? null, price, qty, customerMessage ?? null, package_id ?? null]
     );
-
-    // Link cart to negotiation if provided
-    const cartId = body.cartId;
-    if (cartId) {
-      await getPool().query(
-        `UPDATE marketplace_carts
-         SET negotiation_status = 'pending', negotiation_id = $1
-         WHERE id = $2`,
-        [rows[0].id, cartId]
-      );
-    }
 
     return NextResponse.json({ ok: true, negotiation: rows[0] });
   } catch (error) {

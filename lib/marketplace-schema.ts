@@ -129,6 +129,7 @@ CREATE TABLE IF NOT EXISTS marketplace_negotiations (
   customer_phone TEXT,
   proposed_price NUMERIC(12,2) NOT NULL,
   proposed_quantity INT NOT NULL DEFAULT 1,
+  package_id TEXT,
   customer_message TEXT,
   admin_response TEXT,
   status TEXT NOT NULL DEFAULT 'pending', -- pending, accepted, declined, closed, expired
@@ -139,6 +140,7 @@ CREATE TABLE IF NOT EXISTS marketplace_negotiations (
 );
 
 CREATE INDEX IF NOT EXISTS marketplace_negotiations_listing_idx ON marketplace_negotiations (listing_id);
+ALTER TABLE marketplace_negotiations ADD COLUMN IF NOT EXISTS package_id TEXT;
 CREATE INDEX IF NOT EXISTS marketplace_negotiations_customer_idx ON marketplace_negotiations (customer_email);
 CREATE INDEX IF NOT EXISTS marketplace_negotiations_status_idx ON marketplace_negotiations (status);
 ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2);
@@ -220,6 +222,7 @@ CREATE INDEX IF NOT EXISTS marketplace_orders_status_idx ON marketplace_orders (
 ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS affiliate_id INT;
 ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS affiliate_code TEXT NOT NULL DEFAULT '';
 ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS commission_status TEXT NOT NULL DEFAULT 'none';
+ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS negotiation_id UUID;
 
 -- Order timeline events (for public tracker)
 CREATE TABLE IF NOT EXISTS marketplace_order_events (
@@ -301,10 +304,12 @@ CREATE TABLE IF NOT EXISTS marketplace_order_items (
   delivery_config JSONB NOT NULL DEFAULT '{}'::jsonb,
   custom_data JSONB NOT NULL DEFAULT '{}'::jsonb,
   features JSONB NOT NULL DEFAULT '[]'::jsonb,
+  negotiation_id UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS marketplace_order_items_order_idx ON marketplace_order_items (order_id);
+ALTER TABLE marketplace_order_items ADD COLUMN IF NOT EXISTS negotiation_id UUID;
 CREATE INDEX IF NOT EXISTS marketplace_order_items_listing_idx ON marketplace_order_items (listing_id);
 
 -- Every checkout question answer saved against its exact order line item

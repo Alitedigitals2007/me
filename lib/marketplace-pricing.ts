@@ -176,6 +176,7 @@ export interface CheckoutSelectionInput {
   domain_id?: number | null;
   hosting_id?: number | null;
   custom_data?: Record<string, unknown>;
+  negotiation_id?: string | null;
 }
 
 export interface PricedLine extends OrderItem {
@@ -193,6 +194,7 @@ export interface PricedOrder {
   coupon_preview: OrderCouponPreview | null;
   coupon_error?: string | null;
   coupon_redemption_id?: number | null;
+  negotiation_id?: string | null;
   total: number;
   commission_total: number;
 }
@@ -362,6 +364,7 @@ export async function priceCheckoutSelections(opts: {
   const settings = await getAffiliateSettings();
   const lines: PricedLine[] = [];
   const answers: AnswerRow[] = [];
+  let usedNegotiationId: string | null = null;
 
   for (const selection of selections) {
     const listing = await loadPricingListing(selection);
@@ -406,6 +409,76 @@ export async function priceCheckoutSelections(opts: {
     }
     if (listing.stock !== null && listing.stock !== undefined && quantity > Number(listing.stock)) {
       return { ok: false, error: `Only ${listing.stock} left in stock for "${listing.title}".` };
+    }
+
+    // ---- Negotiation enforcement & accepted price override ----
+    let usedNegotiation: {
+      id: string;
+      proposed_price: number;
+      proposed_quantity: number;
+      package_id?: string | null;
+      customer_email?: string | null;
+    } | null = null;
+    const negotiationIdRaw = typeof selection.negotiation_id === 'string' ? selection.negotiation_id.trim() : '';
+    if (listing.negotiation_enabled) {
+      if (!negotiationIdRaw) {
+        if (!opts.preview) {
+          return {
+            ok: false,
+            error: `Negotiation is required before payment for "${listing.title}". Propose a price and wait for admin approval (WhatsApp 09154681851) before paying.`,
+          };
+        }
+      } else {
+        const uuidOk = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(negotiationIdRaw);
+        if (!uuidOk) return { ok: false, error: 'Invalid negotiation reference. Please propose a price again.' };
+        const { rows: negRows } = await getPool().query(
+          `SELECT * FROM marketplace_negotiations WHERE id = $1 AND listing_id = $2 LIMIT 1`,
+          [negotiationIdRaw, listing.id]
+        );
+        const neg = negRows[0] as Record<string, unknown> | undefined;
+        if (!neg) return { ok: false, error: 'Your price negotiation could not be found. Please propose again.' };
+        if (neg.admin_closed) return { ok: false, error: 'This negotiation was closed by the admin. Please propose a new price.' };
+        if (neg.expires_at && new Date(String(neg.expires_at)).getTime() < Date.now()) {
+          return { ok: false, error: 'Your price negotiation has expired. Please propose a new price.' };
+        }
+        const status = String(neg.status || 'pending');
+        if (status !== 'accepted') {
+          return {
+            ok: false,
+            error: status === 'declined'
+              ? 'The admin declined your proposed price. You can propose a new price.'
+              : status === 'closed'
+                ? 'This negotiation was closed. Please propose a new price.'
+                : 'Your negotiation is still pending admin approval. Payment is available once the admin accepts.',
+          };
+        }
+        const custEmail = String(neg.customer_email || '').trim().toLowerCase();
+        if (opts.email && custEmail && opts.email.trim().toLowerCase() !== custEmail) {
+          return { ok: false, error: `This negotiation belongs to ${custEmail}. Pay with that email address to use the agreed price.` };
+        }
+        if (selectedPackage && neg.package_id && String(neg.package_id) !== selectedPackage.id) {
+          return { ok: false, error: 'This negotiation was for a different package. Please negotiate for the selected package.' };
+        }
+        if (!selectedPackage && neg.package_id) {
+          return { ok: false, error: 'This negotiation was for a package. Select that package to continue.' };
+        }
+        const negQty = Math.max(1, Math.floor(Number(neg.proposed_quantity) || 1));
+        if (quantity !== negQty) {
+          return { ok: false, error: `Your accepted negotiation is for quantity ${negQty}. Set quantity to ${negQty} or negotiate again.` };
+        }
+        const negPrice = Number(neg.proposed_price);
+        if (!Number.isFinite(negPrice) || negPrice < 0) {
+          return { ok: false, error: 'The negotiated price is invalid. Please negotiate again.' };
+        }
+        usedNegotiation = {
+          id: String(neg.id),
+          proposed_price: roundMoney(negPrice),
+          proposed_quantity: negQty,
+          package_id: neg.package_id ? String(neg.package_id) : null,
+          customer_email: custEmail || null,
+        };
+        usedNegotiationId = usedNegotiationId ?? usedNegotiation.id;
+      }
     }
 
     const answersForListing = opts.preview ? {} : validateListingAnswers(listing, selection.custom_data ?? {});
@@ -463,11 +536,14 @@ export async function priceCheckoutSelections(opts: {
     let baseLineKey = '';
     let baseUnitPrice = 0;
     if (selectedPackage) {
-      baseUnitPrice = roundMoney(Number(selectedPackage.price) || 0);
+      baseUnitPrice = usedNegotiation
+        ? roundMoney(usedNegotiation.proposed_price)
+        : roundMoney(Number(selectedPackage.price) || 0);
       baseLineKey = lineKeyFor(listing.id, 'package', selectedPackage.id, lines.length);
       lines.push({
         line_key: baseLineKey,
-          category_ids: categoryIds,
+        category_ids: categoryIds,
+        negotiation_id: usedNegotiation?.id ?? null,
         listing_id: listing.id,
         listing_title: listing.title,
         listing_slug: listing.slug,
@@ -495,12 +571,15 @@ export async function priceCheckoutSelections(opts: {
         delivery_covered: true,
       });
     } else {
-      baseUnitPrice = computeUnitPrice(listing, quantity);
+      baseUnitPrice = usedNegotiation
+        ? roundMoney(usedNegotiation.proposed_price)
+        : computeUnitPrice(listing, quantity);
       baseLineKey = lineKeyFor(listing.id, 'item', null, lines.length);
       const total = roundMoney(baseUnitPrice * quantity);
       lines.push({
         line_key: baseLineKey,
-          category_ids: categoryIds,
+        category_ids: categoryIds,
+        negotiation_id: usedNegotiation?.id ?? null,
         listing_id: listing.id,
         listing_title: listing.title,
         listing_slug: listing.slug,
@@ -567,6 +646,7 @@ export async function priceCheckoutSelections(opts: {
         lines.push({
           line_key: lineKey,
           category_ids: categoryIds,
+          negotiation_id: usedNegotiation?.id ?? null,
           listing_id: listing.id,
           listing_title: listing.title,
           listing_slug: listing.slug,
@@ -622,6 +702,7 @@ export async function priceCheckoutSelections(opts: {
         lines.push({
           line_key: lineKey,
           category_ids: categoryIds,
+          negotiation_id: usedNegotiation?.id ?? null,
           listing_id: listing.id,
           listing_title: listing.title,
           listing_slug: listing.slug,
@@ -675,6 +756,7 @@ export async function priceCheckoutSelections(opts: {
       lines.push({
         line_key: lineKey,
           category_ids: categoryIds,
+        negotiation_id: usedNegotiation?.id ?? null,
         listing_id: listing.id,
         listing_title: listing.title,
         listing_slug: listing.slug,
@@ -809,6 +891,7 @@ export async function priceCheckoutSelections(opts: {
     features: line.features ?? [],
     commission_eligible: line.commission_eligible !== false,
     delivery_covered: line.delivery_covered !== false,
+    negotiation_id: line.negotiation_id ?? null,
   }));
 
   return {
@@ -822,6 +905,7 @@ export async function priceCheckoutSelections(opts: {
       coupon_preview: couponPreview,
       coupon_error: couponError,
       coupon_redemption_id: couponRedemptionId,
+      negotiation_id: usedNegotiationId,
       total,
       commission_total: commissionTotal,
       answers,

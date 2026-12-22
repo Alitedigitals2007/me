@@ -323,6 +323,17 @@ export default function PurchaseFlow({
   const [previewNonce, setPreviewNonce] = useState(0);
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /* ── Negotiation state ── */
+  const [negStage, setNegStage] = useState<'idle' | 'proposing' | 'pending' | 'accepted' | 'declined' | 'closed'>('idle');
+  const [negProposedPrice, setNegProposedPrice] = useState(Number(listing.discounted_price ?? listing.normal_price) || 0);
+  const [negMessage, setNegMessage] = useState('');
+  const [negName, setNegName] = useState('');
+  const [negEmail, setNegEmail] = useState('');
+  const [negPhone, setNegPhone] = useState('');
+  const [negLoading, setNegLoading] = useState(false);
+  const [negotiation, setNegotiation] = useState<{ id: string; status: string; proposed_price: number; proposed_quantity: number; package_id?: string | null } | null>(null);
+  const [negError, setNegError] = useState<string | null>(null);
+
   const selectedPackage = packages.find((p) => p.id === selectedPackageId) ?? defaultPkg;
 
   const allowedAddons = useMemo(() => {
@@ -377,17 +388,27 @@ export default function PurchaseFlow({
       name: saved.name || '',
       phone: saved.phone || '',
     });
+    setNegEmail((prev) => prev || saved.email || '');
+    setNegName((prev) => prev || saved.name || '');
+    setNegPhone((prev) => prev || saved.phone || '');
     setReferralCode(readReferralCode() || '');
   }, []);
 
   const hasPackageChoice = packages.length > 0;
   const effectiveQuantity = hasPackageChoice || isConfigurable ? 1 : quantity;
-  const showQuantity = !hasPackageChoice && !isConfigurable && listingType !== 'course' && listingType !== 'digital_product';
-  const hasOptionStep = isConfigurable || packages.length > 0 || allAddons.length > 0 || showQuantity;
+  const showQuantity = !hasPackageChoice && !isConfigurable && listingType !== 'course';
+  const hasOptionStep = isConfigurable || packages.length > 0 || allAddons.length > 0 || showQuantity || !!listing.negotiation_enabled;
 
   useEffect(() => {
     if (!hasOptionStep && step === 1) setStep(isConfigurable ? 1 : 2);
   }, [hasOptionStep, isConfigurable, step]);
+
+  // Changing package or quantity invalidates any prior negotiation for this item.
+  useEffect(() => {
+    setNegotiation(null);
+    setNegStage('idle');
+    setNegError(null);
+  }, [effectiveQuantity, selectedPackageId]);
 
   const selection = useMemo<SelectionPayload>(() => ({
     listing_id: listing.id,
@@ -397,7 +418,90 @@ export default function PurchaseFlow({
     domain_id: isConfigurable ? domainId : null,
     hosting_id: isConfigurable ? hostingId : null,
     custom_data: answers,
-  }), [listing.id, effectiveQuantity, hasPackageChoice, selectedPackage, selectedAddons, isConfigurable, domainId, hostingId, answers]);
+    negotiation_id: negotiation?.id ?? null,
+  }), [listing.id, effectiveQuantity, hasPackageChoice, selectedPackage, selectedAddons, isConfigurable, domainId, hostingId, answers, negotiation?.id]);
+
+  /* ── Negotiation: propose price ── */
+  const proposeNegotiation = useCallback(async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNegError(null);
+    const email = (negEmail || contact.email).trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setNegError('Enter a valid email address so we can match your negotiation.');
+      return;
+    }
+    if (!Number.isFinite(Number(negProposedPrice)) || Number(negProposedPrice) < 0) {
+      setNegError('Enter a valid proposed price.');
+      return;
+    }
+    setNegLoading(true);
+    try {
+      const res = await fetch('/api/marketplace/negotiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          listingId: listing.id,
+          customerEmail: email,
+          customerName: negName || contact.name || undefined,
+          customerPhone: negPhone || contact.phone || undefined,
+          proposedPrice: Number(negProposedPrice),
+          proposedQuantity: isConfigurable ? 1 : effectiveQuantity,
+          customerMessage: negMessage || undefined,
+          package_id: selectedPackage?.id ?? null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to start negotiation');
+      setNegotiation(data.negotiation);
+      setNegStage('pending');
+      // Keep checkout contact in sync so the accepted negotiation matches the buyer.
+      setContact((c) => ({
+        email: c.email.trim() || email,
+        name: c.name.trim() || negName || c.name,
+        phone: c.phone.trim() || negPhone || c.phone,
+      }));
+    } catch (err) {
+      setNegError(err instanceof Error ? err.message : 'Negotiation failed');
+    } finally {
+      setNegLoading(false);
+    }
+  }, [listing.id, contact.email, contact.name, contact.phone, negEmail, negName, negPhone, negProposedPrice, negMessage, isConfigurable, effectiveQuantity, selectedPackage?.id]);
+
+  /* ── Poll for negotiation status updates ── */
+  useEffect(() => {
+    const negId = negotiation?.id;
+    const email = (negEmail || contact.email).trim().toLowerCase();
+    if (!negId || !email) return;
+    let stopped = false;
+    const check = async () => {
+      try {
+        const res = await fetch(
+          `/api/marketplace/negotiations?id=${encodeURIComponent(negId)}&email=${encodeURIComponent(email)}`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const mine = data.negotiations?.[0];
+        if (!mine || stopped) return;
+        setNegotiation(mine);
+        if (mine.status === 'accepted') {
+          setNegStage('accepted');
+        } else if (mine.status === 'declined') {
+          setNegStage('declined');
+        } else if (mine.status === 'closed') {
+          setNegStage('closed');
+        }
+      } catch {
+        // ignore poll errors
+      }
+    };
+    check();
+    const interval = setInterval(check, 5000);
+    return () => {
+      stopped = true;
+      clearInterval(interval);
+    };
+  }, [contact.email, negEmail, negotiation?.id]);
 
   // Server-priced preview (authoritative breakdown + coupon recalculation)
   useEffect(() => {
@@ -418,6 +522,7 @@ export default function PurchaseFlow({
               domain_id: selection.domain_id,
               hosting_id: selection.hosting_id,
               custom_data: {},
+              negotiation_id: negStage === 'accepted' ? negotiation?.id ?? null : null,
             }],
             coupon_code: couponCode || undefined,
             email: contact.email || undefined,
@@ -452,6 +557,8 @@ export default function PurchaseFlow({
     couponCode,
     contact.email,
     previewNonce,
+    negStage,
+    negotiation?.id,
   ]);
 
   // Local fallback estimate for immediate feedback before server preview arrives
@@ -527,6 +634,11 @@ export default function PurchaseFlow({
 
   const goNext = () => {
     setError(null);
+    // Negotiation must be accepted before proceeding when enabled
+    if (listing.negotiation_enabled && negStage !== 'accepted') {
+      setError('Please propose a price and wait for admin approval before continuing. WhatsApp 09154681851 to follow up.');
+      return;
+    }
     if (isConfigurable) {
       if (step === 1 && !selectedPackage && !listing.normal_price) {
         setError('Please choose a package to continue.');
@@ -555,6 +667,10 @@ export default function PurchaseFlow({
   const completePurchase = async () => {
     setError(null);
     if (!inStock) { setError('This item is currently out of stock.'); return; }
+    if (listing.negotiation_enabled && negStage !== 'accepted') {
+      setError('Negotiation must be accepted before payment. Propose a price and wait for admin approval. WhatsApp 09154681851 to follow up.');
+      return;
+    }
     const customerErr = validateCustomer();
     if (customerErr) { setError(customerErr); return; }
     if (previewError) { setError(previewError); return; }
@@ -837,6 +953,173 @@ export default function PurchaseFlow({
                     </label>
                   );
                 })}
+              </div>
+            )}
+            {/* Negotiation step (when enabled) */}
+            {listing.negotiation_enabled && (
+              <div className="space-y-3">
+                <div className="rounded-xl bg-card ring-1 ring-line p-5 space-y-3">
+                  <h4 className="font-display font-bold text-lg">Negotiate Price</h4>
+                  <p className="text-sm text-muted">
+                    Current price: <span className="font-semibold text-ink">{formatMoney(Number(listing.discounted_price ?? listing.normal_price) || 0)}</span>. Propose your price and message the admin.
+                  </p>
+
+                  {negStage === 'idle' && (
+                    <>
+                    <form onSubmit={proposeNegotiation} className="space-y-3">
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wide text-muted mb-1">Your proposed price (₦)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="100"
+                            value={negProposedPrice}
+                            onChange={(e) => setNegProposedPrice(Number(e.target.value) || 0)}
+                            required
+                            className="w-full rounded-xl bg-paper px-3 py-2 ring-1 ring-line outline-none focus:ring-2 focus:ring-accent/50"
+                          />
+                        </div>
+                        <div className="flex items-end">
+                          <button
+                            type="submit"
+                            disabled={negLoading}
+                            className="rounded-xl px-5 py-2.5 text-sm font-bold bg-gradient-cta text-white disabled:opacity-50 hover:opacity-90"
+                          >
+                            {negLoading ? 'Sending…' : 'Propose Price'}
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wide text-muted mb-1">Message to admin (optional)</label>
+                        <textarea
+                          value={negMessage}
+                          onChange={(e) => setNegMessage(e.target.value)}
+                          rows={2}
+                          placeholder="e.g. I need this for a school project, can you offer a discount?"
+                          className="w-full rounded-xl bg-paper px-3 py-2 ring-1 ring-line outline-none focus:ring-2 focus:ring-accent/50"
+                        />
+                      </div>
+                      <div className="grid sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wide text-muted mb-1">Your name</label>
+                          <input
+                            value={negName}
+                            onChange={(e) => setNegName(e.target.value)}
+                            placeholder="Your name"
+                            className="w-full rounded-xl bg-paper px-3 py-2 ring-1 ring-line outline-none focus:ring-2 focus:ring-accent/50"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wide text-muted mb-1">Email *</label>
+                          <input
+                            type="email"
+                            required
+                            value={negEmail}
+                            onChange={(e) => setNegEmail(e.target.value)}
+                            placeholder="you@email.com"
+                            className="w-full rounded-xl bg-paper px-3 py-2 ring-1 ring-line outline-none focus:ring-2 focus:ring-accent/50"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wide text-muted mb-1">Phone / WhatsApp</label>
+                          <input
+                            type="tel"
+                            value={negPhone}
+                            onChange={(e) => setNegPhone(e.target.value)}
+                            placeholder="Your phone number"
+                            className="w-full rounded-xl bg-paper px-3 py-2 ring-1 ring-line outline-none focus:ring-2 focus:ring-accent/50"
+                          />
+                        </div>
+                      </div>
+                    </form>
+                    {negError && <p className="mt-2 text-xs text-red-600">{negError}</p>}
+                    </>
+                  )}
+
+                  {negStage === 'pending' && (
+                    <>
+                      <div className="flex items-center gap-3 text-sm">
+                        <span className="bg-accent/10 text-accent rounded-full px-3 py-1 text-xs font-bold animate-pulse">⏳ Pending</span>
+                        <span className="text-muted">Your price proposal of <span className="font-semibold">{formatMoney(negotiation?.proposed_price ?? negProposedPrice)}</span> is with the admin.</span>
+                      </div>
+                      <p className="text-xs text-muted mt-2">
+                        We'll update this automatically once the admin responds. To fast-track approval, message us on WhatsApp.
+                      </p>
+                      <a
+                        href={`https://wa.me/2349154681851?text=${encodeURIComponent(
+                          `Hello, I proposed ${formatMoney(negotiation?.proposed_price ?? negProposedPrice)} for "${listing.title}" (${negEmail || contact.email}). Please review my negotiation.`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold bg-[#25D366] text-white hover:opacity-90"
+                      >
+                        WhatsApp 09154681851
+                      </a>
+                    </>
+                  )}
+
+                  {negStage === 'accepted' && (
+                    <>
+                      <div className="flex items-center gap-3 text-sm">
+                        <span className="bg-emerald-100 text-emerald-800 rounded-full px-3 py-1 text-xs font-bold">✅ Accepted</span>
+                        <span className="text-muted">Admin accepted your price of <span className="font-semibold">{formatMoney(negotiation?.proposed_price ?? negProposedPrice)}</span>.</span>
+                      </div>
+                      <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+                        <p className="font-semibold">Agreed price: {formatMoney(negotiation?.proposed_price ?? negProposedPrice)}</p>
+                        <p className="text-xs mt-1">
+                          Before paying, message us on WhatsApp at <span className="font-semibold">09154681851</span> to confirm your order and payment details.
+                        </p>
+                      </div>
+                      <a
+                        href={`https://wa.me/2349154681851?text=${encodeURIComponent(
+                          `Hello, my price of ${formatMoney(negotiation?.proposed_price ?? negProposedPrice)} for "${listing.title}" was accepted. I'm ready to make payment.`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold bg-[#25D366] text-white hover:opacity-90"
+                      >
+                        Chat on WhatsApp before payment
+                      </a>
+                      <p className="text-xs text-muted">You can now continue to checkout at your agreed price.</p>
+                    </>
+                  )}
+
+                  {negStage === 'declined' && (
+                    <>
+                      <div className="flex items-center gap-3 text-sm">
+                        <span className="bg-red-100 text-red-700 rounded-full px-3 py-1 text-xs font-bold">❌ Declined</span>
+                        <span className="text-muted">The admin declined your price proposal.</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNegotiation(null);
+                          setNegStage('idle');
+                          setNegError(null);
+                        }}
+                        className="mt-3 rounded-xl px-5 py-2 text-sm font-bold ring-1 ring-line hover:bg-paper"
+                      >
+                        Propose Again
+                      </button>
+                      <p className="text-xs text-muted mt-2">
+                        Or WhatsApp admin at <a href="https://wa.me/2349154681851" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent underline">09154681851</a> to discuss.
+                      </p>
+                    </>
+                  )}
+
+                  {negStage === 'closed' && (
+                    <>
+                      <div className="flex items-center gap-3 text-sm">
+                        <span className="bg-gray-100 text-gray-700 rounded-full px-3 py-1 text-xs font-bold">🔒 Closed</span>
+                        <span className="text-muted">Negotiation for this item is closed by the admin.</span>
+                      </div>
+                      <p className="text-xs text-muted mt-2">
+                        WhatsApp admin at <a href="https://wa.me/2349154681851" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent underline">09154681851</a> to reopen or propose a new price.
+                      </p>
+                    </>
+                  )}
+                </div>
               </div>
             )}
           </div>

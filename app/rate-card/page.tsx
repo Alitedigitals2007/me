@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getRateCardServices } from '@/lib/marketplace';
-import { formatMoney } from '@/lib/utils';
+import { formatMoney, siteUrl } from '@/lib/utils';
 import PrintButton from '@/components/marketplace/PrintButton';
 import type { MarketplaceListing } from '@/lib/types';
 
@@ -67,9 +67,33 @@ export default async function RateCardPage() {
     groups.get(key)!.push(s);
   }
 
+  const printedOn = new Date().toLocaleDateString('en-NG', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
   return (
-    <div className="mx-auto max-w-6xl px-5 py-12 md:py-16">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+    <div className="mx-auto max-w-6xl px-5 py-12 md:py-16 print:max-w-none print:px-0 print:py-0">
+      {/* Print-only header */}
+      <div className="hidden print:block mb-6 border-b-2 border-black pb-3">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.25em]">ALITE</p>
+            <h1 className="font-display text-3xl font-extrabold tracking-tight">Services Rate Card</h1>
+          </div>
+          <div className="text-right text-[11px] leading-relaxed">
+            <p className="font-semibold">Printed: {printedOn}</p>
+            <p>WhatsApp: 0915 468 1851</p>
+            <p>{siteUrl().replace(/^https?:\/\//, '')}</p>
+          </div>
+        </div>
+        <p className="mt-2 text-[11px]">
+          Clear, up-to-date rates for websites, advertising, academic support, digital products and courses.
+        </p>
+      </div>
+
+      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 print:hidden">
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-amber-600">ALITE Services</p>
           <h1 className="mt-2 font-display text-3xl md:text-5xl font-extrabold tracking-tight">Services Rate Card</h1>
@@ -103,7 +127,7 @@ export default async function RateCardPage() {
         </div>
       )}
 
-      <div className="mt-10 space-y-12">
+      <div className="mt-10 space-y-12 print:mt-4 print:space-y-6">
         {[...groups.entries()].map(([category, items]) => (
           <section key={category}>
             <div className="flex items-end justify-between gap-3 border-b-2 border-amber-200 pb-3">
@@ -112,7 +136,7 @@ export default async function RateCardPage() {
                 {items.length} service{items.length === 1 ? '' : 's'}
               </span>
             </div>
-            <div className="mt-5 grid gap-5 md:grid-cols-2">
+            <div className="mt-5 grid gap-5 md:grid-cols-2 print:mt-3 print:gap-3">
               {items.map((item) => {
                 const { main, note } = priceSummary(item);
                 const custom = main === 'Request a quote';
@@ -191,7 +215,7 @@ export default async function RateCardPage() {
                       </div>
                     )}
 
-                    <div className="mt-auto pt-5 flex flex-wrap gap-2">
+                    <div className="mt-auto pt-5 flex flex-wrap gap-2 print:hidden">
                       <Link
                         href={`/marketplace/${item.slug}`}
                         className="rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 px-4 py-2 text-sm font-bold text-white"
@@ -218,6 +242,14 @@ export default async function RateCardPage() {
         <Link href="/contact" className="mt-4 inline-flex rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-bold text-white">
           Contact ALITE
         </Link>
+      </div>
+
+      {/* Print-only footer */}
+      <div className="hidden print:block mt-6 border-t border-black pt-2 text-[10px] leading-relaxed">
+        <p>
+          ALITE Services Rate Card — printed {printedOn}. Prices may change without notice; confirm current rates on
+          the marketplace or via WhatsApp 0915 468 1851 before payment.
+        </p>
       </div>
     </div>
   );

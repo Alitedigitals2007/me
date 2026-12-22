@@ -605,8 +605,8 @@ async function insertOrderLineRows(
         (order_id, line_key, listing_id, listing_title, listing_type, component_type, component_id,
          component_name, description, package_id, package_name, quantity, unit_price, total_price,
          billing_interval, commission_eligible, commission_rate, commission_base, commission_amount,
-         delivery_method, delivery_config, custom_data, features)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::jsonb,$22::jsonb,$23::jsonb)
+         delivery_method, delivery_config, custom_data, features, negotiation_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21::jsonb,$22::jsonb,$23::jsonb,$24)
        RETURNING id`,
       [
         orderId,
@@ -632,6 +632,7 @@ async function insertOrderLineRows(
         JSON.stringify(item.delivery_config ?? {}),
         JSON.stringify(item.custom_data ?? {}),
         JSON.stringify(item.features ?? []),
+        item.negotiation_id ?? null,
       ]
     );
     const orderItemId = Number(rows[0].id);

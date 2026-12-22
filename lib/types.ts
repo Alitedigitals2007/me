@@ -541,6 +541,7 @@ export interface MarketplaceOrder {
   processing_status: OrderProcessingStatus;
   expected_completion_date: string | null;
   internal_notes: string | null;
+  negotiation_id?: string | null;
   created_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -575,6 +576,7 @@ export interface OrderItem {
   features?: string[];
   commission_eligible?: boolean;
   delivery_covered?: boolean;
+  negotiation_id?: string | null;
 }
 
 export interface OrderEvent {

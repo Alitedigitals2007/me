@@ -328,3 +328,27 @@ html.intro-armed { overflow: hidden; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── Print / PDF styles ── */
+@media print {
+  * { -webkit-print-color-adjust: exact !important; color-adjust: exact !important; }
+  body { background: #ffffff !important; color: #000000 !important; }
+
+  /* Hide interactive UI when printing */
+  header, nav, footer {
+    display: none !important;
+  }
+  
+  /* Rate card page: keep only service cards */
+  main { padding: 0 !important; margin: 0 !important; }
+  article { break-inside: avoid; page-break-inside: avoid; box-shadow: none !important; border: 1px solid #ccc !important; background: #fff !important; }
+  
+  /* Remove colored backgrounds for cleaner print */
+  .bg-amber-50, .bg-amber-100, .bg-cyan-50, .bg-emerald-50 { background: #ffffff !important; }
+  
+  /* Links show URL in print (except internal page links) */
+  a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.75em; color: #666; }
+  
+  @page { margin: 1cm; }
+}
+
