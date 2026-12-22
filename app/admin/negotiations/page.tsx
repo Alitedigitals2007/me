@@ -83,6 +83,12 @@ export default async function NegotiationsPage() {
                       <td className="px-5 py-4">
                         <div className="font-semibold text-ink">{n.listing_title || `Listing #${n.listing_id}`}</div>
                         <div className="text-xs text-muted">Listing #{n.listing_id}</div>
+                        {n.package_id && <div className="text-xs text-muted">Package: {n.package_id}</div>}
+                        {n.ad_type_id && (
+                          <div className="text-xs text-muted">
+                            Ad: {n.ad_type_id}{n.ad_days ? ` · ${n.ad_days} day${Number(n.ad_days) === 1 ? '' : 's'}` : ''}
+                          </div>
+                        )}
                       </td>
                       <td className="px-5 py-4">
                         <div className="font-display font-bold text-accent">{formatMoney(Number(n.proposed_price || 0))}</div>
@@ -125,7 +131,7 @@ export default async function NegotiationsPage() {
           <li>Customers see a &quot;Negotiate Price&quot; section in the purchase flow.</li>
           <li>They propose a price and message; it appears here as pending.</li>
           <li>Accept, decline, or close the negotiation from this page.</li>
-          <li>Accepted negotiations let the customer pay at the agreed price (matched by email, package, and quantity).</li>
+          <li>Accepted negotiations let the customer pay at the agreed price (matched by email, package, ad type/duration, and quantity).</li>
           <li>Checkout is blocked until negotiation is accepted (for negotiation-enabled items). Customers are directed to WhatsApp 09154681851 before payment.</li>
         </ul>
       </div>

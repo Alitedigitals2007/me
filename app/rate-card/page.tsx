@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { getRateCardServices } from '@/lib/marketplace';
 import { formatMoney, siteUrl } from '@/lib/utils';
 import PrintButton from '@/components/marketplace/PrintButton';
-import type { MarketplaceListing } from '@/lib/types';
+import type { ListingTypeConfig, MarketplaceListing } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +21,27 @@ type RateCardListing = MarketplaceListing & {
   is_on_offer?: boolean | null;
 };
 
+function adOptionsOf(listing: RateCardListing) {
+  if (listing.listing_type !== 'advertising') return [];
+  const cfg = (listing.type_config ?? {}) as ListingTypeConfig;
+  if (!Array.isArray(cfg.ad_types)) return [];
+  return cfg.ad_types.filter((t) => t && Array.isArray(t.durations) && t.durations.length > 0);
+}
+
 function priceSummary(listing: RateCardListing): { main: string; note: string | null } {
+  const adTypes = adOptionsOf(listing);
+  const adPrices = adTypes
+    .flatMap((t) => t.durations.map((d) => Number(d.price)))
+    .filter((n) => Number.isFinite(n) && n >= 0);
+  if (adTypes.length && adPrices.length) {
+    const min = Math.min(...adPrices);
+    const max = Math.max(...adPrices);
+    return {
+      main: min !== max ? `From ${formatMoney(min)}` : formatMoney(min),
+      note: `Priced by ad type & duration (${adTypes.length} type${adTypes.length === 1 ? '' : 's'})`,
+    };
+  }
+
   const normal = Number(listing.normal_price) || 0;
   const tiers = Array.isArray(listing.price_tiers) ? listing.price_tiers : [];
   if (normal <= 0 && !tiers.length) return { main: 'Request a quote', note: null };
@@ -142,6 +162,7 @@ export default async function RateCardPage() {
                 const custom = main === 'Request a quote';
                 const addons = Array.isArray(item.addons) ? item.addons : [];
                 const tiers = Array.isArray(item.price_tiers) ? item.price_tiers : [];
+                const adTypes = adOptionsOf(item);
                 const hasOffer = item.is_on_offer || (item.discounted_price != null && Number(item.discounted_price) < Number(item.normal_price));
                 return (
                   <article key={item.id} className="flex flex-col rounded-2xl bg-white p-6 ring-1 ring-amber-100 hover:ring-amber-300 transition-colors break-inside-avoid">
@@ -198,6 +219,29 @@ export default async function RateCardPage() {
                             ))}
                           </tbody>
                         </table>
+                      </div>
+                    )}
+
+                    {adTypes.length > 0 && (
+                      <div className="mt-4 space-y-2">
+                        {adTypes.map((t) => (
+                          <div key={t.id} className="overflow-hidden rounded-lg ring-1 ring-amber-100">
+                            <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 px-3 py-1.5">
+                              <span className="text-xs font-bold text-amber-800">{t.name}</span>
+                              {t.description && <span className="text-[11px] text-amber-700/80">{t.description}</span>}
+                            </div>
+                            <table className="w-full text-xs">
+                              <tbody>
+                                {t.durations.map((d, i) => (
+                                  <tr key={`${t.id}-${d.days}`} className={i > 0 ? 'border-t border-amber-100' : ''}>
+                                    <td className="px-3 py-1.5">{d.label || `${d.days} day${Number(d.days) === 1 ? '' : 's'}`}</td>
+                                    <td className="px-3 py-1.5 text-right font-semibold text-amber-700">{formatMoney(Number(d.price) || 0)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ))}
                       </div>
                     )}
 

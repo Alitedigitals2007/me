@@ -377,10 +377,11 @@ export async function priceCheckoutSelections(opts: {
     const typeConfig = (listing.type_config ?? {}) as ListingTypeConfig;
     const packages = Array.isArray(listing.packages) ? (listing.packages as ListingPackage[]) : [];
     const isConfigurable = listing.listing_type === 'configurable_package';
+    const isAdvertising = listing.listing_type === 'advertising';
     const listingType = listing.listing_type;
 
     let selectedPackage: ListingPackage | null = null;
-    if (packages.length) {
+    if (!isAdvertising && packages.length) {
       const requestedId = typeof selection.package_id === 'string' ? selection.package_id.trim() : '';
       if (requestedId) {
         selectedPackage = packages.find((p) => p.id === requestedId) ?? null;
@@ -390,25 +391,63 @@ export async function priceCheckoutSelections(opts: {
       }
     }
 
-    // Quantity validation
-    const hasPackageChoice = packages.length > 0;
+    // Quantity validation (applies to every listing type, including packages and courses)
     const qtySettings = listing.quantity_settings ?? { min: 1, max: null, step: 1 };
     let quantity = Math.floor(Number(selection.quantity) || 1);
-    if (hasPackageChoice || isConfigurable) quantity = 1;
     if (!Number.isFinite(quantity) || quantity < 1) quantity = 1;
-    if (!hasPackageChoice && !isConfigurable) {
-      if (qtySettings.min && quantity < qtySettings.min) {
-        return { ok: false, error: `Minimum quantity for "${listing.title}" is ${qtySettings.min}.` };
-      }
-      if (qtySettings.max && quantity > qtySettings.max) {
-        return { ok: false, error: `Maximum quantity for "${listing.title}" is ${qtySettings.max}.` };
-      }
-      if (qtySettings.step && qtySettings.step > 1 && quantity % qtySettings.step !== 0) {
-        return { ok: false, error: `Quantity must be in steps of ${qtySettings.step}.` };
-      }
+    if (qtySettings.min && quantity < qtySettings.min) {
+      return { ok: false, error: `Minimum quantity for "${listing.title}" is ${qtySettings.min}.` };
+    }
+    if (qtySettings.max && quantity > qtySettings.max) {
+      return { ok: false, error: `Maximum quantity for "${listing.title}" is ${qtySettings.max}.` };
+    }
+    if (qtySettings.step && qtySettings.step > 1 && quantity % qtySettings.step !== 0) {
+      return { ok: false, error: `Quantity must be in steps of ${qtySettings.step}.` };
     }
     if (listing.stock !== null && listing.stock !== undefined && quantity > Number(listing.stock)) {
       return { ok: false, error: `Only ${listing.stock} left in stock for "${listing.title}".` };
+    }
+
+    // ---- Advertising: buyer must pick an ad type and a duration; price comes from the chosen duration ----
+    let advertising: {
+      typeId: string;
+      typeName: string;
+      days: number;
+      durationLabel: string;
+      unitPrice: number;
+    } | null = null;
+    if (isAdvertising) {
+      const adTypes = Array.isArray(typeConfig.ad_types) ? typeConfig.ad_types : [];
+      const usableTypes = adTypes.filter((t) => t && Array.isArray(t.durations) && t.durations.length > 0);
+      if (!usableTypes.length) {
+        return { ok: false, error: `"${listing.title}" has no advertising options configured yet.` };
+      }
+      const rawCustom = selection.custom_data && typeof selection.custom_data === 'object' && !Array.isArray(selection.custom_data)
+        ? (selection.custom_data as Record<string, unknown>)
+        : {};
+      const requestedTypeId = String(rawCustom.ad_type_id ?? '').trim();
+      const requestedDays = Math.floor(Number(rawCustom.ad_days));
+      const adType = requestedTypeId ? usableTypes.find((t) => String(t.id) === requestedTypeId) : null;
+      if (!adType) {
+        return {
+          ok: false,
+          error: requestedTypeId
+            ? `Choose a valid ad type for "${listing.title}".`
+            : 'Choose an ad type for your advertisement.',
+        };
+      }
+      const duration = adType.durations.find((d) => Math.floor(Number(d.days)) === requestedDays);
+      if (!duration) {
+        return { ok: false, error: 'Choose a valid duration (in days) for your advertisement.' };
+      }
+      const days = Math.max(1, Math.floor(Number(duration.days)));
+      advertising = {
+        typeId: String(adType.id),
+        typeName: String(adType.name),
+        days,
+        durationLabel: String(duration.label || `${days} day${days === 1 ? '' : 's'}`).trim(),
+        unitPrice: roundMoney(Number(duration.price) || 0),
+      };
     }
 
     // ---- Negotiation enforcement & accepted price override ----
@@ -462,6 +501,16 @@ export async function priceCheckoutSelections(opts: {
         if (!selectedPackage && neg.package_id) {
           return { ok: false, error: 'This negotiation was for a package. Select that package to continue.' };
         }
+        if (isAdvertising && advertising) {
+          const negAdType = String(neg.ad_type_id ?? '').trim();
+          const negAdDays = Math.floor(Number(neg.ad_days));
+          if (negAdType !== advertising.typeId || negAdDays !== advertising.days) {
+            return {
+              ok: false,
+              error: 'This negotiation was for a different ad type or duration. Select the negotiated ad option or negotiate again.',
+            };
+          }
+        }
         const negQty = Math.max(1, Math.floor(Number(neg.proposed_quantity) || 1));
         if (quantity !== negQty) {
           return { ok: false, error: `Your accepted negotiation is for quantity ${negQty}. Set quantity to ${negQty} or negotiate again.` };
@@ -489,6 +538,17 @@ export async function priceCheckoutSelections(opts: {
         return { ok: false, error: e instanceof Error ? e.message : 'Invalid uploaded spreadsheet.' };
       }
     }
+
+    const adCustomData: Record<string, string> = advertising
+      ? {
+          ad_type_id: advertising.typeId,
+          ad_type_name: advertising.typeName,
+          ad_days: String(advertising.days),
+          ...(advertising.durationLabel !== `${advertising.days} day${advertising.days === 1 ? '' : 's'}`
+            ? { ad_label: advertising.durationLabel }
+            : {}),
+        }
+      : {};
 
     const zeroCommissionListing = listingHasZeroCommission(listing);
     const categoryIds = [listing.category_id, listing.subcategory_id, listing.category_parent_id]
@@ -539,6 +599,7 @@ export async function priceCheckoutSelections(opts: {
       baseUnitPrice = usedNegotiation
         ? roundMoney(usedNegotiation.proposed_price)
         : roundMoney(Number(selectedPackage.price) || 0);
+      const packageTotal = roundMoney(baseUnitPrice * quantity);
       baseLineKey = lineKeyFor(listing.id, 'package', selectedPackage.id, lines.length);
       lines.push({
         line_key: baseLineKey,
@@ -557,14 +618,14 @@ export async function priceCheckoutSelections(opts: {
         package_name: selectedPackage.name,
         billing_interval: selectedPackage.billing_interval || 'one-time',
         features: Array.isArray(selectedPackage.features) ? selectedPackage.features : [],
-        quantity: 1,
+        quantity,
         unit_price: baseUnitPrice,
-        total_price: baseUnitPrice,
+        total_price: packageTotal,
         addons: [],
-        custom_data: answersForListing,
+        custom_data: { ...answersForListing, ...adCustomData },
         commission_eligible: !zeroCommissionListing,
         commission_rate: zeroCommissionListing ? 0 : baseCommissionRate,
-        commission_base: zeroCommissionListing ? 0 : baseUnitPrice,
+        commission_base: zeroCommissionListing ? 0 : packageTotal,
         commission_amount: 0,
         delivery_method: listing.delivery_method,
         delivery_config: deliveryConfig,
@@ -573,9 +634,14 @@ export async function priceCheckoutSelections(opts: {
     } else {
       baseUnitPrice = usedNegotiation
         ? roundMoney(usedNegotiation.proposed_price)
-        : computeUnitPrice(listing, quantity);
+        : advertising
+          ? advertising.unitPrice
+          : computeUnitPrice(listing, quantity);
       baseLineKey = lineKeyFor(listing.id, 'item', null, lines.length);
       const total = roundMoney(baseUnitPrice * quantity);
+      const adDescription = advertising
+        ? `${advertising.typeName} · ${advertising.durationLabel}`
+        : '';
       lines.push({
         line_key: baseLineKey,
         category_ids: categoryIds,
@@ -588,7 +654,7 @@ export async function priceCheckoutSelections(opts: {
         component_type: 'item',
         component_id: null,
         component_name: listing.title,
-        description: listing.short_description || '',
+        description: adDescription || listing.short_description || '',
         package_id: null,
         package_name: null,
         billing_interval: (listing.billing_interval || 'one-time') as BillingInterval,
@@ -597,7 +663,7 @@ export async function priceCheckoutSelections(opts: {
         unit_price: baseUnitPrice,
         total_price: total,
         addons: [],
-        custom_data: answersForListing,
+        custom_data: { ...answersForListing, ...adCustomData },
         commission_eligible: !zeroCommissionListing,
         commission_rate: zeroCommissionListing ? 0 : baseCommissionRate,
         commission_base: zeroCommissionListing ? 0 : total,

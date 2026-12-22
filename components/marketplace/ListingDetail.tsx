@@ -20,6 +20,9 @@ const TYPE_LABELS: Record<string, string> = {
   quantity_service: 'Quantity-Based Service',
   token: 'Token / Scratch Card',
   simple_product: 'Simple Product',
+  advertising: 'Advertising',
+  ad: 'Advertising',
+  ads: 'Advertising',
   product: 'Simple Product',
   digital: 'Digital Product',
   physical: 'Simple Product',
@@ -33,11 +36,23 @@ export default function ListingDetail({ listing, related, inventory = [] }: List
 
   const packages = Array.isArray(listing.packages) ? listing.packages : [];
   const typeConfig = (listing.type_config ?? {}) as ListingTypeConfig;
+  const isAdvertising = listing.listing_type === 'advertising';
+  const adTypes =
+    isAdvertising && Array.isArray(typeConfig.ad_types)
+      ? typeConfig.ad_types.filter((t) => t && Array.isArray(t.durations) && t.durations.length > 0)
+      : [];
+  const adPrices = adTypes.flatMap((t) => t.durations.map((d) => Number(d.price) || 0));
+  const adMinPrice = adPrices.length ? Math.min(...adPrices) : null;
+  const adDurationTotal = adTypes.reduce((sum, t) => sum + t.durations.length, 0);
   const quoteRequired = listing.quote_required === true;
   const priceTiers = [...(Array.isArray(listing.price_tiers) ? listing.price_tiers : [])].sort((a, b) => Number(a.min) - Number(b.min));
   const defaultPkg = packages.find((p) => p.is_default) ?? packages[0] ?? null;
-  const basePrice = defaultPkg ? Number(defaultPkg.price) || 0 : Number(listing.discounted_price ?? listing.normal_price) || 0;
-  const hasDiscount = !defaultPkg && listing.discounted_price != null && Number(listing.discounted_price) < Number(listing.normal_price);
+  const basePrice = defaultPkg
+    ? Number(defaultPkg.price) || 0
+    : isAdvertising && adMinPrice !== null
+      ? adMinPrice
+      : Number(listing.discounted_price ?? listing.normal_price) || 0;
+  const hasDiscount = !defaultPkg && !isAdvertising && listing.discounted_price != null && Number(listing.discounted_price) < Number(listing.normal_price);
   const discountPct = hasDiscount ? Math.round((1 - Number(listing.discounted_price) / Number(listing.normal_price)) * 100) : 0;
   const deliveryConfig = (listing.delivery_config ?? {}) as Record<string, unknown>;
   const typeLabel = TYPE_LABELS[listing.listing_type] ?? listing.listing_type;
@@ -158,7 +173,7 @@ export default function ListingDetail({ listing, related, inventory = [] }: List
                 <span className="font-display font-bold text-2xl text-accent">Request a quote</span>
               ) : (
                 <>
-                  {packages.length > 1 && <span className="text-sm font-semibold text-muted">From</span>}
+                  {(packages.length > 1 || (isAdvertising && adDurationTotal > 1)) && <span className="text-sm font-semibold text-muted">From</span>}
                   {hasDiscount && <span className="text-xl text-muted line-through">{formatMoney(listing.normal_price)}</span>}
                   <span className="font-display font-bold text-3xl text-accent">{formatMoney(basePrice)}</span>
                   {hasDiscount && (
@@ -317,6 +332,33 @@ export default function ListingDetail({ listing, related, inventory = [] }: List
                 {allowedDomains.length > 0 && <span className="rounded-full bg-paper px-2.5 py-1 ring-1 ring-line">{allowedDomains.length} domain option{allowedDomains.length === 1 ? '' : 's'}</span>}
                 {allowedHosting.length > 0 && <span className="rounded-full bg-paper px-2.5 py-1 ring-1 ring-line">{allowedHosting.length} hosting option{allowedHosting.length === 1 ? '' : 's'}</span>}
                 {(listing.addons?.length ?? 0) > 0 && <span className="rounded-full bg-paper px-2.5 py-1 ring-1 ring-line">{listing.addons.length} add-on{listing.addons.length === 1 ? '' : 's'}</span>}
+              </div>
+            </div>
+          )}
+
+          {isAdvertising && adTypes.length > 0 && (
+            <div className="rounded-xl bg-card p-6 ring-1 ring-line space-y-4">
+              <h3 className="font-display font-bold text-lg flex items-center gap-2">
+                <span className="text-accent">📣</span> Advertising options
+              </h3>
+              <p className="text-sm text-muted">
+                Choose an ad type and how many days to run it. Prices vary by ad type and duration.
+              </p>
+              <div className="grid sm:grid-cols-2 gap-3">
+                {adTypes.map((t) => (
+                  <div key={t.id} className="rounded-xl bg-paper p-4 ring-1 ring-line">
+                    <p className="font-semibold text-ink">{t.name}</p>
+                    {t.description && <p className="mt-1 text-xs text-muted">{t.description}</p>}
+                    <ul className="mt-3 space-y-1.5 text-sm">
+                      {t.durations.map((d) => (
+                        <li key={`${t.id}-${d.days}`} className="flex justify-between gap-3">
+                          <span className="text-muted">{d.label || `${d.days} day${Number(d.days) === 1 ? '' : 's'}`}</span>
+                          <span className="font-semibold text-accent whitespace-nowrap">{formatMoney(Number(d.price) || 0)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
             </div>
           )}

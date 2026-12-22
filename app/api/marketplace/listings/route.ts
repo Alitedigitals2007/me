@@ -4,7 +4,7 @@ import getPool from '@/lib/db';
 import { ensureMarketplaceSchema } from '@/lib/marketplace-schema';
 import { getAdmin } from '@/lib/admin-auth';
 import { getListings, getListing, getFeaturedListings, getOfferListings, getCategories } from '@/lib/marketplace';
-import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons, cleanPackages, cleanTypeConfig, cleanBillingInterval, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
+import { cleanListingStrings, cleanAttachments, cleanLinks, cleanQuestions, cleanAddons, cleanPackages, cleanTypeConfig, cleanBillingInterval, minAdTypePrice, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
 
 export async function GET(request: NextRequest) {
   try {
@@ -97,9 +97,17 @@ export async function POST(request: NextRequest) {
     const slug = String(body.slug || slugify(title)).trim();
     if (!slug) return NextResponse.json({ error: 'Slug is required' }, { status: 400 });
 
+    const listingType = normalizeListingType(body.listing_type);
+    const typeConfig = cleanTypeConfig(body.type_config);
     const packages = cleanPackages(body.packages);
     let normalPrice = Number(body.normal_price);
-    if (packages.length && (!Number.isFinite(normalPrice) || normalPrice <= 0)) {
+    if (listingType === 'advertising') {
+      if (!Number.isFinite(normalPrice) || normalPrice <= 0) {
+        const minAd = minAdTypePrice(typeConfig);
+        if (minAd !== null) normalPrice = minAd;
+      }
+      if (!Number.isFinite(normalPrice) || normalPrice < 0) normalPrice = 0;
+    } else if (packages.length && (!Number.isFinite(normalPrice) || normalPrice <= 0)) {
       const defaultPkg = packages.find((p) => p.is_default) ?? packages[0];
       normalPrice = Number(defaultPkg?.price) || 0;
     }
@@ -129,18 +137,14 @@ export async function POST(request: NextRequest) {
     const links = cleanLinks(body.links);
     const requiredFields = cleanQuestions(body.required_fields);
     const addons = cleanAddons(body.addons);
-    const listingType = normalizeListingType(body.listing_type);
-    const typeConfig = cleanTypeConfig(body.type_config);
     const quoteRequired = body.quote_required === true || body.quote_required === 'true';
     const couponEligible = body.coupon_eligible !== false;
     const billingInterval = cleanBillingInterval(body.billing_interval, 'one-time');
-    if (String(body.listing_type ?? '').toLowerCase() === 'advertising') {
-      return NextResponse.json({ error: 'Advertising is managed through the separate Advertise platform, not marketplace listings.' }, { status: 400 });
-    }
     if (status === 'published') {
       const readiness = validateListingPublishReadiness({
         title,
         listing_type: listingType,
+        type_config: typeConfig,
         category_id: body.category_id,
         short_description: String(body.short_description ?? ''),
         full_description: String(body.full_description ?? ''),

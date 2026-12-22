@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { formatMoney } from '@/lib/utils';
 import { Badge } from '@/components/app/UiKit';
 import type { DomainHostingItem, ListingTypeConfig } from '@/lib/types';
-import { normalizeListingType, type CanonicalListingType } from '@/lib/marketplace-input';
+import { minAdTypePrice, normalizeListingType, type CanonicalListingType } from '@/lib/marketplace-input';
 import ProductSetupWizard from './ProductSetupWizard';
 import DomainHostingManager from './DomainHostingManager';
 import {
@@ -592,6 +592,7 @@ function ListingEditor({
 
   const roots = categories.filter((c) => !c.parent_id);
   const subcats = categories.filter((c) => c.parent_id === Number(categoryId));
+  const adMinPrice = listingType === 'advertising' ? minAdTypePrice(typeConfig) : null;
 
   async function uploadMany(fileList: FileList | null, folder: string): Promise<StoredFile[]> {
     const files = Array.from(fileList ?? []);
@@ -633,10 +634,25 @@ function ListingEditor({
       setError('Add at least one package for a configurable package.');
       return;
     }
+    if (listingType === 'advertising') {
+      const adTypes = Array.isArray(typeConfig.ad_types) ? typeConfig.ad_types : [];
+      const named = adTypes.filter((t) => t && String(t.name ?? '').trim());
+      if (!named.length) {
+        setError('Add at least one advertising type.');
+        return;
+      }
+      if (!named.some((t) => Array.isArray(t.durations) && t.durations.length > 0)) {
+        setError('Add at least one duration price for your advertising types.');
+        return;
+      }
+    }
     const defaultPkg = pkgPayload.find((p) => p.is_default) ?? pkgPayload[0];
-    const computedBasePrice = pkgPayload.length
-      ? Number(defaultPkg?.price) || 0
-      : quoteRequired ? 0 : Number(normalPrice);
+    const computedBasePrice =
+      listingType === 'advertising'
+        ? adMinPrice ?? 0
+        : pkgPayload.length
+          ? Number(defaultPkg?.price) || 0
+          : quoteRequired ? 0 : Number(normalPrice);
     if (!Number.isFinite(computedBasePrice) || computedBasePrice < 0) {
       setError('Enter a valid base price.');
       return;
@@ -788,10 +804,19 @@ function ListingEditor({
         <summary className={summaryCls}>Pricing &amp; inventory <span className="text-[10px] font-semibold normal-case tracking-normal text-muted">base price, quantity tiers, stock</span></summary>
         <div className="mt-4 space-y-3">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div>
-              <label className={labelCls}>Base price (₦) {listingType !== 'configurable_package' && packages.length === 0 && !quoteRequired ? '*' : ''}</label>
-              <input type="number" step="0.01" min="0" value={normalPrice} onChange={(e) => setNormalPrice(e.target.value)} required={listingType !== 'configurable_package' && packages.length === 0 && !quoteRequired} disabled={listingType === 'configurable_package' && packages.length > 0} className={inputCls} />
-            </div>
+            {listingType === 'advertising' ? (
+              <div>
+                <label className={labelCls}>Display price (₦)</label>
+                <div className={`${inputCls} bg-paper/60`}>
+                  {adMinPrice != null ? formatMoney(adMinPrice) : 'Set duration prices'}
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label className={labelCls}>Base price (₦) {listingType !== 'configurable_package' && packages.length === 0 && !quoteRequired ? '*' : ''}</label>
+                <input type="number" step="0.01" min="0" value={normalPrice} onChange={(e) => setNormalPrice(e.target.value)} required={listingType !== 'configurable_package' && packages.length === 0 && !quoteRequired} disabled={listingType === 'configurable_package' && packages.length > 0} className={inputCls} />
+              </div>
+            )}
             <div>
               <label className={labelCls}>Discounted price (₦)</label>
               <input type="number" step="0.01" min="0" value={discountedPrice} onChange={(e) => setDiscountedPrice(e.target.value)} className={inputCls} />

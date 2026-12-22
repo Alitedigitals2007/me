@@ -80,19 +80,15 @@ export async function PUT(
       }
     }
 
-    if (String(body.listing_type ?? '').toLowerCase() === 'advertising') {
-      return NextResponse.json({ error: 'Advertising is managed through the separate Advertise platform, not marketplace listings.' }, { status: 400 });
-    }
     if (body.listing_type !== undefined) body.listing_type = normalizeListingType(body.listing_type);
 
     if (body.status === 'published') {
       const { rows: existingRows } = await getPool().query('SELECT * FROM marketplace_listings WHERE id = $1', [id]);
       if (!existingRows.length) return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
-      const legacyType = existingRows[0].listing_type === 'advertising' ? 'advertising' : normalizeListingType(existingRows[0].listing_type, 'simple_product');
       const readiness = validateListingPublishReadiness({
         ...existingRows[0],
         ...body,
-        listing_type: body.listing_type ?? legacyType,
+        listing_type: body.listing_type ?? normalizeListingType(existingRows[0].listing_type, 'simple_product'),
       });
       if (readiness) return NextResponse.json({ error: readiness }, { status: 400 });
     }

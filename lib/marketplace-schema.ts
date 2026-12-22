@@ -110,7 +110,7 @@ ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS quote_required BOOLEAN
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS coupon_eligible BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS billing_interval TEXT NOT NULL DEFAULT 'one-time';
 
--- Normalize legacy listing types to the six canonical marketplace listing types
+-- Normalize legacy listing types to the canonical marketplace listing types
 UPDATE marketplace_listings SET listing_type = 'simple_product' WHERE listing_type IN ('product', 'physical', 'other');
 UPDATE marketplace_listings SET listing_type = 'digital_product' WHERE listing_type = 'digital';
 UPDATE marketplace_listings SET listing_type = 'quantity_service' WHERE listing_type = 'service';
@@ -130,6 +130,8 @@ CREATE TABLE IF NOT EXISTS marketplace_negotiations (
   proposed_price NUMERIC(12,2) NOT NULL,
   proposed_quantity INT NOT NULL DEFAULT 1,
   package_id TEXT,
+  ad_type_id TEXT,
+  ad_days INT,
   customer_message TEXT,
   admin_response TEXT,
   status TEXT NOT NULL DEFAULT 'pending', -- pending, accepted, declined, closed, expired
@@ -141,6 +143,8 @@ CREATE TABLE IF NOT EXISTS marketplace_negotiations (
 
 CREATE INDEX IF NOT EXISTS marketplace_negotiations_listing_idx ON marketplace_negotiations (listing_id);
 ALTER TABLE marketplace_negotiations ADD COLUMN IF NOT EXISTS package_id TEXT;
+ALTER TABLE marketplace_negotiations ADD COLUMN IF NOT EXISTS ad_type_id TEXT;
+ALTER TABLE marketplace_negotiations ADD COLUMN IF NOT EXISTS ad_days INT;
 CREATE INDEX IF NOT EXISTS marketplace_negotiations_customer_idx ON marketplace_negotiations (customer_email);
 CREATE INDEX IF NOT EXISTS marketplace_negotiations_status_idx ON marketplace_negotiations (status);
 ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(5,2);
@@ -394,10 +398,11 @@ ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refund_reason TEXT;
 ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refund_reference TEXT;
 ALTER TABLE marketplace_orders ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ;
 
--- Advertising is managed by the separate /advertise platform, not sold as marketplace products.
+-- Advertising can be sold as a marketplace listing type (with ad types and duration pricing).
+-- The separate /advertise platform remains available independently.
 UPDATE marketplace_categories
-SET is_active = false, updated_at = now()
-WHERE slug IN ('advertising', 'whatsapp-status-ads', 'whatsapp-channel-ads');
+SET is_active = true, updated_at = now()
+WHERE slug IN ('advertising', 'whatsapp-status-ads', 'whatsapp-channel-ads', 'status-channel-ads', 'other-ad-placements');
 `;
 
 let ensured = false;
@@ -452,6 +457,7 @@ export async function seedDefaultCategories(): Promise<void> {
     { name: 'Digital Products & Services', slug: 'digital-products', sort_order: 3 },
     { name: 'Courses', slug: 'courses', sort_order: 4 },
     { name: 'Offers', slug: 'offers', sort_order: 5 },
+    { name: 'Advertising', slug: 'advertising', sort_order: 6 },
   ];
   for (const cat of defaults) {
     try {
@@ -478,6 +484,10 @@ export async function seedDefaultCategories(): Promise<void> {
     { parent: 'digital-products', name: 'WordPress Themes', slug: 'wordpress-themes', sort_order: 2 },
     { parent: 'digital-products', name: 'Plugins', slug: 'plugins', sort_order: 3 },
     { parent: 'digital-products', name: 'PowerPoint Resources', slug: 'powerpoint-resources', sort_order: 4 },
+    { parent: 'advertising', name: 'WhatsApp Status Ads', slug: 'whatsapp-status-ads', sort_order: 1 },
+    { parent: 'advertising', name: 'WhatsApp Channel Ads', slug: 'whatsapp-channel-ads', sort_order: 2 },
+    { parent: 'advertising', name: 'WhatsApp Status + Channel', slug: 'status-channel-ads', sort_order: 3 },
+    { parent: 'advertising', name: 'Other Ad Placements', slug: 'other-ad-placements', sort_order: 4 },
   ];
   for (const child of children) {
     try {

@@ -1,3 +1,5 @@
+import type { AdDurationOption, AdTypeOption } from './types';
+
 export const LISTING_QUESTION_TYPES = [
   'text', 'textarea', 'number', 'email', 'phone', 'select', 'radio', 'checkbox', 'checkboxes', 'date', 'file', 'image', 'video',
 ] as const;
@@ -254,6 +256,59 @@ export interface CleanTypeConfig {
   accepted_types?: string[];
   required_columns?: string[];
   delivery_note?: string;
+  ad_types?: AdTypeOption[];
+}
+
+export function cleanAdTypes(value: unknown): AdTypeOption[] {
+  if (!Array.isArray(value)) return [];
+  const used = new Set<string>();
+  const out: AdTypeOption[] = [];
+  for (const rawType of value) {
+    const t = (rawType ?? {}) as Record<string, unknown>;
+    const name = String(t.name ?? '').trim().slice(0, 140);
+    if (!name) continue;
+    let id = slugifyKey(String(t.id ?? '').trim() || name).slice(0, 60) || `ad_type_${out.length + 1}`;
+    const baseId = id;
+    let n = 2;
+    while (used.has(id)) id = `${baseId.slice(0, 55)}-${n++}`;
+    used.add(id);
+
+    const rawDurations = Array.isArray(t.durations) ? t.durations : [];
+    const seenDays = new Set<number>();
+    const durations: AdDurationOption[] = [];
+    for (const rawDuration of rawDurations) {
+      const d = (rawDuration ?? {}) as Record<string, unknown>;
+      const days = Math.floor(Number(d.days));
+      const price = Number(d.price);
+      if (!Number.isFinite(days) || days < 1 || days > 365) continue;
+      if (!Number.isFinite(price) || price < 0) continue;
+      if (seenDays.has(days)) continue;
+      seenDays.add(days);
+      const entry: AdDurationOption = { days, price: money(price) };
+      const label = String(d.label ?? '').trim().slice(0, 80);
+      if (label) entry.label = label;
+      durations.push(entry);
+    }
+    durations.sort((a, b) => a.days - b.days);
+
+    const entry: AdTypeOption = { id, name, durations };
+    const description = String(t.description ?? '').trim().slice(0, 500);
+    if (description) entry.description = description;
+    out.push(entry);
+  }
+  return out.slice(0, 30);
+}
+
+/** Lowest duration price configured for an advertising listing, or null when no rates exist. */
+export function minAdTypePrice(config: unknown): number | null {
+  const cleaned = cleanTypeConfig(config);
+  const prices: number[] = [];
+  for (const type of cleaned.ad_types ?? []) {
+    for (const duration of type.durations) {
+      if (Number.isFinite(duration.price) && duration.price >= 0) prices.push(duration.price);
+    }
+  }
+  return prices.length ? Math.min(...prices) : null;
 }
 
 export function cleanTypeConfig(value: unknown): CleanTypeConfig {
@@ -305,6 +360,8 @@ export function cleanTypeConfig(value: unknown): CleanTypeConfig {
   const columns = cleanStringArray(raw.required_columns).map((c) => c.slice(0, 80));
   if (columns.length) out.required_columns = columns.slice(0, 30);
 
+  if (raw.ad_types !== undefined) out.ad_types = cleanAdTypes(raw.ad_types);
+
   return out;
 }
 
@@ -315,6 +372,7 @@ export const MARKETPLACE_LISTING_TYPES = [
   'quantity_service',
   'token',
   'simple_product',
+  'advertising',
 ] as const;
 
 export type CanonicalListingType = (typeof MARKETPLACE_LISTING_TYPES)[number];
@@ -326,6 +384,7 @@ export const LISTING_TYPE_LABELS: Record<CanonicalListingType, string> = {
   quantity_service: 'Quantity-Based Service',
   token: 'Token / Scratch Card',
   simple_product: 'Simple Product',
+  advertising: 'Advertising',
 };
 
 const LEGACY_TYPE_MAP: Record<string, CanonicalListingType> = {
@@ -335,12 +394,15 @@ const LEGACY_TYPE_MAP: Record<string, CanonicalListingType> = {
   digital: 'digital_product',
   service: 'quantity_service',
   package: 'configurable_package',
+  ad: 'advertising',
+  ads: 'advertising',
   course: 'course',
   digital_product: 'digital_product',
   configurable_package: 'configurable_package',
   quantity_service: 'quantity_service',
   token: 'token',
   simple_product: 'simple_product',
+  advertising: 'advertising',
 };
 
 export function normalizeListingType(value: unknown, fallback: CanonicalListingType = 'simple_product'): CanonicalListingType {
@@ -351,11 +413,17 @@ export function normalizeListingType(value: unknown, fallback: CanonicalListingT
 export function validateListingPublishReadiness(listing: Record<string, unknown>): string | null {
   if (!String(listing.title ?? '').trim()) return 'Add a title before publishing.';
   const typeRaw = String(listing.listing_type ?? '').trim().toLowerCase();
-  if (typeRaw === 'advertising') {
-    return 'Advertising cannot be published as a marketplace product. Manage ads through the Advertise platform instead.';
-  }
   if (!(MARKETPLACE_LISTING_TYPES as readonly string[]).includes(typeRaw)) {
     return 'Choose a valid marketplace listing type before publishing.';
+  }
+  if (typeRaw === 'advertising') {
+    const adTypes = cleanTypeConfig(listing.type_config).ad_types ?? [];
+    if (!adTypes.length) {
+      return 'Add at least one advertising type before publishing.';
+    }
+    if (!adTypes.some((t) => t.durations.length > 0)) {
+      return 'Add at least one duration price for your advertising types before publishing.';
+    }
   }
   const categoryId = Number(listing.category_id);
   if (!Number.isFinite(categoryId) || categoryId <= 0) {

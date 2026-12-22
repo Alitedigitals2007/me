@@ -1,4 +1,4 @@
-import { cleanListingStrings, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
+import { cleanListingStrings, cleanTypeConfig, minAdTypePrice, normalizeListingType, validateListingPublishReadiness } from '@/lib/marketplace-input';
 import { NextRequest, NextResponse } from 'next/server';
 import getPool from '@/lib/db';
 import { getAdmin } from '@/lib/admin-auth';
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
         for (const numCol of ['normal_price', 'discounted_price', 'cost', 'stock', 'commission_rate', 'sort_order']) {
           if (!validNumber(get(row, numCol))) rowErrors.push(`${numCol} is not a number`);
         }
-        for (const jsonCol of ['price_tiers', 'images', 'quantity_settings', 'addons', 'required_fields', 'attachments', 'links', 'delivery_config']) {
+        for (const jsonCol of ['price_tiers', 'images', 'quantity_settings', 'addons', 'required_fields', 'attachments', 'links', 'delivery_config', 'type_config']) {
           if (!validJson(get(row, jsonCol))) rowErrors.push(`${jsonCol} is not valid JSON`);
         }
         const catSlug = get(row, 'category').trim().toLowerCase();
@@ -140,15 +140,16 @@ export async function POST(request: NextRequest) {
       const subSlug = get(row, 'subcategory').trim().toLowerCase();
       const categoryId = catSlug ? catBySlug.get(catSlug) ?? null : null;
       const subcategoryId = subSlug ? catBySlug.get(subSlug) ?? null : null;
-      const normalPrice = parseOptionalNumber(get(row, 'normal_price')) ?? 0;
+      let normalPrice = parseOptionalNumber(get(row, 'normal_price')) ?? 0;
       const statusRaw = get(row, 'status').trim().toLowerCase();
       const status = ['draft', 'published', 'archived'].includes(statusRaw) ? statusRaw : 'draft';
       const typeRaw = get(row, 'listing_type').trim().toLowerCase();
-      if (typeRaw === 'advertising') {
-        errors.push(`Row ${i + 1}: advertising is managed through the Advertise platform, not marketplace listings`);
-        continue;
-      }
       const listingType = normalizeListingType(typeRaw);
+      const typeConfig = cleanTypeConfig(parseJson<Record<string, unknown>>(get(row, 'type_config'), {}));
+      if (listingType === 'advertising' && normalPrice <= 0) {
+        const minAd = minAdTypePrice(typeConfig);
+        if (minAd !== null) normalPrice = minAd;
+      }
       const dmRaw = get(row, 'delivery_method').trim().toLowerCase();
       const deliveryMethod = ['link', 'file', 'external', 'manual'].includes(dmRaw) ? dmRaw : 'manual';
       const skuRaw = get(row, 'sku').trim();
@@ -167,6 +168,7 @@ export async function POST(request: NextRequest) {
         const readiness = validateListingPublishReadiness({
           title,
           listing_type: listingType,
+          type_config: typeConfig,
           category_id: categoryId,
           short_description: get(row, 'short_description'),
           full_description: get(row, 'full_description'),
@@ -186,9 +188,9 @@ export async function POST(request: NextRequest) {
             (title, slug, sku, category_id, subcategory_id, listing_type, short_description, full_description,
              normal_price, discounted_price, cost, stock, status, featured, offer, offer_starts_at, offer_ends_at,
              commission_eligible, commission_rate, show_on_rate_card, rate_card_note, delivery_method, delivery_config,
-             addons, price_tiers, images, quantity_settings, required_fields, attachments, links, instructions, sort_order, published_at)
+             addons, price_tiers, images, quantity_settings, required_fields, attachments, links, instructions, sort_order, published_at, type_config)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23::jsonb,
-                   $24::jsonb,$25::jsonb,$26,$27::jsonb,$28::jsonb,$29::jsonb,$30::jsonb,$31,$32, CASE WHEN $13='published' THEN now() ELSE NULL END)
+                   $24::jsonb,$25::jsonb,$26,$27::jsonb,$28::jsonb,$29::jsonb,$30::jsonb,$31,$32, CASE WHEN $13='published' THEN now() ELSE NULL END, $33::jsonb)
            ON CONFLICT (slug) DO UPDATE SET
              title=EXCLUDED.title, sku=EXCLUDED.sku, category_id=EXCLUDED.category_id, subcategory_id=EXCLUDED.subcategory_id,
              listing_type=EXCLUDED.listing_type, short_description=EXCLUDED.short_description,
@@ -203,6 +205,7 @@ export async function POST(request: NextRequest) {
              quantity_settings=EXCLUDED.quantity_settings, required_fields=EXCLUDED.required_fields,
              attachments=EXCLUDED.attachments, links=EXCLUDED.links,
              instructions=EXCLUDED.instructions, sort_order=EXCLUDED.sort_order,
+             type_config=EXCLUDED.type_config,
              published_at=COALESCE(marketplace_listings.published_at, EXCLUDED.published_at),
              updated_at=now()
            RETURNING (xmax = 0) AS inserted`,
@@ -216,6 +219,7 @@ export async function POST(request: NextRequest) {
             JSON.stringify(deliveryConfig), JSON.stringify(addons), JSON.stringify(tiers), images,
             JSON.stringify(qty), JSON.stringify(requiredFields), JSON.stringify(attachments), JSON.stringify(links),
             get(row, 'instructions'), parseOptionalNumber(get(row, 'sort_order')) ?? 0,
+            JSON.stringify(typeConfig),
           ]
         );
         if (res[0]?.inserted) inserted++;

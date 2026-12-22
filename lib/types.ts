@@ -281,6 +281,7 @@ export type ListingType =
   | 'quantity_service'
   | 'token'
   | 'simple_product'
+  | 'advertising'
   // legacy aliases (normalized to canonical types on write)
   | 'product'
   | 'digital'
@@ -317,6 +318,9 @@ export interface MarketplaceNegotiation {
   customer_phone?: string | null;
   proposed_price: number;
   proposed_quantity: number;
+  package_id?: string | null;
+  ad_type_id?: string | null;
+  ad_days?: number | null;
   customer_message?: string | null;
   admin_response?: string | null;
   status: 'pending' | 'accepted' | 'declined' | 'closed' | 'expired';
@@ -395,6 +399,19 @@ export interface ListingPackage {
   available_addon_ids?: string[];
 }
 
+export interface AdDurationOption {
+  days: number;
+  price: number;
+  label?: string;
+}
+
+export interface AdTypeOption {
+  id: string;
+  name: string;
+  description?: string;
+  durations: AdDurationOption[];
+}
+
 /** Dynamic per-listing-type configuration (course details, digital product metadata, package options, spreadsheet rules). */
 export interface ListingTypeConfig {
   // Course
@@ -424,6 +441,8 @@ export interface ListingTypeConfig {
   required_columns?: string[];
   // Token / simple product notes
   delivery_note?: string;
+  // Advertising: buyer selects an ad type and a duration; each duration has its own price.
+  ad_types?: AdTypeOption[];
   [key: string]: unknown;
 }
 

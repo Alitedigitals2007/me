@@ -1,6 +1,7 @@
 'use client';
 
-import type { DomainHostingItem, ListingTypeConfig } from '@/lib/types';
+import { useState } from 'react';
+import type { AdDurationOption, AdTypeOption, DomainHostingItem, ListingTypeConfig } from '@/lib/types';
 import { BILLING_INTERVALS, LISTING_QUESTION_TYPES, type CanonicalListingType, type BillingIntervalValue } from '@/lib/marketplace-input';
 
 export const inputCls =
@@ -17,6 +18,7 @@ export const LISTING_TYPE_CARDS: { value: CanonicalListingType; label: string; i
   { value: 'quantity_service', label: 'Quantity-Based Service', icon: '🧮', hint: 'Per-person or per-unit pricing with tiers and spreadsheets.' },
   { value: 'token', label: 'Token / Scratch Card', icon: '🎫', hint: 'NECO scratch cards, exam tokens and similar items.' },
   { value: 'simple_product', label: 'Simple Product', icon: '📦', hint: 'A straightforward product with a fixed price.' },
+  { value: 'advertising', label: 'Advertising', icon: '📣', hint: 'Ad types with duration-based pricing (e.g. status ads for 1, 3 or 7 days).' },
 ];
 
 export const QUESTION_TYPE_OPTIONS = LISTING_QUESTION_TYPES.map((t) => ({
@@ -533,6 +535,208 @@ export function QuestionBuilder({
   );
 }
 
+/* ---------------------------- Advertising Builder ---------------------------- */
+
+interface AdDurationDraft {
+  days: string;
+  price: string;
+  label: string;
+}
+
+interface AdTypeDraft {
+  id: string;
+  name: string;
+  description: string;
+  durations: AdDurationDraft[];
+}
+
+function adDraftsFromConfig(raw: unknown): AdTypeDraft[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((r) => {
+    const t = (r ?? {}) as Record<string, unknown>;
+    const durations = Array.isArray(t.durations) ? t.durations : [];
+    return {
+      id: String(t.id ?? ''),
+      name: String(t.name ?? ''),
+      description: String(t.description ?? ''),
+      durations: durations.map((rd) => {
+        const d = (rd ?? {}) as Record<string, unknown>;
+        return {
+          days: d.days != null ? String(d.days) : '',
+          price: d.price != null ? String(d.price) : '',
+          label: String(d.label ?? ''),
+        };
+      }),
+    };
+  });
+}
+
+function adTypesFromDrafts(drafts: AdTypeDraft[]): AdTypeOption[] {
+  return drafts
+    .filter((t) => t.name.trim())
+    .map((t) => {
+      const durations: AdDurationOption[] = t.durations
+        .map((d) => {
+          const days = Math.floor(Number(d.days));
+          const priceRaw = d.price.trim();
+          if (!priceRaw) return null;
+          const price = Number(priceRaw);
+          if (!Number.isFinite(days) || days < 1 || days > 365) return null;
+          if (!Number.isFinite(price) || price < 0) return null;
+          const item: AdDurationOption = { days, price: Math.round(price * 100) / 100 };
+          if (d.label.trim()) item.label = d.label.trim().slice(0, 80);
+          return item;
+        })
+        .filter((d): d is AdDurationOption => !!d)
+        .sort((a, b) => a.days - b.days);
+      return {
+        id: t.id.trim(),
+        name: t.name.trim(),
+        ...(t.description.trim() ? { description: t.description.trim() } : {}),
+        durations,
+      };
+    });
+}
+
+export function AdvertisingBuilder({
+  value,
+  onChange,
+}: {
+  value: ListingTypeConfig;
+  onChange: (next: ListingTypeConfig) => void;
+}) {
+  const [types, setTypes] = useState<AdTypeDraft[]>(() => adDraftsFromConfig(value.ad_types));
+
+  const apply = (next: AdTypeDraft[]) => {
+    setTypes(next);
+    onChange({ ...value, ad_types: adTypesFromDrafts(next) });
+  };
+  const updateType = (ti: number, patch: Partial<AdTypeDraft>) =>
+    apply(types.map((t, j) => (j === ti ? { ...t, ...patch } : t)));
+  const updateDuration = (ti: number, di: number, patch: Partial<AdDurationDraft>) =>
+    apply(
+      types.map((t, j) =>
+        j === ti
+          ? { ...t, durations: t.durations.map((d, k) => (k === di ? { ...d, ...patch } : d)) }
+          : t
+      )
+    );
+  const addType = () =>
+    apply([
+      ...types,
+      { id: '', name: '', description: '', durations: [{ days: '1', price: '', label: '' }] },
+    ]);
+  const addDuration = (ti: number) => {
+    const t = types[ti];
+    const maxDays = t.durations.reduce((m, d) => Math.max(m, Math.floor(Number(d.days)) || 0), 0);
+    updateType(ti, {
+      durations: [...t.durations, { days: String(maxDays + 1), price: '', label: '' }],
+    });
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-black uppercase tracking-wider text-muted">Ad types &amp; duration prices</p>
+          <p className="mt-0.5 text-[11px] text-muted">
+            Buyers choose an ad type and how many days to run it. Each duration has its own price; totals multiply by quantity.
+          </p>
+        </div>
+        <button type="button" onClick={addType} className={tinyBtn}>+ Add ad type</button>
+      </div>
+      {types.length === 0 && (
+        <p className="rounded-xl bg-card p-3 text-xs text-muted ring-1 ring-line">
+          No ad types yet. Add at least one (e.g. WhatsApp Status Ad) with duration prices (e.g. 1 day, 3 days, 7 days).
+        </p>
+      )}
+      {types.map((t, ti) => (
+        <div key={`${t.id || 'ad-type'}-${ti}`} className="rounded-xl bg-card p-4 ring-1 ring-line space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-black uppercase tracking-wider text-muted">Ad type {ti + 1}</span>
+            <button type="button" onClick={() => apply(types.filter((_, j) => j !== ti))} className={removeBtn}>Remove ad type</button>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Ad type name *</label>
+              <input
+                value={t.name}
+                onChange={(e) => updateType(ti, { name: e.target.value })}
+                placeholder="e.g. WhatsApp Status Ad"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Description (optional)</label>
+              <input
+                value={t.description}
+                onChange={(e) => updateType(ti, { description: e.target.value })}
+                placeholder="Where the ad appears and what the buyer gets"
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Durations &amp; prices</p>
+              <button type="button" onClick={() => addDuration(ti)} className={tinyBtn}>+ Add duration</button>
+            </div>
+            {t.durations.length === 0 && (
+              <p className="text-[11px] text-muted">Add at least one duration (in days) with a price.</p>
+            )}
+            {t.durations.map((d, di) => (
+              <div key={di} className="grid sm:grid-cols-[0.7fr_0.9fr_1.2fr_auto] gap-2 items-end">
+                <div>
+                  <label className={labelCls}>Days *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="365"
+                    value={d.days}
+                    onChange={(e) => updateDuration(ti, di, { days: e.target.value })}
+                    placeholder="e.g. 1"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Price (₦) *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={d.price}
+                    onChange={(e) => updateDuration(ti, di, { price: e.target.value })}
+                    placeholder="e.g. 1500"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Label (optional)</label>
+                  <input
+                    value={d.label}
+                    onChange={(e) => updateDuration(ti, di, { label: e.target.value })}
+                    placeholder="e.g. 3 days"
+                    className={inputCls}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateType(ti, { durations: t.durations.filter((_, k) => k !== di) })
+                  }
+                  className={removeBtn}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* ---------------------------- Type-specific fields ---------------------------- */
 
 function linesToList(value: string): string[] {
@@ -742,6 +946,10 @@ export function TypeSpecificFields({
         </div>
       </div>
     );
+  }
+
+  if (listingType === 'advertising') {
+    return <AdvertisingBuilder value={value} onChange={onChange} />;
   }
 
   return <p className="text-xs text-muted">A simple product uses a fixed price, optional stock and optional add-ons.</p>;

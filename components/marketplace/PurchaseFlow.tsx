@@ -50,6 +50,7 @@ interface SelectionPayload {
   domain_id: number | null;
   hosting_id: number | null;
   custom_data: Record<string, unknown>;
+  negotiation_id?: string | null;
 }
 
 const BILLING_SHORT: Record<string, string> = {
@@ -289,6 +290,7 @@ export default function PurchaseFlow({
 }) {
   const listingType = listing.listing_type;
   const isConfigurable = listingType === 'configurable_package';
+  const isAdvertising = listingType === 'advertising';
   const packages: ListingPackage[] = Array.isArray(listing.packages) ? listing.packages : [];
   const typeConfig = (listing.type_config ?? {}) as ListingTypeConfig;
   const allAddons = Array.isArray(listing.addons) ? listing.addons : [];
@@ -299,9 +301,19 @@ export default function PurchaseFlow({
   const minQty = Math.max(1, Number(listing.quantity_settings?.min) || 1);
   const maxQty = listing.quantity_settings?.max ?? (listing.stock ?? 9999);
   const stepQty = Math.max(1, Number(listing.quantity_settings?.step) || 1);
+  const adTypes = useMemo(
+    () =>
+      isAdvertising && Array.isArray(typeConfig.ad_types)
+        ? typeConfig.ad_types.filter((t) => t && Array.isArray(t.durations) && t.durations.length > 0)
+        : [],
+    [isAdvertising, typeConfig.ad_types]
+  );
 
   const defaultPkg = packages.find((p) => p.is_default) ?? packages[0] ?? null;
+  const hasPackageChoice = !isAdvertising && packages.length > 0;
   const [selectedPackageId, setSelectedPackageId] = useState<string>(defaultPkg?.id ?? '');
+  const [adTypeId, setAdTypeId] = useState<string>(() => adTypes[0]?.id ?? '');
+  const [adDays, setAdDays] = useState<number>(() => adTypes[0]?.durations?.[0]?.days ?? 0);
   const [quantity, setQuantity] = useState<number>(minQty);
   const [selectedAddons, setSelectedAddons] = useState<string[]>(() =>
     allAddons.filter((a) => a.required).map((a) => a.id)
@@ -334,7 +346,17 @@ export default function PurchaseFlow({
   const [negotiation, setNegotiation] = useState<{ id: string; status: string; proposed_price: number; proposed_quantity: number; package_id?: string | null } | null>(null);
   const [negError, setNegError] = useState<string | null>(null);
 
-  const selectedPackage = packages.find((p) => p.id === selectedPackageId) ?? defaultPkg;
+  const selectedPackage = hasPackageChoice ? (packages.find((p) => p.id === selectedPackageId) ?? defaultPkg) : null;
+  const selectedAdType = adTypes.find((t) => t.id === adTypeId) ?? adTypes[0] ?? null;
+  const selectedAdDuration =
+    selectedAdType?.durations.find((d) => Number(d.days) === Number(adDays)) ?? selectedAdType?.durations?.[0] ?? null;
+  const selectedAdKey = selectedAdType && selectedAdDuration ? `${selectedAdType.id}:${selectedAdDuration.days}` : '';
+
+  const chooseAdType = (id: string) => {
+    setAdTypeId(id);
+    const next = adTypes.find((t) => t.id === id);
+    setAdDays(next?.durations?.[0]?.days ?? 0);
+  };
 
   const allowedAddons = useMemo(() => {
     if (selectedPackage?.available_addon_ids?.length) {
@@ -394,21 +416,21 @@ export default function PurchaseFlow({
     setReferralCode(readReferralCode() || '');
   }, []);
 
-  const hasPackageChoice = packages.length > 0;
-  const effectiveQuantity = hasPackageChoice || isConfigurable ? 1 : quantity;
-  const showQuantity = !hasPackageChoice && !isConfigurable && listingType !== 'course';
+  // Quantity selection is available for every listing type, including packages, configurable packages and courses.
+  const effectiveQuantity = quantity;
+  const showQuantity = true;
   const hasOptionStep = isConfigurable || packages.length > 0 || allAddons.length > 0 || showQuantity || !!listing.negotiation_enabled;
 
   useEffect(() => {
     if (!hasOptionStep && step === 1) setStep(isConfigurable ? 1 : 2);
   }, [hasOptionStep, isConfigurable, step]);
 
-  // Changing package or quantity invalidates any prior negotiation for this item.
+  // Changing package, quantity or ad selection invalidates any prior negotiation for this item.
   useEffect(() => {
     setNegotiation(null);
     setNegStage('idle');
     setNegError(null);
-  }, [effectiveQuantity, selectedPackageId]);
+  }, [effectiveQuantity, selectedPackageId, selectedAdKey]);
 
   const selection = useMemo<SelectionPayload>(() => ({
     listing_id: listing.id,
@@ -417,9 +439,15 @@ export default function PurchaseFlow({
     addons: selectedAddons,
     domain_id: isConfigurable ? domainId : null,
     hosting_id: isConfigurable ? hostingId : null,
-    custom_data: answers,
+    custom_data: isAdvertising
+      ? {
+          ...answers,
+          ad_type_id: selectedAdType?.id ?? '',
+          ad_days: selectedAdDuration?.days ?? 0,
+        }
+      : answers,
     negotiation_id: negotiation?.id ?? null,
-  }), [listing.id, effectiveQuantity, hasPackageChoice, selectedPackage, selectedAddons, isConfigurable, domainId, hostingId, answers, negotiation?.id]);
+  }), [listing.id, effectiveQuantity, hasPackageChoice, selectedPackage, selectedAddons, isConfigurable, domainId, hostingId, answers, isAdvertising, selectedAdType?.id, selectedAdDuration?.days, negotiation?.id]);
 
   /* ── Negotiation: propose price ── */
   const proposeNegotiation = useCallback(async (e: React.FormEvent) => {
@@ -445,9 +473,11 @@ export default function PurchaseFlow({
           customerName: negName || contact.name || undefined,
           customerPhone: negPhone || contact.phone || undefined,
           proposedPrice: Number(negProposedPrice),
-          proposedQuantity: isConfigurable ? 1 : effectiveQuantity,
+          proposedQuantity: effectiveQuantity,
           customerMessage: negMessage || undefined,
           package_id: selectedPackage?.id ?? null,
+          ad_type_id: isAdvertising ? (selectedAdType?.id ?? null) : null,
+          ad_days: isAdvertising ? (selectedAdDuration?.days ?? null) : null,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -465,7 +495,7 @@ export default function PurchaseFlow({
     } finally {
       setNegLoading(false);
     }
-  }, [listing.id, contact.email, contact.name, contact.phone, negEmail, negName, negPhone, negProposedPrice, negMessage, isConfigurable, effectiveQuantity, selectedPackage?.id]);
+  }, [listing.id, contact.email, contact.name, contact.phone, negEmail, negName, negPhone, negProposedPrice, negMessage, effectiveQuantity, selectedPackage?.id, isAdvertising, selectedAdType?.id, selectedAdDuration?.days]);
 
   /* ── Poll for negotiation status updates ── */
   useEffect(() => {
@@ -521,7 +551,7 @@ export default function PurchaseFlow({
               addons: selection.addons,
               domain_id: selection.domain_id,
               hosting_id: selection.hosting_id,
-              custom_data: {},
+              custom_data: selection.custom_data,
               negotiation_id: negStage === 'accepted' ? negotiation?.id ?? null : null,
             }],
             coupon_code: couponCode || undefined,
@@ -554,6 +584,7 @@ export default function PurchaseFlow({
     selection.addons,
     selection.domain_id,
     selection.hosting_id,
+    selection.custom_data,
     couponCode,
     contact.email,
     previewNonce,
@@ -561,26 +592,31 @@ export default function PurchaseFlow({
     negotiation?.id,
   ]);
 
+  // Unit price for the current selection (package, ad duration, or base/tier price).
+  const currentUnitPrice = useMemo(() => {
+    if (isAdvertising) return selectedAdDuration ? Number(selectedAdDuration.price) || 0 : 0;
+    if (selectedPackage) return Number(selectedPackage.price) || 0;
+    if (priceTiers.length) {
+      const tier = priceTiers.find(
+        (t) => effectiveQuantity >= Number(t.min) && (t.max === null || t.max === undefined || effectiveQuantity <= Number(t.max))
+      );
+      if (tier) return Number(tier.price) || 0;
+    }
+    return Number(listing.discounted_price ?? listing.normal_price) || 0;
+  }, [isAdvertising, selectedAdDuration, selectedPackage, priceTiers, effectiveQuantity, listing.discounted_price, listing.normal_price]);
+
   // Local fallback estimate for immediate feedback before server preview arrives
   const localEstimate = useMemo(() => {
-    const base = selectedPackage
-      ? Number(selectedPackage.price) || 0
-      : (() => {
-          if (priceTiers.length) {
-            const tier = priceTiers.find((t) => effectiveQuantity >= Number(t.min) && (t.max === null || t.max === undefined || effectiveQuantity <= Number(t.max)));
-            if (tier) return Number(tier.price) || 0;
-          }
-          return Number(listing.discounted_price ?? listing.normal_price) || 0;
-        })();
+    const base = currentUnitPrice;
     const addonSum = allowedAddons
       .filter((a) => selectedAddons.includes(a.id) || a.required)
       .reduce((s, a) => s + (Number(a.price) || 0), 0);
-    const baseTotal = selectedPackage ? base : (base + addonSum) * effectiveQuantity;
-    const addonTotal = selectedPackage ? addonSum : 0;
+    const baseTotal = base * effectiveQuantity;
+    const addonTotal = addonSum * effectiveQuantity;
     const domain = isConfigurable && domainId !== null ? Number(allowedDomains.find((d) => d.id === domainId)?.price ?? inventory.find((i) => i.id === domainId)?.price ?? 0) : 0;
     const hosting = isConfigurable && hostingId !== null ? Number(allowedHosting.find((h) => h.id === hostingId)?.price ?? inventory.find((i) => i.id === hostingId)?.price ?? 0) : 0;
     return Math.round((baseTotal + addonTotal + domain + hosting) * 100) / 100;
-  }, [selectedPackage, priceTiers, listing.discounted_price, listing.normal_price, effectiveQuantity, allowedAddons, selectedAddons, isConfigurable, domainId, hostingId, allowedDomains, allowedHosting, inventory]);
+  }, [currentUnitPrice, effectiveQuantity, allowedAddons, selectedAddons, isConfigurable, domainId, hostingId, allowedDomains, allowedHosting, inventory]);
 
   const displaySubtotal = preview?.subtotal ?? localEstimate;
   const displayDiscount = preview?.discount ?? 0;
@@ -634,6 +670,16 @@ export default function PurchaseFlow({
 
   const goNext = () => {
     setError(null);
+    if (isAdvertising) {
+      if (!adTypes.length) {
+        setError('Advertising options are not configured for this listing yet.');
+        return;
+      }
+      if (!selectedAdType || !selectedAdDuration) {
+        setError('Choose an ad type and duration to continue.');
+        return;
+      }
+    }
     // Negotiation must be accepted before proceeding when enabled
     if (listing.negotiation_enabled && negStage !== 'accepted') {
       setError('Please propose a price and wait for admin approval before continuing. WhatsApp 09154681851 to follow up.');
@@ -667,6 +713,10 @@ export default function PurchaseFlow({
   const completePurchase = async () => {
     setError(null);
     if (!inStock) { setError('This item is currently out of stock.'); return; }
+    if (isAdvertising && (!selectedAdType || !selectedAdDuration)) {
+      setError('Choose an ad type and duration before paying.');
+      return;
+    }
     if (listing.negotiation_enabled && negStage !== 'accepted') {
       setError('Negotiation must be accepted before payment. Propose a price and wait for admin approval. WhatsApp 09154681851 to follow up.');
       return;
@@ -779,13 +829,77 @@ export default function PurchaseFlow({
         {/* Step 1: package / options */}
         {step === 1 && (
           <div className="space-y-4">
+            {isAdvertising && (
+              <div className="space-y-4">
+                {adTypes.length === 0 ? (
+                  <p className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700 ring-1 ring-red-200">
+                    Advertising options are not configured for this listing yet.
+                  </p>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <p className={labelCls}>Choose ad type *</p>
+                      {adTypes.map((t) => {
+                        const selected = selectedAdType?.id === t.id;
+                        const prices = t.durations.map((d) => Number(d.price) || 0);
+                        const fromPrice = prices.length ? Math.min(...prices) : 0;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => chooseAdType(t.id)}
+                            className={`w-full rounded-xl p-3.5 text-left ring-1 transition ${selected ? 'bg-accent/5 ring-accent' : 'bg-paper ring-line hover:ring-accent/40'}`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-semibold text-ink">{t.name}</span>
+                              <span className="font-display font-bold text-accent whitespace-nowrap">
+                                from {formatMoney(fromPrice)}
+                              </span>
+                            </div>
+                            {t.description && <p className="mt-1 text-xs text-muted">{t.description}</p>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {selectedAdType && (
+                      <div className="space-y-2">
+                        <p className={labelCls}>Choose duration (days) *</p>
+                        <div className="grid sm:grid-cols-2 gap-2">
+                          {selectedAdType.durations.map((d) => {
+                            const selected = Number(selectedAdDuration?.days) === Number(d.days);
+                            const label = d.label || `${d.days} day${Number(d.days) === 1 ? '' : 's'}`;
+                            return (
+                              <button
+                                key={d.days}
+                                type="button"
+                                onClick={() => setAdDays(Number(d.days))}
+                                className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-3 text-left ring-1 transition ${selected ? 'bg-accent/5 ring-accent' : 'bg-paper ring-line hover:ring-accent/40'}`}
+                              >
+                                <span className="font-semibold text-ink">{label}</span>
+                                <span className="font-display font-bold text-accent whitespace-nowrap">{formatMoney(Number(d.price) || 0)}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {selectedAdDuration && (
+                          <p className="text-xs text-muted">
+                            {selectedAdType.name} · {selectedAdDuration.label || `${selectedAdDuration.days} day${Number(selectedAdDuration.days) === 1 ? '' : 's'}`} ·{' '}
+                            {formatMoney(Number(selectedAdDuration.price) || 0)} per ad
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             {isConfigurable && (
               <div className="space-y-2">
                 <p className={labelCls}>Choose a package *</p>
                 {packages.length === 0 && (
                   <div className="rounded-xl bg-paper p-3.5 text-sm ring-1 ring-line">
                     <p className="font-semibold">{listing.title}</p>
-                    <p className="mt-0.5 font-display font-bold text-accent">{formatMoney(Number(listing.discounted_price ?? listing.normal_price) || 0)}</p>
+                    <p className="mt-0.5 font-display font-bold text-accent">{formatMoney(currentUnitPrice)}</p>
                   </div>
                 )}
                 {packages.map((p) => {
@@ -819,7 +933,7 @@ export default function PurchaseFlow({
               </div>
             )}
 
-            {!isConfigurable && packages.length > 0 && (
+            {!isConfigurable && hasPackageChoice && (
               <div className="space-y-2">
                 <p className={labelCls}>Choose a package *</p>
                 {packages.map((p) => {
@@ -857,7 +971,11 @@ export default function PurchaseFlow({
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <label htmlFor="purchase-quantity" className={labelCls}>
-                    {listingType === 'quantity_service' ? (typeConfig.participant_label || (typeConfig.pricing_model === 'per_unit' ? 'Quantity' : 'Number of people')) : 'Quantity'}
+                    {listingType === 'quantity_service'
+                      ? (typeConfig.participant_label || (typeConfig.pricing_model === 'per_unit' ? 'Quantity' : 'Number of people'))
+                      : isAdvertising
+                        ? 'Number of ads / placements'
+                        : 'Quantity'}
                   </label>
                   <span className="text-[11px] text-muted">
                     {listing.stock === null ? 'Unlimited' : `${listing.stock} available`}
@@ -894,13 +1012,13 @@ export default function PurchaseFlow({
                   >+</button>
                   {listingType === 'quantity_service' && (
                     <span className="ml-auto text-xs text-muted">
-                      {formatMoney(Number(listing.discounted_price ?? listing.normal_price) || 0)} per {typeConfig.pricing_model === 'per_unit' ? 'unit' : 'person'}
+                      {formatMoney(currentUnitPrice)} per {typeConfig.pricing_model === 'per_unit' ? 'unit' : 'person'}
                     </span>
                   )}
                 </div>
                 {listingType === 'quantity_service' && (
                   <p className="mt-2 text-xs font-semibold text-accent">
-                    Total = {quantity} × {formatMoney(Number(listing.discounted_price ?? listing.normal_price) || 0)} = {formatMoney(displaySubtotal)}
+                    Total = {quantity} × {formatMoney(currentUnitPrice)} = {formatMoney(displaySubtotal)}
                   </p>
                 )}
                 {listingType === 'quantity_service' && priceTiers.length > 0 && (
@@ -961,7 +1079,8 @@ export default function PurchaseFlow({
                 <div className="rounded-xl bg-card ring-1 ring-line p-5 space-y-3">
                   <h4 className="font-display font-bold text-lg">Negotiate Price</h4>
                   <p className="text-sm text-muted">
-                    Current price: <span className="font-semibold text-ink">{formatMoney(Number(listing.discounted_price ?? listing.normal_price) || 0)}</span>. Propose your price and message the admin.
+                    Current price: <span className="font-semibold text-ink">{formatMoney(currentUnitPrice)}</span>
+                    {effectiveQuantity > 1 ? ` × ${effectiveQuantity} = ${formatMoney(currentUnitPrice * effectiveQuantity)}` : ''}. Propose your price and message the admin.
                   </p>
 
                   {negStage === 'idle' && (
@@ -1233,6 +1352,13 @@ export default function PurchaseFlow({
         {/* Final Step: customer details & checkout */}
         {step === finalStep && (
           <div className="space-y-4">
+            {isAdvertising && selectedAdType && selectedAdDuration && (
+              <div className="rounded-xl bg-paper p-3.5 text-xs ring-1 ring-line space-y-1">
+                <p><span className="font-semibold">Ad type:</span> {selectedAdType.name}</p>
+                <p><span className="font-semibold">Duration:</span> {selectedAdDuration.label || `${selectedAdDuration.days} day${Number(selectedAdDuration.days) === 1 ? '' : 's'}`}</p>
+                <p><span className="font-semibold">Quantity:</span> {effectiveQuantity} × {formatMoney(currentUnitPrice)}</p>
+              </div>
+            )}
             {isConfigurable && (
               <div className="rounded-xl bg-paper p-3.5 text-xs ring-1 ring-line space-y-1">
                 <p><span className="font-semibold">Package:</span> {selectedPackage?.name || 'Standard'} · {formatMoney(Number(selectedPackage?.price ?? listing.normal_price) || 0)}</p>
@@ -1339,6 +1465,7 @@ export default function PurchaseFlow({
                           {line.component_type === 'package' ? `${line.component_name}` : line.component_type === 'domain' || line.component_type === 'hosting' || line.component_type === 'addon' ? line.component_name : line.component_name || 'Item'}
                         </span>
                         <span className="block text-[11px] text-muted">
+                          {isAdvertising && line.description ? `${line.description} · ` : ''}
                           {line.quantity > 1 ? `${line.quantity} × ${formatMoney(line.unit_price)}` : line.component_type === 'package' ? (selectedPackage?.name ?? 'Package') : line.component_type === 'item' ? listing.title : line.component_type}
                           {line.billing_interval && line.billing_interval !== 'one-time' ? ` · ${line.billing_interval}` : ''}
                         </span>

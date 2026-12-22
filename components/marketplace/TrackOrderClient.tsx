@@ -250,7 +250,7 @@ export default function TrackOrderClient() {
             <div className="space-y-3">
               {(order.items as TrackedItem[]).map((item, i) => {
                 const answers = Object.entries(item.custom_data ?? {}).filter(([key, value]) =>
-                  !['email', 'name', 'phone'].includes(key) && value !== '' && value !== null && value !== undefined
+                  !['email', 'name', 'phone', 'ad_type_id'].includes(key) && value !== '' && value !== null && value !== undefined
                 );
                 const isComponent = !!item.component_type && item.component_type !== 'item';
                 return (

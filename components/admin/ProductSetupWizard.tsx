@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { AdminCategory, AdminListing } from './MarketplaceAdmin';
 import type { DomainHostingItem, ListingTypeConfig } from '@/lib/types';
-import type { CanonicalListingType } from '@/lib/marketplace-input';
+import { minAdTypePrice, normalizeListingType, type CanonicalListingType } from '@/lib/marketplace-input';
 import { formatMoney } from '@/lib/utils';
 import {
   AddonBuilder,
@@ -59,7 +59,7 @@ export default function ProductSetupWizard({
   onCancel: () => void;
   onSaved: (msg: string) => void;
 }) {
-  const initialType = (listing?.listing_type ?? 'simple_product') as CanonicalListingType;
+  const initialType: CanonicalListingType = normalizeListingType(listing?.listing_type, 'simple_product');
   const [step, setStep] = useState<number>(listing ? 1 : 0);
   const [listingType, setListingType] = useState<CanonicalListingType>(initialType);
 
@@ -128,7 +128,34 @@ export default function ProductSetupWizard({
   );
 
   const defaultPackage = packages.find((p) => p.is_default) ?? packages[0];
-  const displayPrice = packages.length > 0 ? Number(defaultPackage?.price) || 0 : Number(basePrice) || 0;
+  const adMinPrice = listingType === 'advertising' ? minAdTypePrice(typeConfig) : null;
+  const displayPrice =
+    listingType === 'advertising'
+      ? adMinPrice ?? (Number(basePrice) || 0)
+      : packages.length > 0
+        ? Number(defaultPackage?.price) || 0
+        : Number(basePrice) || 0;
+
+  function advertisingConfigError(): string | null {
+    if (listingType !== 'advertising') return null;
+    const adTypes = Array.isArray(typeConfig.ad_types) ? typeConfig.ad_types : [];
+    const named = adTypes.filter((t) => t && String(t.name ?? '').trim());
+    if (!named.length) return 'Add at least one advertising type.';
+    if (!named.some((t) => Array.isArray(t.durations) && t.durations.length > 0)) {
+      return 'Add at least one duration price for your advertising types.';
+    }
+    for (const t of named) {
+      for (const d of t.durations ?? []) {
+        if (!Number.isFinite(Number(d.days)) || Number(d.days) < 1) {
+          return `Enter a valid number of days for "${t.name}".`;
+        }
+        if (!Number.isFinite(Number(d.price)) || Number(d.price) < 0) {
+          return `Enter a valid price for the ${d.days}-day duration of "${t.name}".`;
+        }
+      }
+    }
+    return null;
+  }
 
   async function uploadFiles(files: FileList | null, kind: 'image' | 'delivery') {
     if (!files || !files.length) return;
@@ -171,11 +198,13 @@ export default function ProductSetupWizard({
     if (!shortDesc.trim()) return 'Enter a short product description.';
     if (!fullDesc.trim() || fullDesc.trim().length < 30) return 'Add product details of at least 30 characters.';
     if (!images.length) return 'Upload at least one product image.';
-    if (!quoteRequired && listingType !== 'configurable_package') {
+    if (!quoteRequired && listingType !== 'configurable_package' && listingType !== 'advertising') {
       if (basePrice !== '' && (!Number.isFinite(Number(basePrice)) || Number(basePrice) < 0)) {
         return 'Enter a valid price or mark as quote required.';
       }
     }
+    const adErr = advertisingConfigError();
+    if (adErr) return adErr;
     return null;
   }
 
@@ -189,7 +218,7 @@ export default function ProductSetupWizard({
         return `Enter a valid price for package "${p.name || 'unnamed'}".`;
       }
     }
-    if (!quoteRequired && listingType !== 'configurable_package' && packages.length === 0) {
+    if (!quoteRequired && listingType !== 'configurable_package' && listingType !== 'advertising' && packages.length === 0) {
       if (basePrice === '' || !Number.isFinite(Number(basePrice)) || Number(basePrice) < 0) {
         return 'Enter a valid base price, add a package, or mark the listing as quote required.';
       }
@@ -224,9 +253,15 @@ export default function ProductSetupWizard({
     const pkgPayload = packagePayload(packages);
     const addonPayload = addonsPayload(addons);
     const questionPayload = questionsPayload(questions);
-    const fallbackPrice = pkgPayload.length
-      ? Number((pkgPayload.find((p) => p.is_default) ?? pkgPayload[0]).price) || 0
-      : quoteRequired ? 0 : Number(basePrice) || 0;
+    const adErr = advertisingConfigError();
+    if (adErr) { setError(adErr); return; }
+    const adPrice = listingType === 'advertising' ? minAdTypePrice(typeConfig) : null;
+    const fallbackPrice =
+      listingType === 'advertising'
+        ? adPrice ?? 0
+        : pkgPayload.length
+          ? Number((pkgPayload.find((p) => p.is_default) ?? pkgPayload[0]).price) || 0
+          : quoteRequired ? 0 : Number(basePrice) || 0;
 
     const deliveryConfig: Record<string, unknown> = {
       ...(deliveryLink.trim() ? { link: deliveryLink.trim() } : {}),
@@ -516,7 +551,7 @@ export default function ProductSetupWizard({
           <div className="rounded-xl bg-card/70 p-4 ring-1 ring-line space-y-3">
             <p className="text-xs font-black uppercase tracking-wider text-muted">Pricing, stock &amp; quantity</p>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {listingType !== 'configurable_package' && (
+              {listingType !== 'configurable_package' && listingType !== 'advertising' && (
                 <div>
                   <label className={labelCls}>Base price (₦) {!quoteRequired && packages.length === 0 ? '*' : ''}</label>
                   <input type="number" min="0" step="0.01" value={basePrice} onChange={(e) => setBasePrice(e.target.value)} disabled={quoteRequired} className={inputCls} />
@@ -551,6 +586,12 @@ export default function ProductSetupWizard({
             </div>
             {listingType === 'configurable_package' && (
               <p className="text-[11px] text-muted">Package prices are set in the next step. The listing display price uses the default package price.</p>
+            )}
+            {listingType === 'advertising' && (
+              <p className="text-[11px] text-muted">
+                Advertising prices are set per ad type and duration below. The listing display price uses the lowest duration price
+                {adMinPrice != null ? ` (${formatMoney(adMinPrice)})` : ''}.
+              </p>
             )}
             {listingType === 'quantity_service' && (
               <div className="rounded-lg bg-paper ring-1 ring-line p-3 space-y-2">
@@ -741,7 +782,13 @@ export default function ProductSetupWizard({
               <div className="rounded-lg bg-paper p-3 ring-1 ring-line">
                 <p className="font-bold text-muted uppercase tracking-wider text-[10px]">Price</p>
                 <p className="mt-1 font-display text-lg font-bold text-accent">{formatMoney(displayPrice)}</p>
-                <p className="text-muted">{packages.length ? `${packages.length} package${packages.length === 1 ? '' : 's'}` : 'Base price'}</p>
+                <p className="text-muted">
+                  {listingType === 'advertising'
+                    ? `${(typeConfig.ad_types ?? []).filter((t) => t.durations?.length).length} ad type(s) · duration pricing`
+                    : packages.length
+                      ? `${packages.length} package${packages.length === 1 ? '' : 's'}`
+                      : 'Base price'}
+                </p>
               </div>
               <div className="rounded-lg bg-paper p-3 ring-1 ring-line">
                 <p className="font-bold text-muted uppercase tracking-wider text-[10px]">Add-ons &amp; questions</p>
