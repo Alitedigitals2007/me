@@ -28,10 +28,10 @@ export async function POST(request: NextRequest) {
     const v = parsed.value;
     const { rows } = await getPool().query(
       `INSERT INTO marketplace_domain_hosting
-        (kind, name, description, price, billing_interval, status, is_active, notes, sort_order)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        (kind, name, description, price, new_price, renewal_price, billing_interval, status, is_active, notes, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
        RETURNING *`,
-      [v.kind, v.name, v.description, v.price, v.billing_interval, v.status, v.is_active, v.notes, v.sort_order]
+      [v.kind, v.name, v.description, v.price, v.new_price, v.renewal_price, v.billing_interval, v.status, v.is_active, v.notes, v.sort_order]
     );
     return NextResponse.json({ item: serializeInventoryRow(rows[0]) }, { status: 201 });
   } catch (e) {

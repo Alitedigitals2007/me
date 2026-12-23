@@ -91,6 +91,29 @@ export default function AdminAffiliatesManager({
     }
   };
 
+  const removeAffiliate = async (a: Affiliate) => {
+    if (
+      !confirm(
+        `Delete affiliate "${a.name}" (${a.email})? Their referral clicks, commissions and payout requests will also be deleted. Existing orders keep their referral code. This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setBusy(`del-${a.id}`);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/admin/affiliates/${a.id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Delete failed');
+      setMessage({ type: 'success', text: `Affiliate "${a.name}" deleted.` });
+      router.refresh();
+    } catch (e) {
+      setMessage({ type: 'error', text: e instanceof Error ? e.message : 'Delete failed' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const approve = async (t: Transfer) => {
     setBusy(`tr-${t.id}`);
     setMessage(null);
@@ -158,13 +181,22 @@ export default function AdminAffiliatesManager({
                     <span className={`rounded-full px-2 py-0.5 text-xs font-bold capitalize ${STATUS_STYLES[a.status] ?? 'bg-gray-100'}`}>{a.status}</span>
                   </td>
                   <td className="py-2.5">
-                    <button
-                      onClick={() => toggleStatus(a)}
-                      disabled={busy === `aff-${a.id}`}
-                      className="rounded-lg bg-paper px-3 py-1.5 text-xs font-bold ring-1 ring-line hover:ring-accent/50 disabled:opacity-50"
-                    >
-                      {busy === `aff-${a.id}` ? '…' : a.status === 'active' ? 'Suspend' : 'Activate'}
-                    </button>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        onClick={() => toggleStatus(a)}
+                        disabled={busy === `aff-${a.id}` || busy === `del-${a.id}`}
+                        className="rounded-lg bg-paper px-3 py-1.5 text-xs font-bold ring-1 ring-line hover:ring-accent/50 disabled:opacity-50"
+                      >
+                        {busy === `aff-${a.id}` ? '…' : a.status === 'active' ? 'Suspend' : 'Activate'}
+                      </button>
+                      <button
+                        onClick={() => void removeAffiliate(a)}
+                        disabled={busy === `del-${a.id}` || busy === `aff-${a.id}`}
+                        className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-100 disabled:opacity-50"
+                      >
+                        {busy === `del-${a.id}` ? 'Deleting…' : 'Delete'}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

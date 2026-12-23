@@ -6,6 +6,7 @@ import { formatMoney } from '@/lib/utils';
 import { readBuyerContact, readReferralCode, saveBuyerContact, saveReferralCode } from '@/lib/buyer-contact';
 import type {
   DomainHostingItem,
+  DomainHostingServiceType,
   ListingPackage,
   ListingTypeConfig,
   MarketplaceListing,
@@ -48,7 +49,9 @@ interface SelectionPayload {
   package_id: string | null;
   addons: string[];
   domain_id: number | null;
+  domain_service_type: DomainHostingServiceType;
   hosting_id: number | null;
+  hosting_service_type: DomainHostingServiceType;
   custom_data: Record<string, unknown>;
   negotiation_id?: string | null;
 }
@@ -61,6 +64,70 @@ const BILLING_SHORT: Record<string, string> = {
   weekly: '/week',
   daily: '/day',
 };
+
+function inventoryPrice(item: DomainHostingItem | null | undefined, serviceType: DomainHostingServiceType): number {
+  if (!item) return 0;
+  const fallback = Number(item.price) || 0;
+  const raw = serviceType === 'renewal' ? item.renewal_price : item.new_price;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function ServiceTypeChooser({
+  kind,
+  serviceType,
+  onChange,
+  newPrice,
+  renewalPrice,
+  billingInterval,
+}: {
+  kind: 'domain' | 'hosting';
+  serviceType: DomainHostingServiceType;
+  onChange: (type: DomainHostingServiceType) => void;
+  newPrice: number;
+  renewalPrice: number;
+  billingInterval: string;
+}) {
+  return (
+    <div className="rounded-xl bg-paper p-3 ring-1 ring-line space-y-2">
+      <p className="text-xs font-bold uppercase tracking-wider text-muted">
+        {kind === 'domain' ? 'Domain' : 'Hosting'} — new or renewal?
+      </p>
+      <div className="grid sm:grid-cols-2 gap-2">
+        {(['new', 'renewal'] as const).map((t) => {
+          const active = serviceType === t;
+          return (
+            <label
+              key={t}
+              className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 ring-1 transition ${
+                active ? 'bg-accent/5 ring-accent' : 'bg-card ring-line hover:ring-accent/40'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name={`${kind}_service_type`}
+                  checked={active}
+                  onChange={() => onChange(t)}
+                  className="accent-accent"
+                />
+                <span className="text-sm font-semibold text-ink">{t === 'new' ? 'New' : 'Renewal'}</span>
+              </span>
+              <span className="text-right text-xs font-bold text-accent whitespace-nowrap">
+                {formatMoney(t === 'new' ? newPrice : renewalPrice)}
+                {billingInterval && billingInterval !== 'one-time' && (
+                  <span className="block text-[10px] font-normal text-muted">
+                    {BILLING_SHORT[billingInterval] || billingInterval}
+                  </span>
+                )}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function uploadWithProgress(
   file: File,
@@ -319,7 +386,9 @@ export default function PurchaseFlow({
     allAddons.filter((a) => a.required).map((a) => a.id)
   );
   const [domainId, setDomainId] = useState<number | null>(null);
+  const [domainServiceType, setDomainServiceType] = useState<DomainHostingServiceType>('new');
   const [hostingId, setHostingId] = useState<number | null>(null);
+  const [hostingServiceType, setHostingServiceType] = useState<DomainHostingServiceType>('new');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [contact, setContact] = useState({ name: '', email: '', phone: '' });
   const [couponInput, setCouponInput] = useState('');
@@ -406,6 +475,11 @@ export default function PurchaseFlow({
     if (hostingId !== null && !allowedHosting.some((h) => h.id === hostingId)) setHostingId(null);
   }, [allowedHosting, hostingId]);
 
+  const selectedDomain = domainId !== null ? (allowedDomains.find((d) => d.id === domainId) ?? null) : null;
+  const selectedHosting = hostingId !== null ? (allowedHosting.find((h) => h.id === hostingId) ?? null) : null;
+  const domainPrice = inventoryPrice(selectedDomain, domainServiceType);
+  const hostingPrice = inventoryPrice(selectedHosting, hostingServiceType);
+
   useEffect(() => {
     const saved = readBuyerContact();
     setContact({
@@ -443,7 +517,9 @@ export default function PurchaseFlow({
     package_id: hasPackageChoice ? (selectedPackage?.id ?? null) : null,
     addons: selectedAddons,
     domain_id: isConfigurable ? domainId : null,
+    domain_service_type: domainServiceType,
     hosting_id: isConfigurable ? hostingId : null,
+    hosting_service_type: hostingServiceType,
     custom_data: isAdvertising
       ? {
           ...answers,
@@ -451,7 +527,7 @@ export default function PurchaseFlow({
           ad_days: selectedAdDuration?.days ?? 0,
         }
       : answers,
-  }), [listing.id, effectiveQuantity, hasPackageChoice, selectedPackage, selectedAddons, isConfigurable, domainId, hostingId, answers, isAdvertising, selectedAdType?.id, selectedAdDuration?.days]);
+  }), [listing.id, effectiveQuantity, hasPackageChoice, selectedPackage, selectedAddons, isConfigurable, domainId, domainServiceType, hostingId, hostingServiceType, answers, isAdvertising, selectedAdType?.id, selectedAdDuration?.days]);
 
   // Unit price for the current selection (package, ad duration, or base/tier price).
   const currentUnitPrice = useMemo(() => {
@@ -579,7 +655,9 @@ export default function PurchaseFlow({
               package_id: selection.package_id,
               addons: selection.addons,
               domain_id: selection.domain_id,
+              domain_service_type: selection.domain_service_type,
               hosting_id: selection.hosting_id,
+              hosting_service_type: selection.hosting_service_type,
               custom_data: selection.custom_data,
             }],
             coupon_code: couponCode || undefined,
@@ -611,7 +689,9 @@ export default function PurchaseFlow({
     selection.package_id,
     selection.addons,
     selection.domain_id,
+    selection.domain_service_type,
     selection.hosting_id,
+    selection.hosting_service_type,
     selection.custom_data,
     couponCode,
     contact.email,
@@ -626,10 +706,10 @@ export default function PurchaseFlow({
       .reduce((s, a) => s + (Number(a.price) || 0), 0);
     const baseTotal = base * effectiveQuantity;
     const addonTotal = addonSum * effectiveQuantity;
-    const domain = isConfigurable && domainId !== null ? Number(allowedDomains.find((d) => d.id === domainId)?.price ?? inventory.find((i) => i.id === domainId)?.price ?? 0) : 0;
-    const hosting = isConfigurable && hostingId !== null ? Number(allowedHosting.find((h) => h.id === hostingId)?.price ?? inventory.find((i) => i.id === hostingId)?.price ?? 0) : 0;
+    const domain = isConfigurable ? domainPrice : 0;
+    const hosting = isConfigurable ? hostingPrice : 0;
     return Math.round((baseTotal + addonTotal + domain + hosting) * 100) / 100;
-  }, [currentUnitPrice, effectiveQuantity, allowedAddons, selectedAddons, isConfigurable, domainId, hostingId, allowedDomains, allowedHosting, inventory]);
+  }, [currentUnitPrice, effectiveQuantity, allowedAddons, selectedAddons, isConfigurable, domainPrice, hostingPrice]);
 
   const displaySubtotal = preview?.subtotal ?? localEstimate;
   const displayDiscount = preview?.discount ?? 0;
@@ -1324,11 +1404,22 @@ export default function PurchaseFlow({
                   </span>
                 </span>
                 <span className="text-right text-xs font-bold text-accent whitespace-nowrap">
-                  {formatMoney(d.price)}
-                  <span className="block font-normal text-muted">{d.billing_interval}</span>
+                  New {formatMoney(Number(d.new_price ?? d.price) || 0)}
+                  <span className="block font-normal text-muted">Renewal {formatMoney(Number(d.renewal_price ?? d.price) || 0)}</span>
+                  <span className="block text-[10px] font-normal text-muted">{d.billing_interval}</span>
                 </span>
               </label>
             ))}
+            {selectedDomain && (
+              <ServiceTypeChooser
+                kind="domain"
+                serviceType={domainServiceType}
+                onChange={setDomainServiceType}
+                newPrice={Number(selectedDomain.new_price ?? selectedDomain.price) || 0}
+                renewalPrice={Number(selectedDomain.renewal_price ?? selectedDomain.price) || 0}
+                billingInterval={selectedDomain.billing_interval}
+              />
+            )}
             {typeConfig.allow_no_domain !== false && (
               <label className={`flex items-center justify-between gap-3 rounded-xl p-3 ring-1 cursor-pointer ${domainId === null ? 'bg-accent/5 ring-accent' : 'bg-paper ring-line hover:ring-accent/40'}`}>
                 <span className="flex items-center gap-2.5">
@@ -1356,11 +1447,22 @@ export default function PurchaseFlow({
                   </span>
                 </span>
                 <span className="text-right text-xs font-bold text-accent whitespace-nowrap">
-                  {formatMoney(h.price)}
-                  <span className="block font-normal text-muted">{h.billing_interval}</span>
+                  New {formatMoney(Number(h.new_price ?? h.price) || 0)}
+                  <span className="block font-normal text-muted">Renewal {formatMoney(Number(h.renewal_price ?? h.price) || 0)}</span>
+                  <span className="block text-[10px] font-normal text-muted">{h.billing_interval}</span>
                 </span>
               </label>
             ))}
+            {selectedHosting && (
+              <ServiceTypeChooser
+                kind="hosting"
+                serviceType={hostingServiceType}
+                onChange={setHostingServiceType}
+                newPrice={Number(selectedHosting.new_price ?? selectedHosting.price) || 0}
+                renewalPrice={Number(selectedHosting.renewal_price ?? selectedHosting.price) || 0}
+                billingInterval={selectedHosting.billing_interval}
+              />
+            )}
             {typeConfig.allow_no_hosting !== false && (
               <label className={`flex items-center justify-between gap-3 rounded-xl p-3 ring-1 cursor-pointer ${hostingId === null ? 'bg-accent/5 ring-accent' : 'bg-paper ring-line hover:ring-accent/40'}`}>
                 <span className="flex items-center gap-2.5">
@@ -1370,7 +1472,7 @@ export default function PurchaseFlow({
                 <span className="text-xs font-semibold text-muted">₦0</span>
               </label>
             )}
-            <p className="text-[11px] text-muted">Hosting and domain amounts are billed at their listed price.</p>
+            <p className="text-[11px] text-muted">Choose New or Renewal to see the price that applies to your selection.</p>
           </div>
         )}
 
@@ -1427,8 +1529,18 @@ export default function PurchaseFlow({
             {isConfigurable && (
               <div className="rounded-xl bg-paper p-3.5 text-xs ring-1 ring-line space-y-1">
                 <p><span className="font-semibold">Package:</span> {selectedPackage?.name || 'Standard'} · {formatMoney(Number(selectedPackage?.price ?? listing.normal_price) || 0)}</p>
-                <p><span className="font-semibold">Domain:</span> {domainId !== null ? (allowedDomains.find((d) => d.id === domainId)?.name || 'Selected') : 'None'}</p>
-                <p><span className="font-semibold">Hosting:</span> {hostingId !== null ? (allowedHosting.find((h) => h.id === hostingId)?.name || 'Selected') : 'None / customer-provided'}</p>
+                <p>
+                  <span className="font-semibold">Domain:</span>{' '}
+                  {selectedDomain
+                    ? `${selectedDomain.name} · ${domainServiceType === 'renewal' ? 'Renewal' : 'New'} (${formatMoney(domainPrice)})`
+                    : 'None'}
+                </p>
+                <p>
+                  <span className="font-semibold">Hosting:</span>{' '}
+                  {selectedHosting
+                    ? `${selectedHosting.name} · ${hostingServiceType === 'renewal' ? 'Renewal' : 'New'} (${formatMoney(hostingPrice)})`
+                    : 'None / customer-provided'}
+                </p>
                 <p><span className="font-semibold">Add-ons:</span> {selectedAddons.length ? allowedAddons.filter((a) => selectedAddons.includes(a.id)).map((a) => a.title).join(', ') : 'None'}</p>
               </div>
             )}

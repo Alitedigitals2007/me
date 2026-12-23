@@ -1,17 +1,40 @@
 import getPool from './db';
 import { ensureMarketplaceSchema } from './marketplace-schema';
 import { cleanBillingInterval } from './marketplace-input';
-import type { DomainHostingItem } from './types';
+import type { DomainHostingItem, DomainHostingServiceType } from './types';
+
+export function normalizeDomainHostingServiceType(value: unknown): DomainHostingServiceType {
+  return String(value ?? '').trim().toLowerCase() === 'renewal' ? 'renewal' : 'new';
+}
+
+/** Customer price for a domain/hosting inventory item for new purchase or renewal. */
+export function domainHostingPrice(
+  item: Pick<DomainHostingItem, 'price' | 'new_price' | 'renewal_price'>,
+  serviceType: DomainHostingServiceType
+): number {
+  const fallback = Number(item.price) || 0;
+  const raw = serviceType === 'renewal' ? item.renewal_price : item.new_price;
+  const n = Number(raw);
+  const value = Number.isFinite(n) ? n : fallback;
+  return Math.round(value * 100) / 100;
+}
 
 export function serializeInventoryRow(row: Record<string, unknown>): DomainHostingItem {
   const kind = String(row.kind) === 'hosting' ? 'hosting' : 'domain';
   const status = String(row.status) === 'unavailable' ? 'unavailable' : 'available';
+  const legacyPrice = Number(row.price) || 0;
+  const newPriceRaw = Number(row.new_price);
+  const renewalPriceRaw = Number(row.renewal_price);
+  const newPrice = row.new_price != null && Number.isFinite(newPriceRaw) ? newPriceRaw : legacyPrice;
+  const renewalPrice = row.renewal_price != null && Number.isFinite(renewalPriceRaw) ? renewalPriceRaw : newPrice;
   return {
     id: Number(row.id),
     kind,
     name: String(row.name ?? ''),
     description: String(row.description ?? ''),
-    price: Number(row.price) || 0,
+    price: newPrice,
+    new_price: newPrice,
+    renewal_price: renewalPrice,
     billing_interval: cleanBillingInterval(row.billing_interval, kind === 'domain' ? 'yearly' : 'monthly'),
     status,
     is_active: row.is_active !== false,
@@ -63,17 +86,32 @@ export function parseInventoryPayload(body: Record<string, unknown>): { ok: true
   if (kind !== 'domain' && kind !== 'hosting') return { ok: false, error: 'Kind must be domain or hosting.' };
   const name = String(body.name ?? '').trim();
   if (!name) return { ok: false, error: 'Name is required.' };
-  const price = Number(body.price);
-  if (!Number.isFinite(price) || price < 0) return { ok: false, error: 'Enter a valid price (0 or more).' };
+
+  const hasValue = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== '';
+  const rawNew = hasValue(body.new_price) ? body.new_price : body.price;
+  const newPrice = Number(rawNew);
+  if (!hasValue(rawNew) || !Number.isFinite(newPrice) || newPrice < 0) {
+    return { ok: false, error: 'Enter a valid new price (0 or more).' };
+  }
+  const rawRenewal = hasValue(body.renewal_price) ? body.renewal_price : newPrice;
+  const renewalPrice = Number(rawRenewal);
+  if (!hasValue(rawRenewal) || !Number.isFinite(renewalPrice) || renewalPrice < 0) {
+    return { ok: false, error: 'Enter a valid renewal price (0 or more).' };
+  }
+
   const status = String(body.status ?? 'available').toLowerCase() === 'unavailable' ? 'unavailable' : 'available';
   const billing = cleanBillingInterval(body.billing_interval, kind === 'domain' ? 'yearly' : 'monthly');
+  const roundedNew = Math.round(newPrice * 100) / 100;
+  const roundedRenewal = Math.round(renewalPrice * 100) / 100;
   return {
     ok: true,
     value: {
       kind,
       name: name.slice(0, 140),
       description: String(body.description ?? '').trim().slice(0, 1000),
-      price: Math.round(price * 100) / 100,
+      price: roundedNew,
+      new_price: roundedNew,
+      renewal_price: roundedRenewal,
       billing_interval: billing,
       status,
       is_active: body.is_active === false || body.is_active === 'false' ? false : true,

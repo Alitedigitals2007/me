@@ -277,6 +277,8 @@ CREATE TABLE IF NOT EXISTS marketplace_domain_hosting (
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   price NUMERIC(12,2) NOT NULL DEFAULT 0,
+  new_price NUMERIC(12,2) NOT NULL DEFAULT 0, -- price when buying new
+  renewal_price NUMERIC(12,2) NOT NULL DEFAULT 0, -- price when renewing
   billing_interval TEXT NOT NULL DEFAULT 'one-time',
   status TEXT NOT NULL DEFAULT 'available', -- available | unavailable
   is_active BOOLEAN NOT NULL DEFAULT true,
@@ -287,6 +289,13 @@ CREATE TABLE IF NOT EXISTS marketplace_domain_hosting (
 );
 
 CREATE INDEX IF NOT EXISTS marketplace_domain_hosting_kind_idx ON marketplace_domain_hosting (kind, is_active);
+
+ALTER TABLE marketplace_domain_hosting ADD COLUMN IF NOT EXISTS new_price NUMERIC(12,2);
+ALTER TABLE marketplace_domain_hosting ADD COLUMN IF NOT EXISTS renewal_price NUMERIC(12,2);
+UPDATE marketplace_domain_hosting
+SET new_price = COALESCE(new_price, price, 0),
+    renewal_price = COALESCE(renewal_price, price, 0)
+WHERE new_price IS NULL OR renewal_price IS NULL;
 
 -- Structured order line items (snapshot of every purchased component)
 CREATE TABLE IF NOT EXISTS marketplace_order_items (

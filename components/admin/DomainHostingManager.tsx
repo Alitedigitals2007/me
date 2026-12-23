@@ -11,7 +11,8 @@ type FormState = {
   kind: 'domain' | 'hosting';
   name: string;
   description: string;
-  price: string;
+  new_price: string;
+  renewal_price: string;
   billing_interval: string;
   status: 'available' | 'unavailable';
   is_active: boolean;
@@ -23,7 +24,8 @@ const BLANK: FormState = {
   kind: 'domain',
   name: '',
   description: '',
-  price: '',
+  new_price: '',
+  renewal_price: '',
   billing_interval: 'yearly',
   status: 'available',
   is_active: true,
@@ -55,7 +57,8 @@ export default function DomainHostingManager({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...form,
-          price: Number(form.price) || 0,
+          new_price: Number(form.new_price) || 0,
+          renewal_price: Number(form.renewal_price) || 0,
           sort_order: Number(form.sort_order) || 0,
         }),
       });
@@ -80,7 +83,7 @@ export default function DomainHostingManager({
         <div>
           <h2 className="font-display font-bold text-lg">Domains &amp; Hosting inventory</h2>
           <p className="text-xs text-muted mt-1">
-            Central reusable inventory for configurable website packages. Domains and hosting always carry <strong>zero affiliate commission</strong> while keeping their customer price.
+            Central reusable inventory for configurable website packages. Set a <strong>New</strong> price and a <strong>Renewal</strong> price for every domain and hosting option — buyers choose which applies. Always <strong>zero affiliate commission</strong>.
           </p>
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -103,8 +106,12 @@ export default function DomainHostingManager({
             <input value={form.name} onChange={(e) => update('name', e.target.value)} required placeholder="e.g. .com domain registration" className={inputCls} />
           </div>
           <div>
-            <label className={labelCls}>Price (₦) *</label>
-            <input type="number" min="0" step="0.01" value={form.price} onChange={(e) => update('price', e.target.value)} required className={inputCls} />
+            <label className={labelCls}>New price (₦) *</label>
+            <input type="number" min="0" step="0.01" value={form.new_price} onChange={(e) => update('new_price', e.target.value)} required className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>Renewal price (₦) *</label>
+            <input type="number" min="0" step="0.01" value={form.renewal_price} onChange={(e) => update('renewal_price', e.target.value)} required className={inputCls} />
           </div>
           <div className="sm:col-span-2">
             <label className={labelCls}>Description</label>
@@ -172,7 +179,8 @@ function InventoryRow({
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(item.name);
   const [description, setDescription] = useState(item.description);
-  const [price, setPrice] = useState(String(item.price));
+  const [newPrice, setNewPrice] = useState(String(item.new_price ?? item.price ?? 0));
+  const [renewalPrice, setRenewalPrice] = useState(String(item.renewal_price ?? item.price ?? 0));
   const [billing, setBilling] = useState(item.billing_interval);
   const [status, setStatus] = useState(item.status);
   const [active, setActive] = useState(item.is_active);
@@ -183,7 +191,9 @@ function InventoryRow({
     kind: item.kind,
     name,
     description,
-    price: Number(price) || 0,
+    price: Number(newPrice) || 0,
+    new_price: Number(newPrice) || 0,
+    renewal_price: Number(renewalPrice) || 0,
     billing_interval: billing,
     status,
     is_active: active,
@@ -235,7 +245,9 @@ function InventoryRow({
         <div className="min-w-0">
           <p className="font-semibold">
             {item.name}
-            <span className="ml-2 text-xs font-semibold text-accent">{formatMoney(item.price)} · {BILLING_LABELS[item.billing_interval] || item.billing_interval}</span>
+            <span className="ml-2 text-xs font-semibold text-accent">
+              New {formatMoney(item.new_price ?? item.price)} · Renewal {formatMoney(item.renewal_price ?? item.price)} · {BILLING_LABELS[item.billing_interval] || item.billing_interval}
+            </span>
           </p>
           {(item.description || item.notes) && <p className="text-xs text-muted truncate">{[item.description, item.notes].filter(Boolean).join(' · ')}</p>}
         </div>
@@ -261,8 +273,12 @@ function InventoryRow({
           <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
         </div>
         <div>
-          <label className={labelCls}>Price (₦)</label>
-          <input type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} className={inputCls} />
+          <label className={labelCls}>New price (₦)</label>
+          <input type="number" min="0" step="0.01" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} className={inputCls} />
+        </div>
+        <div>
+          <label className={labelCls}>Renewal price (₦)</label>
+          <input type="number" min="0" step="0.01" value={renewalPrice} onChange={(e) => setRenewalPrice(e.target.value)} className={inputCls} />
         </div>
         <div>
           <label className={labelCls}>Billing interval</label>

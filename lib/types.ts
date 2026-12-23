@@ -449,12 +449,17 @@ export interface ListingTypeConfig {
   [key: string]: unknown;
 }
 
+export type DomainHostingServiceType = 'new' | 'renewal';
+
 export interface DomainHostingItem {
   id: number;
   kind: 'domain' | 'hosting';
   name: string;
   description: string;
+  /** Legacy alias for new_price, kept for older clients/snapshots. */
   price: number;
+  new_price: number;
+  renewal_price: number;
   billing_interval: BillingInterval;
   status: 'available' | 'unavailable';
   is_active: boolean;
@@ -518,7 +523,9 @@ export interface CartItem {
   package_id?: string | null;
   package_name?: string | null;
   domain_id?: number | null;
+  domain_service_type?: DomainHostingServiceType;
   hosting_id?: number | null;
+  hosting_service_type?: DomainHostingServiceType;
 }
 
 export interface Cart {

@@ -852,7 +852,7 @@ export function TypeSpecificFields({
                   />
                   <span className="flex-1">
                     <span className="font-semibold block">{d.name}</span>
-                    <span className="text-muted">₦{Number(d.price).toLocaleString()} · {BILLING_LABELS[d.billing_interval] || d.billing_interval}{d.status !== 'available' || !d.is_active ? ' · unavailable' : ''}</span>
+                    <span className="text-muted">New ₦{Number(d.new_price ?? d.price).toLocaleString()} · Renewal ₦{Number(d.renewal_price ?? d.price).toLocaleString()} · {BILLING_LABELS[d.billing_interval] || d.billing_interval}{d.status !== 'available' || !d.is_active ? ' · unavailable' : ''}</span>
                   </span>
                 </label>
               ))}
@@ -879,7 +879,7 @@ export function TypeSpecificFields({
                   />
                   <span className="flex-1">
                     <span className="font-semibold block">{h.name}</span>
-                    <span className="text-muted">₦{Number(h.price).toLocaleString()} · {BILLING_LABELS[h.billing_interval] || h.billing_interval}{h.status !== 'available' || !h.is_active ? ' · unavailable' : ''}</span>
+                    <span className="text-muted">New ₦{Number(h.new_price ?? h.price).toLocaleString()} · Renewal ₦{Number(h.renewal_price ?? h.price).toLocaleString()} · {BILLING_LABELS[h.billing_interval] || h.billing_interval}{h.status !== 'available' || !h.is_active ? ' · unavailable' : ''}</span>
                   </span>
                 </label>
               ))}

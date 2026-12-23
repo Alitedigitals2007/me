@@ -7,7 +7,7 @@ import {
   type CouponOrderLine,
   type OrderCouponPreview,
 } from './coupons';
-import { getDomainHostingItems } from './domain-hosting';
+import { getDomainHostingItems, normalizeDomainHostingServiceType, domainHostingPrice } from './domain-hosting';
 import { getImage, getImageMeta } from './uploads';
 import { parseCsv } from './csv';
 import type {
@@ -174,7 +174,9 @@ export interface CheckoutSelectionInput {
   package_id?: string | null;
   addons?: string[];
   domain_id?: number | null;
+  domain_service_type?: 'new' | 'renewal' | string | null;
   hosting_id?: number | null;
+  hosting_service_type?: 'new' | 'renewal' | string | null;
   custom_data?: Record<string, unknown>;
   negotiation_id?: string | null;
 }
@@ -624,6 +626,9 @@ export async function priceCheckoutSelections(opts: {
         if (!item || !item.is_active || item.status !== 'available') {
           return { ok: false, error: 'The selected domain is no longer available.' };
         }
+        const serviceType = normalizeDomainHostingServiceType(selection.domain_service_type);
+        const serviceLabel = serviceType === 'renewal' ? 'Renewal' : 'New';
+        const price = domainHostingPrice(item, serviceType);
         const lineKey = lineKeyFor(listing.id, 'domain', item.id, lines.length);
         lines.push({
           line_key: lineKey,
@@ -636,18 +641,20 @@ export async function priceCheckoutSelections(opts: {
           listing_type: listingType,
           component_type: 'domain',
           component_id: item.id,
-          component_name: item.name,
+          component_name: `${item.name} (${serviceLabel})`,
           description: item.description || item.notes || '',
           package_id: selectedPackage?.id ?? null,
           package_name: selectedPackage?.name ?? null,
           billing_interval: item.billing_interval,
           quantity: 1,
-          unit_price: roundMoney(item.price),
-          total_price: roundMoney(item.price),
+          unit_price: price,
+          total_price: price,
           addons: [],
           custom_data: {
             inventory_kind: 'domain',
             inventory_id: String(item.id),
+            service_type: serviceType,
+            service_label: serviceLabel,
             billing_interval: item.billing_interval,
             notes: item.notes,
           },
@@ -680,6 +687,9 @@ export async function priceCheckoutSelections(opts: {
         if (!item || !item.is_active || item.status !== 'available') {
           return { ok: false, error: 'The selected hosting option is no longer available.' };
         }
+        const serviceType = normalizeDomainHostingServiceType(selection.hosting_service_type);
+        const serviceLabel = serviceType === 'renewal' ? 'Renewal' : 'New';
+        const price = domainHostingPrice(item, serviceType);
         const lineKey = lineKeyFor(listing.id, 'hosting', item.id, lines.length);
         lines.push({
           line_key: lineKey,
@@ -692,18 +702,20 @@ export async function priceCheckoutSelections(opts: {
           listing_type: listingType,
           component_type: 'hosting',
           component_id: item.id,
-          component_name: item.name,
+          component_name: `${item.name} (${serviceLabel})`,
           description: item.description || item.notes || '',
           package_id: selectedPackage?.id ?? null,
           package_name: selectedPackage?.name ?? null,
           billing_interval: item.billing_interval,
           quantity: 1,
-          unit_price: roundMoney(item.price),
-          total_price: roundMoney(item.price),
+          unit_price: price,
+          total_price: price,
           addons: [],
           custom_data: {
             inventory_kind: 'hosting',
             inventory_id: String(item.id),
+            service_type: serviceType,
+            service_label: serviceLabel,
             billing_interval: item.billing_interval,
             notes: item.notes,
           },

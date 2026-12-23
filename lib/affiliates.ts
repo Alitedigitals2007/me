@@ -663,6 +663,15 @@ export async function adminSetAffiliateStatus(
   ]);
 }
 
+export async function adminDeleteAffiliate(
+  affiliateId: number
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await ensureAffiliateSchema();
+  const { rowCount } = await getPool().query('DELETE FROM affiliates WHERE id = $1', [affiliateId]);
+  if (!rowCount) return { ok: false, error: 'Affiliate not found.' };
+  return { ok: true };
+}
+
 
 export async function getAffiliateClicks(affiliateId: number) {
   await ensureAffiliateSchema();
