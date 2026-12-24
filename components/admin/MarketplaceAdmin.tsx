@@ -1808,15 +1808,25 @@ function ToolsPanel({ onMessage }: { onMessage: (m: { type: 'error' | 'success';
       <div className="rounded-2xl bg-card ring-1 ring-line p-5 space-y-3">
         <h2 className="font-display font-bold text-lg">Export listings</h2>
         <p className="text-sm text-muted">Download all marketplace listings as a CSV file (includes price tiers, add-ons, delivery config, commission and rate-card flags).</p>
-        <a href="/api/admin/marketplace/export" className="inline-block rounded-lg bg-accent px-5 py-2 text-sm font-bold text-white hover:bg-accent/90">Download CSV</a>
+        <a href="/api/admin/marketplace/export" className="inline-block rounded-lg bg-accent px-5 py-2 text-sm font-bold text-white hover:bg-accent/90">
+          Download all listings (export)
+        </a>
       </div>
       <div className="rounded-2xl bg-card ring-1 ring-line p-5 space-y-3">
         <h2 className="font-display font-bold text-lg">Import listings</h2>
-        <p className="text-sm text-muted">Upload a CSV with the same columns as the export. Existing listings are matched by slug and updated; new slugs are created. Preview validates the file before anything is saved.</p>
+        <p className="text-sm text-muted">Upload a CSV, XLSX, or XLS file with the same columns as the export. Existing listings are matched by slug and updated; new slugs are created. Preview validates the file before anything is saved.</p>
+        <div className="flex items-start gap-3 mb-3">
+          <div>
+            <a href="/api/admin/marketplace/import" className="inline-block rounded-lg bg-paper px-5 py-2 text-sm font-bold ring-1 ring-line text-ink hover:bg-accent/5">
+              📄 Download CSV template
+            </a>
+            <p className="text-[11px] text-muted mt-1">Template includes every column (packages, tiers, domains, custom questions). Image column is optional — add URLs later.</p>
+          </div>
+        </div>
         <input
           ref={fileRef}
           type="file"
-          accept=".csv,text/csv"
+          accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
           className="block text-sm"
           onChange={() => setPreview(null)}
         />
