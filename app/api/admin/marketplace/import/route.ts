@@ -90,7 +90,8 @@ const SAMPLE_ROW: Record<string, string> = {
  */
 function buildTemplate(): string {
   const headers = ALL_HEADERS.slice();
-  return toCsv([headers, SAMPLE_ROW]);
+  const values = headers.map((h) => SAMPLE_ROW[h] ?? '');
+  return toCsv([headers, values]);
 }
 
 /** ---------- File parsing ---------- */
